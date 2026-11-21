@@ -9,12 +9,9 @@ const emptyKeyMap = (): Map_ => ({
 const KEYMAP: Record<FighterId, Map_> = {
   p1: {
     left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'],
-    jump: ['Space', 'KeyW'], attack: ['KeyJ'], skill1: ['KeyK'], skill2: ['KeyL'], ult: ['KeyI'], shield: ['ShiftLeft', 'KeyO'], grab: ['KeyE'],
+    jump: ['Space', 'KeyW'], attack: ['KeyJ'], skill1: ['KeyK'], skill2: [], ult: ['KeyI'], shield: ['ShiftLeft', 'KeyO'], grab: ['KeyE'],
   },
-  p2: {
-    left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'],
-    jump: ['Enter', 'ArrowUp'], attack: ['Period'], skill1: ['Slash'], skill2: ['Quote'], ult: ['Semicolon'], shield: ['ShiftRight', 'Comma'], grab: ['BracketLeft'],
-  },
+  p2: emptyKeyMap(), // 鍵盤只給 P1（WASD＋JKIO）；其他玩家用手把
   p3: emptyKeyMap(),
   p4: emptyKeyMap(),
   p5: emptyKeyMap(),
@@ -32,9 +29,12 @@ const KEY_FALLBACK: Record<string, string> = {
 const BTNS: Btn[] = ['jump', 'attack', 'skill1', 'skill2', 'ult', 'shield', 'grab']
 // 手把（大亂鬥配置，W3C 標準映射：0=下 1=右 2=左 3=上）
 //  A(右,1)=攻擊  B(下,0)=技能1  X/Y(3,2)=跳躍  左搖桿上推=跳躍
-//  右搖桿(任一方向)=技能2（按住蓄力）  L3/R3(10,11)=大招  LT/RT(6,7)=防禦  LB/RB(4,5)=抓取
+//  技能2 已併入特招（空中原地按特招）  L3/R3(10,11)=大招  LT/RT(6,7)=防禦  LB/RB(4,5)=抓取
 const PAD_BTN: Record<Btn, number[]> = { jump: [2, 3], attack: [1], skill1: [0], skill2: [], ult: [10, 11], shield: [6, 7], grab: [4, 5] }
 const DEADZONE = 0.22
+let lastKbAt = 0
+let lastPadAt = 0
+let lastPadIndex = -1
 
 const keys = new Set<string>()
 const justPressedKeys = new Set<string>()
@@ -49,10 +49,12 @@ if (typeof window !== 'undefined') {
   window.addEventListener('keydown', (e) => {
     const t = (e.target as HTMLElement | null) ?? (document.activeElement as HTMLElement | null)
     const tag = t?.tagName
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t?.isContentEditable) return
+    const textInput = tag === 'TEXTAREA' || t?.isContentEditable || (tag === 'INPUT' && !['range', 'checkbox', 'radio', 'button'].includes((t as HTMLInputElement).type))
+    if (textInput) return
     const code = resolveCode(e)
-    if (prevent.has(code) || e.key === 'Shift') e.preventDefault()
-    if ((code === 'Escape' || code === 'KeyP') && !e.repeat) debugKeys.pause = true
+    if (prevent.has(code) || code === 'Escape' || e.key === 'Shift') e.preventDefault()
+    // Esc 由 HUD 的 usePauseControl（capture 階段）直接切換暫停；這裡若也設旗標，會被輪詢再切換一次＝按一下又立刻取消暫停
+    if (code === 'KeyP' && !e.repeat) debugKeys.pause = true
     if (code === 'KeyH' && !e.repeat) debugKeys.toggle = true
     if (code === 'KeyU' && !e.repeat) debugKeys.giveUlt = true // 測試用：雙方立即獲得大招
     if (code) {
@@ -91,11 +93,61 @@ function radial(x: number, y: number): [number, number] {
   const k = Math.min(1, (m - DEADZONE) / (1 - DEADZONE)) / m
   return [x * k, y * k]
 }
-/** P1..P8 對應第 1..8 支手把 */
+/**
+ * 誰先動誰就是 P1：先按鍵盤 → 鍵盤是 P1、手把從 P2 開始；先動手把 → 第 1 支手把就是 P1（鍵盤也可操作 P1）。
+ */
+// macOS 裝了 Razer 驅動（Synapse）時，同一支手把會多出一個「Razer DriverKit Virtual…」的虛擬手把，
+// 變成一支手把出現兩個。有其他真手把時，把這種虛擬手把從 getGamepads() 隱藏（位置保留成 null，索引不變）。
+if (typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function' && !(navigator as any).__padFilter) {
+  const orig = navigator.getGamepads.bind(navigator)
+  const isVirtual = (p: Gamepad | null) => !!p && /driverkit|virtual/i.test(p.id)
+  ;(navigator as any).__padFilter = true
+  navigator.getGamepads = () => {
+    const all = orig()
+    const hasReal = all.some((p) => !!p && p.connected && !isVirtual(p))
+    return hasReal ? all.map((p) => (isVirtual(p) ? null : p)) : all
+  }
+}
+let kbFirst = false
+let padSeen = false
+export const padSlotOffset = () => (kbFirst ? 1 : 0)
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', () => { lastKbAt = performance.now(); if (!padSeen) kbFirst = true })
+  setInterval(() => {
+    if (padSeen || kbFirst || !navigator.getGamepads) return
+    for (const p of navigator.getGamepads()) {
+      if (p?.connected && (p.buttons.some((b) => b.pressed) || p.axes.some((a) => Math.abs(a) > 0.6))) { padSeen = true; return }
+    }
+  }, 100)
+}
+/** 鍵盤算 P1；第 1 支手把＝P2、第 2 支＝P3……（依連接順序自動分配） */
+/**
+ * 手動手把配對（像 Switch 的「在要使用的手把上按 L+R」）：slot 索引（0=P1）→ 手把在 getGamepads() 中的位置。
+ * null ＝ 沒有手動設定，走自動分配。
+ */
+let manualAssign: Record<number, number> | null = null
+export const getManualAssign = () => manualAssign
+export const setManualAssign = (m: Record<number, number> | null) => { manualAssign = m && Object.keys(m).length ? { ...m } : null }
+const connected = (): Gamepad[] => (typeof navigator === 'undefined' || !navigator.getGamepads ? [] : [...navigator.getGamepads()].filter((p): p is Gamepad => !!p && p.connected))
+/** 某支手把（getGamepads 的位置）對應第幾位玩家（1 起算）；沒配對回傳 null */
+export function padSlotOf(gamepadIndex: number): number | null {
+  if (manualAssign) {
+    for (const [slot, gi] of Object.entries(manualAssign)) if (gi === gamepadIndex) return Number(slot) + 1
+    return null
+  }
+  const i = connected().findIndex((p) => p.index === gamepadIndex)
+  return i < 0 ? null : i + 1 + padSlotOffset()
+}
 function padFor(id: FighterId): Gamepad | null {
   if (typeof navigator === 'undefined' || !navigator.getGamepads) return null
-  const pads = [...navigator.getGamepads()].filter((p): p is Gamepad => !!p && p.connected)
-  return pads[ALL_FIGHTER_IDS.indexOf(id)] ?? null
+  const slot = ALL_FIGHTER_IDS.indexOf(id)
+  if (manualAssign) {
+    const gi = manualAssign[slot]
+    const p = gi === undefined ? null : navigator.getGamepads()[gi]
+    return p && p.connected ? p : null
+  }
+  const idx = slot - padSlotOffset()
+  return idx >= 0 ? connected()[idx] ?? null : null
 }
 export function connectedPadCount(): number {
   if (typeof navigator === 'undefined' || !navigator.getGamepads) return 0
@@ -138,10 +190,10 @@ export function rumble(id: FighterId, strength: number, ms = 120) {
   }, dur + 20)
 }
 /** 選單用：回傳該玩家手把的「邊緣觸發」操作（左右 dx、上下 dy：上為 -1） */
-const menuPrev = Object.fromEntries(ALL_FIGHTER_IDS.map((id) => [id, { dx: 0, dy: 0, ok: false }])) as Record<FighterId, { dx: number; dy: number; ok: boolean }>
-export function readMenuPad(id: FighterId): { dx: number; dy: number; confirm: boolean } {
+const menuPrev = Object.fromEntries(ALL_FIGHTER_IDS.map((id) => [id, { dx: 0, dy: 0, ok: false, bk: false }])) as Record<FighterId, { dx: number; dy: number; ok: boolean; bk: boolean }>
+export function readMenuPad(id: FighterId, legacyConfirm = false): { dx: number; dy: number; confirm: boolean; back: boolean } {
   const pad = padFor(id)
-  if (!pad) return { dx: 0, dy: 0, confirm: false }
+  if (!pad) return { dx: 0, dy: 0, confirm: false, back: false }
   const [ax, ay] = radial(pad.axes[0] ?? 0, pad.axes[1] ?? 0)
   let dx = ax > 0.6 ? 1 : ax < -0.6 ? -1 : 0
   let dy = ay > 0.6 ? 1 : ay < -0.6 ? -1 : 0
@@ -151,10 +203,12 @@ export function readMenuPad(id: FighterId): { dx: number; dy: number; confirm: b
   if (pad.buttons[15]?.pressed) dx = 1
   if (pad.buttons[12]?.pressed) dy = -1
   if (pad.buttons[13]?.pressed) dy = 1
-  const ok = !!(pad.buttons[1]?.pressed || pad.buttons[0]?.pressed || pad.buttons[9]?.pressed)
+  // A（按鈕 0）＝上一步；B（按鈕 1）＝選擇（由虛擬游標點擊處理，避免重複觸發）；Start＝確認
+  const ok = !!(pad.buttons[9]?.pressed || (legacyConfirm && (pad.buttons[0]?.pressed || pad.buttons[1]?.pressed)))
+  const bk = !legacyConfirm && !!pad.buttons[0]?.pressed
   const p = menuPrev[id]
-  const out = { dx: dx !== p.dx ? dx : 0, dy: dy !== p.dy ? dy : 0, confirm: ok && !p.ok }
-  menuPrev[id] = { dx, dy, ok }
+  const out = { dx: dx !== p.dx ? dx : 0, dy: dy !== p.dy ? dy : 0, confirm: ok && !p.ok, back: bk && !p.bk }
+  menuPrev[id] = { dx, dy, ok, bk }
   return out
 }
 const anyKey = (list: string[]) => list.some((c) => keys.has(c))
@@ -208,7 +262,6 @@ export function readInput(id: FighterId): InputFrame {
     if (pad.buttons[6]?.pressed || (pad.buttons[6]?.value ?? 0) > 0.25 || pad.buttons[7]?.pressed || (pad.buttons[7]?.value ?? 0) > 0.25) {
       held.shield = true
     }
-    if (map.btn?.skill2 === undefined && std && Math.hypot(pad.axes[2] ?? 0, pad.axes[3] ?? 0) > 0.6) held.skill2 = true
     if (moveY > 0.7) held.jump = true
   }
   if (id === 'p1') {
@@ -311,4 +364,35 @@ export function pollPause(): { toggle: boolean; confirm: boolean } {
     }
   }
   return { toggle, confirm }
+}
+
+// ------------------------------------------------------------ 說明文字用：目前玩家在用鍵盤還是手把
+/** 回傳最近一次操作的裝置（呼叫時順便偵測手把有沒有被按）；沒接手把一律是鍵盤 */
+export function inputDevice(): 'kb' | 'pad' {
+  if (typeof navigator === 'undefined' || !navigator.getGamepads) return 'kb'
+  let any = false
+  for (const p of navigator.getGamepads()) {
+    if (!p || !p.connected) continue
+    any = true
+    if (p.buttons.some((b) => b.pressed) || p.axes.some((a, i) => i < 4 && Math.abs(a) > 0.6)) { lastPadAt = performance.now(); lastPadIndex = p.index }
+  }
+  if (!any) return 'kb'
+  return lastPadAt > lastKbAt ? 'pad' : 'kb'
+}
+
+/** 某個遊戲按鍵在目前使用的手把上叫什麼（依手機型號顯示 A/B/✕/○ 等）；不是用手把時回傳 null */
+export function padButtonLabel(b: Btn): string | null {
+  if (inputDevice() !== 'pad') return null
+  const pad = [...(navigator.getGamepads?.() ?? [])].find((p) => p && p.index === lastPadIndex) ?? null
+  if (!pad) return null
+  const idx = loadMap(pad).btn?.[b] ?? PAD_BTN[b][0]
+  if (idx === undefined) return null
+  const kind = padKind(pad)
+  const T: Record<PadKind, string[]> = {
+    xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT'],
+    generic: ['A', 'B', 'X', 'Y', 'L1', 'R1', 'L2', 'R2'],
+    ps: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2'],
+    nintendo: ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR'],
+  }
+  return T[kind][idx] ?? `按鈕${idx}`
 }

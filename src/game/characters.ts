@@ -1,4 +1,5 @@
 import { PARTNERS } from './partners'
+import { seriesOf } from './series'
 import type { CharacterDef, CharacterId } from './types'
 
 /**
@@ -26,9 +27,10 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       steps: [
         '盡情移動並使用【普攻 J】或【左右/上+K】打人，背後 4×6 矩陣會自動幫你疊滿左 3 欄方塊。',
         '注意狀態卡「🧩 待消行」提示：疊滿 4 列發亮時，按【特招 K】或【下+K】一鍵落塊，直接觸發「⚡TETRIS!!」22m 毀滅雷射！',
-        '遇到圍毆時隨時按【技能2 L】矩陣全彈傾瀉，把所有累積的方塊變成彈跳炸彈轟出去！',
+        '每次出招用掉的方塊種類有加成（角色身體＝目前方塊，旁邊小框＝下一個）：I 打更遠、O 範圍更大、T 多一個上方判定、S 前衝、Z 多背後判定、J 多下段判定、L 多上段判定；只有 I 型方塊落下才能一次消 4 行觸發 TETRIS（其他最多消 3 行）。',
+        '遇到圍毆時隨時按【長按特招 K】矩陣全彈傾瀉，把所有累積的方塊變成彈跳炸彈轟出去！',
       ],
-      combo: 'J連打 / 左右+K (自動疊滿4列) → K (硬降觸發 4 行 TETRIS 雷射!) → L (清倉全彈轟炸)',
+      combo: 'J連打 / 左右+K (自動疊滿4列) → K (硬降觸發 4 行 TETRIS 雷射!) → 長按 K (清倉全彈轟炸)',
     },
     loadout: {
       attack: 'tetro.jab1', ...tilts('tetro'),
@@ -43,11 +45,11 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     guide: {
       summary: '靈活多變的街機傳奇！擁有多種道具牽制（幽靈、消防栓、水果炸彈），且上特招「彈簧墊」提供超強垂直回場能力。',
       steps: [
-        '使用【特招 K】召喚彩色像素幽靈直線騷擾，並用【技能2 L】拋出高傷害彈跳水果炸彈。',
+        '使用【特招 K】召喚彩色像素幽靈直線騷擾，並用【長按特招 K】拋出威力強大的彈跳水果炸彈。',
         '近身被圍攻時用【下+K】消防栓噴射將周圍敵人全面彈開！',
         '切入時按【左右+K】能量豆衝刺，普攻吞噬咬擊命中還能持續回復能量。',
       ],
-      combo: 'L (拋出水果炸彈) → 左右+K (能量豆衝刺追擊) → 下+K (消防栓補刀)',
+      combo: '長按 K (拋出水果炸彈) → 左右+K (能量豆衝刺追擊) → 下+K (消防栓補刀)',
     },
     loadout: {
       attack: 'pacman.waka', ...tilts('pacman'),
@@ -59,13 +61,13 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     id: 'mario', name: 'MARIO 馬力歐', color: '#ef4444',
     trait: '🍄 彈跳火球＋黃金披風＋綠水管敵底突襲＋金幣昇龍拳',
     guide: {
-      summary: '最平衡的全能主力！既可用彈跳火球遠距牽制，又能靠技能2「綠水管奇襲」瞬間從敵人腳下鑽出給予致命打擊。',
+      summary: '最平衡的全能主力！既可用彈跳火球遠距牽制，又能靠長按特招「綠水管奇襲」瞬間從敵人腳下鑽出給予致命打擊。',
       steps: [
         '開局拋出【特招 K】火球彈跳逼迫對手跳躍，再用【左右+K】黃金披風旋斬或【普攻 J】二連踢搶攻。',
-        '看到敵人在遠方發呆或落地時，按【技能2 L】綠水管奇襲直接瞬移到他腳下向上爆出！',
+        '看到敵人在遠方發呆或落地時，按【長按特招 K】綠水管奇襲直接瞬移到他腳下向上爆出！',
         '貼身斬殺請使用【上+K】金幣昇龍拳或空中【下+K】重磅臀擊壓制。',
       ],
-      combo: 'K (火球牽制) → L (綠水管敵底鑽出) → 上+K (金幣昇龍拳追擊)',
+      combo: 'K (火球牽制) → 長按 K (綠水管敵底鑽出) → 上+K (金幣昇龍拳追擊)',
     },
     loadout: {
       attack: 'mario.jab1', ...tilts('mario'),
@@ -81,10 +83,10 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       summary: '經典射擊遊戲 BOSS 型遠程砲台。擅長在遠處架設掩體力場並發射高穿透雷射，並用 UFO 牽引光束限制敵人逃脫。',
       steps: [
         '利用【普攻 J】與方向普攻持續射出 8-Bit 雷射封鎖敵人橫向接近。',
-        '按下【技能2 L】在腳邊架設像素掩體（敵人靠近減速扣血）並同步射出貫穿青色光線！',
+        '按下【長按特招 K】在腳邊架設像素掩體（敵人靠近減速扣血）並同步射出貫穿青色光線！',
         '用【特招 K】UFO 牽引光束把前方敵人往上吸飛，被打出場外則按【上+K】瞬間傳送升空。',
       ],
-      combo: 'L (架設掩體貫穿砲) → K (UFO 牽引光束吸住) → 普攻+特招 (蓄力重擊)',
+      combo: '長按 K (架設掩體貫穿砲) → K (UFO 牽引光束吸住) → 普攻+特招 (蓄力重擊)',
     },
     loadout: {
       attack: 'invader.laser', ...tilts('invader', ),
@@ -98,11 +100,11 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     guide: {
       summary: '爆炸就是藝術！幾乎每一招特招都會製造大範圍的火焰爆炸判定，在多人混戰中能同時炸飛大批對手。',
       steps: [
-        '中距離多用【特招 K】十字爆裂炸彈與【技能2 L】三連高爆地雷陣覆蓋整個平台。',
+        '中距離多用【特招 K】十字爆裂炸彈與【長按特招 K】三連高爆地雷陣覆蓋整個平台。',
         '想快速打擊直線目標時用【左右+K】踢擊滑行炸彈高速滾過去引爆！',
         '利用【上+K】爆風火箭跳兼顧強大回場與炸飛頭頂敵人。',
       ],
-      combo: 'L (三連地雷鋪場) → 左右+K (踢爆彈推進) → 上+K (火箭跳收頭)',
+      combo: '長按 K (三連地雷鋪場) → 左右+K (踢爆彈推進) → 上+K (火箭跳收頭)',
     },
     loadout: {
       attack: 'bomber.jab', ...tilts('bomber'),
@@ -117,10 +119,10 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       summary: '高機動偷襲＋續航戰士。普攻「毒牙咬蘋果」命中可回復 8 點能量並降低自身 1.5% 損傷，搭配極速蛇行突襲穿梭戰場。',
       steps: [
         '依靠超高速移動與【左右+K】Z字蛇行突襲閃躲敵方砲火並近身貼臉。',
-        '近身後連按【普攻 J】咬擊觸發「吃蘋果」回血回能效果，並按【技能2 L】放下貪食蛇方格迷陣扣血。',
+        '近身後連按【普攻 J】咬擊觸發「吃蘋果」回血回能效果，並按【長按特招 K】放下貪食蛇方格迷陣扣血。',
         '中距離拋出【特招 K】紅蘋果爆彈，或從空中用【下+K】巨尾砸地補刀。',
       ],
-      combo: 'L (方格迷陣緩速) → 左右+K (Z字蛇行突入) → J 咬擊吸血 → K (補蘋果爆彈)',
+      combo: '長按 K (方格迷陣緩速) → 左右+K (Z字蛇行突入) → J 咬擊吸血 → K (補蘋果爆彈)',
     },
     loadout: {
       attack: 'snake.bite', ...tilts('snake'),
@@ -152,13 +154,13 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     scale: 1.48, speedMult: 0.78, damageMult: 1.42, weightMult: 1.38,
     trait: '🦍 霸體鐵頭功・重磅滾動木桶・全場最強蓄力巨猩重拳',
     guide: {
-      summary: '力量型重裝霸主！單發傷害與擊飛力在全角色中名列前茅，【左右+K】鐵頭功自帶無敵霸體，蓄力拳一擊即可秒殺高傷敵人。',
+      summary: '力量型重裝霸主！單發威力與擊飛力在全角色中名列前茅，【左右+K】鐵頭功自帶無敵霸體，蓄力拳一擊即可秒殺高傷敵人。',
       steps: [
         '遠處投擲【特招 K】滾動木桶逼對手起跳，再用霸體【左右+K】鐵頭功硬撞突破防線。',
         '在敵人密集處按【下+K】震地雙掌拍打出大範圍擊飛。',
-        '找機會按住【技能2 L】蓄力巨猩重拳，滿蓄力命中擁有毀天滅地的擊飛爆發！',
+        '找機會按住【長按特招 K】蓄力巨猩重拳，滿蓄力命中擁有毀天滅地的擊飛爆發！',
       ],
-      combo: 'K (滾動木桶) → 左右+K (霸體鐵頭功貼近) → 長按 L (蓄力巨猩重拳)',
+      combo: 'K (滾動木桶) → 左右+K (霸體鐵頭功貼近) → 長按 K (蓄力巨猩重拳)',
     },
     loadout: {
       attack: 'kong.slap', ...tilts('kong'),
@@ -173,10 +175,10 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       summary: '高速幾何彈幕射手！發射高速反彈能量球與五彩扇形磚塊彈幕，能把戰場變成密集的打磚塊彈珠台。',
       steps: [
         '用【普攻 J】發球與【特招 K】打磚塊彈跳球從不同拋物線不斷彈跳襲擊敵人。',
-        '按下【技能2 L】七彩磚塊爆碎陣一次噴出 5 顆扇形彩色磚塊彈，在 8 人大亂鬥極易同時命中多人！',
+        '按下【長按特招 K】七彩磚塊爆碎陣一次噴出 5 顆扇形彩色磚塊彈，在 8 人大亂鬥極易同時命中多人！',
         '被逼近時使用【左右+K】霓虹擋板衝撞反擊，或用【上+K】雙管雷射升空拉高。',
       ],
-      combo: 'K (彈跳球封位) → L (五連七彩磚塊陣) → 左右+K (擋板撞飛)',
+      combo: 'K (彈跳球封位) → 長按 K (五連七彩磚塊陣) → 左右+K (擋板撞飛)',
     },
     loadout: {
       attack: 'pong.serve', ...tilts('pong'),
@@ -191,10 +193,10 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       summary: '東方 Project 主角！擅長「彈幕壓制＋結界控場」的紅白巫女。御幣揮擊帶靈符射擊，陰陽玉彈跳極強，大招夢想封印自動追蹤敵人。',
       steps: [
         '邊移動邊按【普攻 J】揮動御幣並順帶射出靈符，中遠距多按【特招 K】撒出三連發扇形靈符彈幕。',
-        '在敵人落點放【技能2 L】博麗大結界造成持續扣血緩速，再用【左右+K】丟出巨大高彈跳陰陽寶玉。',
+        '在敵人落點放【長按特招 K】博麗大結界造成持續扣血緩速，再用【左右+K】丟出巨大高彈跳陰陽寶玉。',
         '遭包夾按【下+K】退魔八方結界彈飛四週敵人，掉出邊緣可用【上+K】亞空穴無重力瞬移高飛回場！',
       ],
-      combo: 'L (博麗大結界緩速) → 左右+K (陰陽寶玉彈壓) → K (三連靈符彈幕追擊)',
+      combo: '長按 K (博麗大結界緩速) → 左右+K (陰陽寶玉彈壓) → K (三連靈符彈幕追擊)',
     },
     loadout: {
       attack: 'reimu.gohei', ...tilts('reimu'),
@@ -209,10 +211,10 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       summary: '東方 Project 高火力魔法使！速度極快、爆發力驚人，騎掃帚 Blazing Star 高速衝貫，搭配八卦爐魔砲與全屏 Master Spark 轟碎對手。',
       steps: [
         '中距離連發【特招 K】魔導星塵三連飛彈轟炸，並用【普攻 J】掃帚星塵揮擊搶先手。',
-        '抓準敵人在同一水平線時按【左右+K】彗星「Blazing Star」騎掃帚極速突貫，或按住【技能2 L】蓄力八卦爐魔砲橫掃全場！',
+        '抓準敵人在同一水平線時按【左右+K】彗星「Blazing Star」騎掃帚極速突貫，或按住【長按特招 K】蓄力八卦爐魔砲橫掃全場！',
         '在敵人頭頂按【下+K】丟下高爆魔藥瓶同時自己會反彈上跳，安全又高傷！',
       ],
-      combo: 'K (星塵飛彈牽制) → 左右+K (Blazing Star 衝鋒) → 長按 L (八卦爐蓄力魔砲)',
+      combo: 'K (星塵飛彈牽制) → 左右+K (Blazing Star 衝鋒) → 長按 K (八卦爐蓄力魔砲)',
     },
     loadout: {
       attack: 'marisa.broomSweep', ...tilts('marisa'),
@@ -227,7 +229,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     guide: {
       summary: '《Street Fighter 快打旋風》經典波動格鬥家！地面波動拳壓制、龍卷旋風腳突進，加上起手自帶無敵的強對空「昇龍拳」。',
       steps: [
-        '中距離以【特招 K】波動拳或【技能2 L】灼熱波動拳逼迫對手跳躍。',
+        '中距離以【特招 K】波動拳或【長按特招 K】灼熱波動拳逼迫對手跳躍。',
         '對手跳起來進攻時，直接按【上+K】昇龍拳無敵反打並將人轟飛！',
         '地面可用【左右+K】龍卷旋風腳長距離連續踢擊，或用【下+K】氣合崩拳硬扛反擊。',
       ],
@@ -247,7 +249,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       steps: [
         '貼身近戰連打【普攻 J】接【特招 K】百裂腳，瞬間狂刷多段連擊！',
         '橫向追擊或懸崖回場使用【左右+K】迴旋鶴腳蹴，空中亦可長時間水平滑行。',
-        '高空俯衝用【下+K】霸山蹴砸地破招，遠距離則用【技能2 L】氣功拳牽制。',
+        '高空俯衝用【下+K】霸山蹴砸地破招，遠距離則用【長按特招 K】氣功拳牽制。',
       ],
       combo: 'J → K (百裂腳連刷) → 上+K (天昇腳沖天擊墜)',
     },
@@ -263,11 +265,11 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     guide: {
       summary: '《遊戲王》初代決鬥王！兼具魔導遠射、防反陷阱「反射力量」與天空龍召雷轟炸，打破大招球即可召喚艾克佐迪亞毀滅全場！',
       steps: [
-        '中遠距離用【特招 K】黑・魔・導貫穿光束與【技能2 L】歐西里斯召雷彈控場轟炸。',
+        '中遠距離用【特招 K】黑・魔・導貫穿光束與【長按特招 K】歐西里斯召雷彈控場轟炸。',
         '對手貼身強攻時按【下+K】發動「神聖彗星－反射力量－」，無敵彈飛周遭敵人！',
         '落出場外時用【上+K】光之護封劍直接向上瞬移回場，並用【左右+K】蓋亞槍殺突襲。',
       ],
-      combo: '下+K (反射力量彈開) → K (黑魔導補刀) → L (天空龍召雷爆破)',
+      combo: '下+K (反射力量彈開) → K (黑魔導補刀) → 長按 K (天空龍召雷爆破)',
     },
     loadout: {
       attack: 'yugi.a1', ...tilts('yugi'),
@@ -283,9 +285,9 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       steps: [
         '平時用【普攻 J】卡片飛刃與【特招 K】毀滅的噴射白光從遠處壓制敵人。',
         '占領場地中央時按【下+K】啟動「死之卡組破壞病毒」，留下減速兼持續扣血的暗紫力場！',
-        '中距離抓住對手破綻按【技能2 L】敵人控制器造成長硬直，再用【左右+K】青眼龍翼突進撞飛！',
+        '中距離抓住對手破綻按【長按特招 K】敵人控制器造成長硬直，再用【左右+K】青眼龍翼突進撞飛！',
       ],
-      combo: '下+K (破壞病毒緩速扣血) → L (敵人控制器控制) → 左右+K / K (噴射白光)',
+      combo: '下+K (破壞病毒緩速扣血) → 長按 K (敵人控制器控制) → 左右+K / K (噴射白光)',
     },
     loadout: {
       attack: 'kaiba.a1', ...tilts('kaiba'),
@@ -300,11 +302,11 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     guide: {
       summary: '《Cut the Rope》可愛綠色小怪獸！擅長用蜘蛛絲把敵人拉近並減速，再拋出糖果爆彈與三星糖果雨轟炸全場。',
       steps: [
-        '先按【技能2 L】放蜘蛛絲減速陣拉扯敵人，再用【普攻 J】黏舌連咬輸出。',
+        '先按【長按特招 K】放蜘蛛絲減速陣拉扯敵人，再用【普攻 J】黏舌連咬輸出。',
         '中距離拋出【特招 K】糖果爆彈牽制，或用【左右+K】切斷繩索擺盪突擊！',
         '出界時用【上+K】泡泡浮空升天，超高垂直浮力輕鬆回場。',
       ],
-      combo: 'L (蜘蛛絲吸敵緩速) → J → J (黏舌大口咬) → K (糖果爆彈)',
+      combo: '長按 K (蜘蛛絲吸敵緩速) → J → J (黏舌大口咬) → K (糖果爆彈)',
     },
     loadout: {
       attack: 'omnom.a1', ...tilts('omnom'),
@@ -320,9 +322,9 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       steps: [
         '中距離發射【特招 K】迴音學舌音波貫穿多人，並以【左右+K】靈貓飛撲貼身。',
         '站在平台要道按【下+K】打翻牛奶留下滑溜減速區，限制對手走位。',
-        '高損傷時用【技能2 L】砸奶油派收頭！',
+        '高損傷時用【長按特招 K】砸奶油派收頭！',
       ],
-      combo: '下+K (牛奶緩速) → 左右+K (飛撲近身) → L (奶油派擊飛)',
+      combo: '下+K (牛奶緩速) → 左右+K (飛撲近身) → 長按 K (奶油派擊飛)',
     },
     loadout: {
       attack: 'tom.a1', ...tilts('tom'),
@@ -333,15 +335,15 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
   ben: {
     id: 'ben', name: 'BEN 阿班博士', color: '#b45309',
     scale: 1.2, speedMult: 0.85, damageMult: 1.25, weightMult: 1.22,
-    trait: '🧪 Talking Ben 化學毒霧區・隨機爆裂試管・"Yes?"/"No."',
+    trait: '🧪 Talking Ben 化學毒霧區・四色輪替藥劑・"Yes?"/"No."',
     guide: {
-      summary: '《Talking Ben》毒霧陣地學者！拋擲雙色化學試管爆破，並以腐蝕毒氣燒瓶封鎖平台持續累積損傷%。',
+      summary: '《Talking Ben》毒霧陣地學者！四色藥劑輪流丟：紅＝爆炸、綠＝毒圈、藍＝凍結緩速、黃＝重力吸引（玩家框會顯示下一瓶），再以腐蝕毒氣燒瓶封鎖平台。',
       steps: [
-        '在敵人必經處按【技能2 L】放下腐蝕毒氣燒瓶，持續每秒造成高額毒傷。',
-        '中遠距離連丟【特招 K】混合化學試管製造範圍爆風。',
+        '在敵人必經處按【長按特招 K】放下腐蝕毒氣燒瓶，持續每秒造成高額毒傷。',
+        '中遠距離連丟【特招 K】：藥劑依序是紅（爆炸）→綠（毒圈）→藍（緩速）→黃（吸引），看玩家框的「下一瓶」安排連段。',
         '近身被圍時按【下+K】「No.」拒絕震地把敵人統統彈開！',
       ],
-      combo: 'L (毒氣燒瓶緩速扣血) → K (化學試管爆破) → 下+K (No. 震飛)',
+      combo: '長按 K (毒氣燒瓶緩速扣血) → K (化學試管爆破) → 下+K (No. 震飛)',
     },
     loadout: {
       attack: 'ben.a1', ...tilts('ben'),
@@ -356,11 +358,11 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     guide: {
       summary: '《Crossy Road》超高機動車禍召喚師！能開超速賽車突進、丟出貫穿滾木，大招更召喚全車道尖峰時刻撞飛全場！',
       steps: [
-        '遠距用【特招 K】像素雞蛋彈與【技能2 L】河道浮木滾擊貫穿壓制。',
+        '遠距用【特招 K】像素雞蛋彈與【長按特招 K】河道浮木滾擊貫穿壓制。',
         '抓到對手落地空檔時用【左右+K】超速賽車衝撞高速撞飛！',
         '空中按【下+K】召喚高速火車重壓，或用【上+K】老鷹抓飛回場。',
       ],
-      combo: 'L (浮木貫穿) → 左右+K (賽車衝撞) → 下+K (火車壓頂)',
+      combo: '長按 K (浮木貫穿) → 左右+K (賽車衝撞) → 下+K (火車壓頂)',
     },
     loadout: {
       attack: 'crossy.a1', ...tilts('crossy'),
@@ -377,9 +379,9 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       steps: [
         '中距離按【特招 K】彈弓小鳥飛彈炸開敵陣，或【左右+K】彈弓全力暴衝直接撞飛！',
         '跳到敵人正上方按【下+K】白鳥炸藥蛋空襲，一邊下蛋轟炸一邊彈高閃避。',
-        '被圍攻時開【技能2 L】怒鳥戰吼震波大範圍彈飛所有敵人！',
+        '被圍攻時開【長按特招 K】怒鳥戰吼震波大範圍彈飛所有敵人！',
       ],
-      combo: '左右+K (彈弓暴衝) → 下+K (炸藥蛋空襲) → L (怒鳥戰吼收頭)',
+      combo: '左右+K (彈弓暴衝) → 下+K (炸藥蛋空襲) → 長按 K (怒鳥戰吼收頭)',
     },
     loadout: {
       attack: 'red.a1', ...tilts('red'),
@@ -394,11 +396,11 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     guide: {
       summary: '《Minecraft》全能方塊冒險家！擁有極快的附魔弓遠射、紅石礦車突進、高傷破盾鐵砧與大範圍 TNT 爆破。',
       steps: [
-        '遠距用【特招 K】附魔弓箭與【技能2 L】點燃 TNT 炸彈封鎖平台。',
-        '近身打【普攻 J → J】鑽石劍連斬，或從對手上方按【下+K】鐵砧重砸瞬間打出超高傷害！',
+        '遠距用【特招 K】附魔弓箭與【長按特招 K】點燃 TNT 炸彈封鎖平台。',
+        '近身打【普攻 J → J】鑽石劍連斬，或從對手上方按【下+K】鐵砧重砸瞬間打出超強一擊！',
         '回場用【上+K】鞘翅煙火火箭，擁有全遊戲頂尖的垂直飛翔高度。',
       ],
-      combo: 'L (丟 TNT 逼走位) → 左右+K (礦車撞飛) → 下+K (鐵砧砸下)',
+      combo: '長按 K (丟 TNT 逼走位) → 左右+K (礦車撞飛) → 下+K (鐵砧砸下)',
     },
     loadout: {
       attack: 'steve.a1', ...tilts('steve'),
@@ -414,10 +416,10 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       summary: '《Shadowverse 闇影詩章》森之精靈弓手！高攻速連矢搭配疾風步穿梭，並能展開聖樹結界緩速扣血再以破魔蟲強襲收頭。',
       steps: [
         '遠距離連發【特招 K】妖精引導箭，搭配【左右+K】妖精疾風步快速調整距離。',
-        '在敵陣放【技能2 L】精靈聖樹結界緩速扣血，再以【下+K】破魔蟲強襲收頭！',
+        '在敵陣放【長按特招 K】精靈聖樹結界緩速扣血，再以【下+K】破魔蟲強襲收頭！',
         '打破大招球開啟【EP 進化】，齊射妖精火箭雨橫掃舞台！',
       ],
-      combo: 'L (聖樹結界) → K (妖精箭) → 下+K (破魔蟲強襲)',
+      combo: '長按 K (聖樹結界) → K (妖精箭) → 下+K (破魔蟲強襲)',
     },
     loadout: {
       attack: 'arisa.a1', ...tilts('arisa'),
@@ -427,15 +429,15 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
   },
   chihiro: {
     id: 'chihiro', name: 'CHIHIRO 六平千礦', color: '#ef4444',
-    trait: '🐟 Kagurabachi 妖刀「淵天」黑・錦・涅金魚水墨斬擊！',
+    trait: '🐟 Kagurabachi 妖刀「淵天」涅・赤・錦金魚水墨斬擊！',
     guide: {
       summary: '《神樂鉢》背負妖刀「淵天」的少年！高速居合拔刀搭配水墨黑金魚斬波遠近皆強。',
       steps: [
-        '中距離施放【特招 K】妖刀「黑」金魚斬波貫穿牽制，並用【左右+K】「錦」高速突進貼身。',
-        '被敵人圍攻時按【技能2 L】赤金魚吸收反擊環彈開周遭對手。',
+        '中距離施放【特招 K】妖刀「涅」黑金魚飛斬貫穿牽制，並用【左右+K】「居合白禊流」高速突進貼身。',
+        '被敵人圍攻時按【長按特招 K】赤金魚吸收反擊環彈開周遭對手。',
         '用【上+K】「涅」昇龍斬空回場並連擊！',
       ],
-      combo: 'J → J (居合斬) → 左右+K (錦突進) → L (赤金魚反擊環)',
+      combo: 'J → J (居合斬) → 左右+K (錦突進) → 長按 K (赤金魚反擊環)',
     },
     loadout: { attack: 'chihiro.a1', ...tilts('chihiro'), skill1: 'chihiro.s1', 'skill1:side': 'chihiro.side', 'skill1:up': 'chihiro.up', 'skill1:down': 'chihiro.down', skill2: 'chihiro.s2', ...smashes('chihiro'), ult: 'chihiro.ult' },
   },
@@ -446,27 +448,28 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       summary: '《魔男伊奇》首位男性魔女！出招會實際召喚出他收服的 3D 雷狐、夢貘、冰鯊與烏洛洛魔法共同作戰！',
       steps: [
         '按【特招 K】召喚 3D 金黃「雷狐」衝鋒並射出高速閃電！',
-        '按【技能2 L】召喚 3D 紫色「夢貘」展開夢境吞噬緩速領域。',
+        '按【長按特招 K】召喚 3D 紫色「夢貘」展開夢境吞噬緩速領域。',
         '大招同時召喚「雷狐＋冰鯊＋夢貘」三隻收服魔法齊聚爆發！',
       ],
-      combo: 'L (召喚夢貘領域) → K (召喚雷狐電光) → 左右+K (冰鯊冰牙突襲)',
+      combo: '長按 K (召喚夢貘領域) → K (召喚雷狐電光) → 左右+K (冰鯊冰牙突襲)',
     },
     loadout: { attack: 'ichi.a1', ...tilts('ichi'), skill1: 'ichi.s1', 'skill1:side': 'ichi.side', 'skill1:up': 'ichi.up', 'skill1:down': 'ichi.down', skill2: 'ichi.s2', ...smashes('ichi'), ult: 'ichi.ult' },
   },
   ruri: {
     id: 'ruri', name: 'RURI 青木瑠璃', color: '#34d399',
     scale: 0.92, speedMult: 1.06, damageMult: 0.98, weightMult: 0.92, extraJumps: 3,
-    trait: '🐉 RuriDragon 龍之火炎吐息・角閃電與毒霧領域！',
+    trait: '🐉 RuriDragon 龍之火炎吐息・落雷・冰息，用特招累積鬼火強化！',
     guide: {
-      summary: '《瑠璃龍》覺醒龍族血統的女子高中生！同時擁有火炎吐息、毒霧領域與龍角放電。',
+      summary: '《瑠璃龍》覺醒龍族血統的女子高中生！火、雷、冰三種龍之力，用得越多身邊越會燃起鬼火。',
       steps: [
-        '在敵人活動區按【技能2 L】施放龍角放電毒霧領域持續扣血。',
-        '遠距離噴射【特招 K】龍之火炎吐息製造爆破，並用【左右+K】龍鱗暴衝撞飛。',
-        '被擊出場外用【上+K】龍翼雷電升空回場！',
+        '按住【特招 K】持續噴火：火力越噴越弱，放開後會慢慢補回來。',
+        '【上+K】鎖定最近的敵人降下落雷，命中會麻痺。',
+        '站在地面按【下+K】釋放冰氣，命中的人會結冰，地面變成減速冰面。',
+        '使用特招會累積鬼火，滿了身邊燃起鬼火：威力、範圍提升，攻擊會點燃對手；【左右+K】龍鱗暴衝。',
       ],
-      combo: 'L (毒霧領域) → K (火炎吐息) → 下+K (青龍落雷)',
+      combo: '上+K (落雷麻痺) → 下+K (冰凍) → 按住 K (近距離噴火)',
     },
-    loadout: { attack: 'ruri.a1', ...tilts('ruri'), skill1: 'ruri.s1', 'skill1:side': 'ruri.side', 'skill1:up': 'ruri.up', 'skill1:down': 'ruri.down', skill2: 'ruri.s2', ...smashes('ruri'), ult: 'ruri.ult' },
+    loadout: { attack: 'ruri.a1', ...tilts('ruri'), skill1: 'ruri.s1', 'skill1:side': 'ruri.side', 'skill1:up': 'ruri.s2', 'skill1:down': 'ruri.down', skill2: 'ruri.s2', ...smashes('ruri'), ult: 'ruri.ult' },
   },
   nona: {
     id: 'nona', name: 'NONA 諾娜', color: '#e879f9',
@@ -475,10 +478,10 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       summary: '《WITCHRIV》縫紉魔法使！貫穿魔針高速連射搭配銀線束縛陣，讓對手寸步難行。',
       steps: [
         '中距離連續發射【特招 K】Altoare 貫穿魔針壓制走位。',
-        '敵人近身時按下【技能2 L】展開縫紉絲線束縛陣緩速扣血。',
+        '敵人近身時按下【長按特招 K】展開縫紉絲線束縛陣緩速扣血。',
         '打破大招球發動萬針裁縫大破滅從天降下魔針雨！',
       ],
-      combo: 'L (絲線束縛) → K (貫穿魔針) → 左右+K (魔絲滑行)',
+      combo: '長按 K (絲線束縛) → K (貫穿魔針) → 左右+K (魔絲滑行)',
     },
     loadout: { attack: 'nona.a1', ...tilts('nona'), skill1: 'nona.s1', 'skill1:side': 'nona.side', 'skill1:up': 'nona.up', 'skill1:down': 'nona.down', skill2: 'nona.s2', ...smashes('nona'), ult: 'nona.ult' },
   },
@@ -489,11 +492,11 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     guide: {
       summary: '《咒術迴戰》現代最強咒術師！兼具爆裂「赫」、瞬移突襲與超高擊飛虛式「茈」。',
       steps: [
-        '遠距用【特招 K】術式反轉「赫」製造大爆炸，或按【技能2 L】發射高擊飛虛式「茈」！',
+        '遠距用【特招 K】術式反轉「赫」製造大爆炸，或按【長按特招 K】發射高擊飛虛式「茈」！',
         '利用【左右+K】無下限瞬間移動突襲近身接【普攻 J → J】黑閃連打。',
         '大招展開「無量空處」接終極虛式「茈」橫掃全場！',
       ],
-      combo: '左右+K (瞬移) → J → J (黑閃) → L (虛式「茈」)',
+      combo: '左右+K (瞬移) → J → J (黑閃) → 長按 K (虛式「茈」)',
     },
     loadout: { attack: 'gojo.a1', ...tilts('gojo'), skill1: 'gojo.s1', 'skill1:side': 'gojo.side', 'skill1:up': 'gojo.up', 'skill1:down': 'gojo.down', skill2: 'gojo.s2', ...smashes('gojo'), ult: 'gojo.ult' },
   },
@@ -504,10 +507,10 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       summary: '《我的英雄學院》第九代繼承者！高速 Shoot Style 踢技搭配黑鞭突進與強力震波。',
       steps: [
         '用【特招 K】Air Force 空氣彈遠程牽制，再按【左右+K】全覆蓋黑鞭突進貼身。',
-        '近身打完普攻接【技能2 L】底特律粉碎震波大範圍彈飛對手！',
+        '近身打完普攻接【長按特招 K】底特律粉碎震波大範圍彈飛對手！',
         '高空使用【下+K】曼徹斯特重踏一舉破招。',
       ],
-      combo: 'K (空氣彈) → 左右+K (黑鞭突進) → L (底特律粉碎)',
+      combo: 'K (空氣彈) → 左右+K (黑鞭突進) → 長按 K (底特律粉碎)',
     },
     loadout: { attack: 'deku.a1', ...tilts('deku'), skill1: 'deku.s1', 'skill1:side': 'deku.side', 'skill1:up': 'deku.up', 'skill1:down': 'deku.down', skill2: 'deku.s2', ...smashes('deku'), ult: 'deku.ult' },
   },
@@ -519,7 +522,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       summary: '《忍事》最強忍者夜鷹！無血統卻擁有全場最快的體術突進與精準手裡劍連射。',
       steps: [
         '遠距連丟【特招 K】高速手裡劍壓制，抓空檔按【左右+K】夜鷹疾影暗殺步閃入貼身。',
-        '被圍攻時用【技能2 L】煙霧忍者突襲環彈開所有敵人。',
+        '被圍攻時用【長按特招 K】煙霧忍者突襲環彈開所有敵人。',
         '地面重擊一擊必殺拳擊飛力極高！',
       ],
       combo: 'K (手裡劍) → 左右+K (疾影暗殺) → J → J (體術連擊)',
@@ -528,15 +531,15 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
   },
   saki: {
     id: 'saki', name: 'SAKI 花海咲季', color: '#f43f5e',
-    trait: '🎤 學園偶像大師・初星全力衝刺與舞台閃耀應援區！',
+    trait: '🔥 學園偶像大師・小火龍！姊姊特製「SSD」飲料（超難喝）讓人中毒、全力衝刺與烈焰昇拳，再配難吃的營養便當！',
     guide: {
-      summary: '《學園偶像大師》全能王牌偶像花海咲季！速度極快，能展開應援結界再以 Starlight 擊飛對手。',
+      summary: '《學園偶像大師》不服輸的「小火龍」花海咲季！用姊姊特製難喝飲料讓對手中毒，再以全力衝刺與烈焰昇拳連段。',
       steps: [
-        '站在戰場中心開【技能2 L】閃耀舞台應援區扣血兼緩速敵人。',
-        '用【左右+K】初星學園全力衝刺高速追擊，配合【特招 K】Starlight 應援星彈！',
-        '大招開啟初星 LIVE 降下華麗星光爆彈雨！',
+        '中距離按【特招 K】連拋兩瓶特製 SSD（低彈道＋高拋），沾到的人會中毒。',
+        '用【左右+K】全力衝刺追擊，近身時【長按 K】硬灌飲料把對手按住並中毒。',
+        '【上+K】小火龍・烈焰昇拳點燃對手並回場（空中可用 2 次）；【下+K】放營養便當減速擋路；大招開啟《Fighting My Way》LIVE！',
       ],
-      combo: 'L (舞台應援區) → 左右+K (全力衝刺) → K (星彈補刀)',
+      combo: 'K (SSD 中毒) → 左右+K (全力衝刺) → 上+K (烈焰昇拳點燃)',
     },
     loadout: { attack: 'saki.a1', ...tilts('saki'), skill1: 'saki.s1', 'skill1:side': 'saki.side', 'skill1:up': 'saki.up', 'skill1:down': 'saki.down', skill2: 'saki.s2', ...smashes('saki'), ult: 'saki.ult' },
   },
@@ -549,9 +552,9 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       steps: [
         '中距離拋出【特招 K】特製紅蘿蔔飛彈炸出破綻。',
         '立刻接【左右+K】終盤「末腳」超加速貫穿並撞飛對手！',
-        '貼身被抓時按【技能2 L】日本總大將氣勢震波震開敵軍。',
+        '貼身被抓時按【長按特招 K】日本總大將氣勢震波震開敵軍。',
       ],
-      combo: 'K (紅蘿蔔飛彈) → 左右+K (末腳加速撞飛) → L (總大將震波)',
+      combo: 'K (紅蘿蔔飛彈) → 左右+K (末腳加速撞飛) → 長按 K (總大將震波)',
     },
     loadout: { attack: 'spe.a1', ...tilts('spe'), skill1: 'spe.s1', 'skill1:side': 'spe.side', 'skill1:up': 'spe.up', 'skill1:down': 'spe.down', skill2: 'spe.s2', ...smashes('spe'), ult: 'spe.ult' },
   },
@@ -561,11 +564,11 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     guide: {
       summary: '《薰香花朵凛然綻放》和栗薰子！用甜甜的草莓蛋糕爆彈與凛然花香領域掌控節奏。',
       steps: [
-        '先開【技能2 L】暖心治癒花香結界緩速敵人，再用【特招 K】愛心草莓蛋糕彈轟炸。',
+        '先開【長按特招 K】暖心治癒花香結界緩速敵人，再用【特招 K】愛心草莓蛋糕彈轟炸。',
         '中距離按【左右+K】花朵凛然綻放衝刺近身打【普攻 J → J】連段。',
         '大招綻放「千朵櫻雨」漫天掉落草莓甜點炸彈！',
       ],
-      combo: 'L (花香結界) → K (草莓蛋糕彈) → 左右+K (綻放衝刺)',
+      combo: '長按 K (花香結界) → K (草莓蛋糕彈) → 左右+K (綻放衝刺)',
     },
     loadout: { attack: 'kaoruko.a1', ...tilts('kaoruko'), skill1: 'kaoruko.s1', 'skill1:side': 'kaoruko.side', 'skill1:up': 'kaoruko.up', 'skill1:down': 'kaoruko.down', skill2: 'kaoruko.s2', ...smashes('kaoruko'), ult: 'kaoruko.ult' },
   },
@@ -576,10 +579,10 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       summary: '《崩壞：星穹鐵道》開拓者星！毀滅球棒近戰極猛，切換存護炎槍可射出貫穿火柱與全場大招。',
       steps: [
         '近身用【普攻 J → J】銀河球棒打出「規則就是用來打破的！」。',
-        '中距離按【特招 K】存護炎槍穿刺炮貫穿多人，被包夾按【技能2 L】炎之存護護盾爆發彈飛！',
+        '中距離按【特招 K】存護炎槍穿刺炮貫穿多人，被包夾按【長按特招 K】炎之存護護盾爆發彈飛！',
         '大招召喚星穹列車全力衝撞全場！',
       ],
-      combo: 'J → J (球棒連擊) → K (炎槍穿刺) → L (存護護盾爆)',
+      combo: 'J → J (球棒連擊) → K (炎槍穿刺) → 長按 K (存護護盾爆)',
     },
     loadout: { attack: 'stelle.a1', ...tilts('stelle'), skill1: 'stelle.s1', 'skill1:side': 'stelle.side', 'skill1:up': 'stelle.up', 'skill1:down': 'stelle.down', skill2: 'stelle.s2', ...smashes('stelle'), ult: 'stelle.ult' },
   },
@@ -590,26 +593,26 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     guide: {
       summary: '《原神》旅行者熒！自由切換風、岩、雷、草七元素力，領域控制與空中回場皆極強。',
       steps: [
-        '施放【技能2 L】草元素超綻放領域持續傷害敵人。',
+        '施放【長按特招 K】草元素超綻放領域持續壓制敵人。',
         '用【特招 K】風渦劍氣彈遠攻，再按【左右+K】雷極瞬閃突進接【下+K】荒星墜落！',
         '回場用【上+K】風場上升氣流穩穩飛回平台。',
       ],
-      combo: 'L (超綻放領域) → 左右+K (雷極瞬閃) → 下+K (荒星墜落)',
+      combo: '長按 K (超綻放領域) → 左右+K (雷極瞬閃) → 下+K (荒星墜落)',
     },
     loadout: { attack: 'lumine.a1', ...tilts('lumine'), skill1: 'lumine.s1', 'skill1:side': 'lumine.side', 'skill1:up': 'lumine.up', 'skill1:down': 'lumine.down', skill2: 'lumine.s2', ...smashes('lumine'), ult: 'lumine.ult' },
   },
   miyabi: {
     id: 'miyabi', name: 'MIYABI 星見雅', color: '#22d3ee',
     scale: 0.96, speedMult: 1.15, damageMult: 1.02, weightMult: 0.95,
-    trait: '🦊 絕區零・妖刀「無尾」・冰焰妖狐斬波與霜月拔刀！',
+    trait: '🦊 絕區零・妖刀「無尾」・花弁冰焰斬波、霜月拔刀與殘雪惡即斬！',
     guide: {
       summary: '《絕區零》對空六課課長星見雅！極致迅捷的冰焰居合斬與貫穿妖狐斬波。',
       steps: [
         '中距離發射【特招 K】冰焰妖狐斬波貫穿敵陣。',
-        '瞬間接【左右+K】六課極速納刀閃穿過敵人，再接【技能2 L】霜落星見結界爆！',
+        '瞬間接【左右+K】六課極速納刀閃穿過敵人，再接【長按特招 K】霜落星見結界爆！',
         '蓄滿地面重擊「霜月三段」一刀將對手轟出爆區！',
       ],
-      combo: 'K (妖狐斬波) → 左右+K (納刀閃) → L (霜落結界爆)',
+      combo: 'K (妖狐斬波) → 左右+K (納刀閃) → 長按 K (霜落結界爆)',
     },
     loadout: { attack: 'miyabi.a1', ...tilts('miyabi'), skill1: 'miyabi.s1', 'skill1:side': 'miyabi.side', 'skill1:up': 'miyabi.up', 'skill1:down': 'miyabi.down', skill2: 'miyabi.s2', ...smashes('miyabi'), ult: 'miyabi.ult' },
   },
@@ -620,10 +623,10 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       summary: '《鳴潮》失憶共鳴者漂泊者！衍射光刃高速貫穿，搭配鉤索突進與時滯重砸節奏極佳。',
       steps: [
         '用【特招 K】衍射光刃射擊遠距離消血，並按【左右+K】鉤索極速突襲！',
-        '空中用【下+K】時滯領域重砸壓制下方敵人，或【技能2 L】聲骸共鳴環彈飛對手。',
+        '空中用【下+K】時滯領域重砸壓制下方敵人，或【長按特招 K】聲骸共鳴環彈飛對手。',
         '大招解放「萬象歸一・時停光刃」瞬間清場！',
       ],
-      combo: 'K (衍射光刃) → 左右+K (鉤索突襲) → L (聲骸共鳴環)',
+      combo: 'K (衍射光刃) → 左右+K (鉤索突襲) → 長按 K (聲骸共鳴環)',
     },
     loadout: { attack: 'rover.a1', ...tilts('rover'), skill1: 'rover.s1', 'skill1:side': 'rover.side', 'skill1:up': 'rover.up', 'skill1:down': 'rover.down', skill2: 'rover.s2', ...smashes('rover'), ult: 'rover.ult' },
   },
@@ -635,10 +638,10 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       summary: '《NIKKE 勝利女神》反擊部隊隊長拉毗！強大中遠程槍火壓制搭配高爆導彈與 Red Hood 核心爆裂！',
       steps: [
         '持續用【特招 K】妮姬重裝穿甲彈與【普攻 J】戰術步槍遠程消耗。',
-        '敵人躲在平台時用【技能2 L】高爆爆裂導彈炸飛掩體上的對手！',
+        '敵人躲在平台時用【長按特招 K】高爆爆裂導彈炸飛掩體上的對手！',
         '近身用【左右+K】戰術突進或【下+K】空投高爆集束雷反擊。',
       ],
-      combo: 'K (穿甲彈) → L (爆裂導彈) → 左右+K (戰術突進)',
+      combo: 'K (穿甲彈) → 長按 K (爆裂導彈) → 左右+K (戰術突進)',
     },
     loadout: { attack: 'rapi.a1', ...tilts('rapi'), skill1: 'rapi.s1', 'skill1:side': 'rapi.side', 'skill1:up': 'rapi.up', 'skill1:down': 'rapi.down', skill2: 'rapi.s2', ...smashes('rapi'), ult: 'rapi.ult' },
   },
@@ -649,24 +652,24 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       summary: '《百瀨同學的初戀破綻百出。》純情不器用女主角百瀨晶！看似冷靜卻總是狀況百出，用滿天飛舞的作戰筆記與心動結界贏得勝利。',
       steps: [
         '中距離拋出【特招 K】初戀作戰筆記飛射製造粉紅心動爆風！',
-        '站穩場地中央按【技能2 L】展開初戀心動粉紅結界緩速並持續消耗對手。',
+        '站穩場地中央按【長按特招 K】展開初戀心動粉紅結界緩速並持續消耗對手。',
         '看準破綻使用【左右+K】「計畫通」全力衝刺撞飛，或大招降下「完璧的結婚作戰！」粉紅筆記雨！',
       ],
-      combo: 'L (心動結界緩速) → K (作戰筆記爆彈) → 左右+K (計畫通衝刺)',
+      combo: '長按 K (心動結界緩速) → K (作戰筆記爆彈) → 左右+K (計畫通衝刺)',
     },
     loadout: { attack: 'akira.a1', ...tilts('akira'), skill1: 'akira.s1', 'skill1:side': 'akira.side', 'skill1:up': 'akira.up', 'skill1:down': 'akira.down', skill2: 'akira.s2', ...smashes('akira'), ult: 'akira.ult' },
   },
   kotone: {
-    id: 'kotone', name: 'KOTONE 藤田琴音', color: '#facc15',
-    trait: '💛 學園偶像大師・世界第一可愛！黃金星光彈與大爆炸應援區！',
+    id: 'kotone', name: 'KOTONE 藤田言音', color: '#facc15',
+    trait: '💛 學園偶像大師・最愛錢的皮卡丘系偶像！會追蹤的金幣機關砲、電光衝刺麻痺、撒錢雨，大招是黃金鈔票暴雨！',
     guide: {
-      summary: '《學園偶像大師》元氣打工偶像藤田琴音！機動性極高，用「Yellow Big Bang!」星光爆彈與應援結界閃耀全場。',
+      summary: '《學園偶像大師》愛錢的皮卡丘系偶像藤田言音！金幣機關砲遠攻、電光衝刺近身麻痺，大招下一場黃金鈔票暴雨。',
       steps: [
-        '在戰場中央施放【技能2 L】黃色大爆炸應援區持續扣血兼緩速敵人。',
-        '中距離連發【特招 K】Yellow Big Bang! 星光彈製造大範圍黃金爆風！',
-        '抓準空檔用【左右+K】打工全速趕場衝刺突襲，大招降下「世界第一可愛的我！」黃金星雨！',
+        '中距離按【特招 K】撒幣連射，六枚金幣會微微追蹤，逼對手後退。',
+        '貼身時按【左右+K】ピッカーン！電光衝刺，命中會讓對手麻痺，再接【J】補刀。',
+        '被打飛或落空時按【上+K】雷光高跳回場（空中可用 2 次）；【長按 K】在前方上空撒錢雨，大招降下「世界第一可愛的我！」鈔票暴雨！',
       ],
-      combo: 'L (應援區) → K (Yellow Big Bang!) → 左右+K (全速趕場衝刺)',
+      combo: 'K (撒幣連射) → 左右+K (電光衝刺・麻痺) → J (補刀)',
     },
     loadout: { attack: 'kotone.a1', ...tilts('kotone'), skill1: 'kotone.s1', 'skill1:side': 'kotone.side', 'skill1:up': 'kotone.up', 'skill1:down': 'kotone.down', skill2: 'kotone.s2', ...smashes('kotone'), ult: 'kotone.ult' },
   },
@@ -678,10 +681,10 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       summary: '《原神》璃月往生堂第77代堂主胡桃！極具爆發力的火系長柄武器突刺與鬼火爆炸連段。',
       steps: [
         '中距離放出【特招 K】胡桃鬼火彈炸出破綻，再按【左右+K】血梅香火蝶突刺高速穿過對手！',
-        '貼身時施放【技能2 L】彼岸蝶舞燃燒結界震飛周圍敵人！',
+        '貼身時施放【長按特招 K】彼岸蝶舞燃燒結界震飛周圍敵人！',
         '集滿大招施放元素爆發「安神秘法」，召喚巨型鬼火橫掃全場！',
       ],
-      combo: 'K (鬼火彈) → 左右+K (血梅香突刺) → L (彼岸蝶舞爆發)',
+      combo: 'K (鬼火彈) → 左右+K (血梅香突刺) → 長按 K (彼岸蝶舞爆發)',
     },
     loadout: { attack: 'hutao.a1', ...tilts('hutao'), skill1: 'hutao.s1', 'skill1:side': 'hutao.side', 'skill1:up': 'hutao.up', 'skill1:down': 'hutao.down', skill2: 'hutao.s2', ...smashes('hutao'), ult: 'hutao.ult' },
   },
@@ -693,10 +696,10 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       summary: '《東方輝針城》的反叛天邪鬼！擅長用可操控的逆轉箭矢與背刺突襲打亂對手節奏。',
       steps: [
         '使用【特招 K】逆符「Reverse Hierarchy」發射可上下操控的赤藍逆轉箭矢！',
-        '被逼近時按【左右+K】瞬移到對手背後奇襲，或用【技能2 L】展開反轉力場減速敵人！',
+        '被逼近時按【左右+K】瞬移到對手背後奇襲，或用【長按特招 K】展開反轉力場減速敵人！',
         '集滿大招施放「Reverse Ideology」，從四面八方連射逆轉彈幕轟飛對手！',
       ],
-      combo: 'K (逆轉箭矢) → 左右+K (逆針背刺) → L (反轉力場)',
+      combo: 'K (逆轉箭矢) → 左右+K (逆針背刺) → 長按 K (反轉力場)',
     },
     loadout: { attack: 'seija.a1', ...tilts('seija'), skill1: 'seija.s1', 'skill1:side': 'seija.side', 'skill1:up': 'seija.up', 'skill1:down': 'seija.down', skill2: 'seija.s2', ...smashes('seija'), ult: 'seija.ult' },
   },
@@ -752,9 +755,9 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     loadout: { attack: 'suzuka.a1', ...tilts('suzuka'), skill1: 'suzuka.s1', 'skill1:side': 'suzuka.side', 'skill1:up': 'suzuka.up', 'skill1:down': 'suzuka.down', skill2: 'suzuka.s2', ...smashes('suzuka'), ult: 'suzuka.ult' },
   },
   firefly: {
-    id: 'firefly', name: 'FIREFLY 流螢・薩姆', color: '#f97316',
+    id: 'firefly', name: 'FIREFLY 流螢', color: '#f97316',
     scale: 1.08, speedMult: 1.04, damageMult: 1.12, weightMult: 1.08, extraJumps: 4,
-    trait: '🔥 星穹鐵道・裝甲「薩姆」焦土作戰與完全燃燒二刀流！',
+    trait: '🔥 星穹鐵道・平時是輕盈快打的流螢；衝能集滿會變身為重裝「薩姆」，兩種模式招式與外型都不同！大招「完全燃燒」可直接變身。',
     loadout: { attack: 'firefly.a1', ...tilts('firefly'), skill1: 'firefly.s1', 'skill1:side': 'firefly.side', 'skill1:up': 'firefly.up', 'skill1:down': 'firefly.down', skill2: 'firefly.s2', ...smashes('firefly'), ult: 'firefly.ult' },
   },
   ellen: {
@@ -766,7 +769,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
   jinhsi: {
     id: 'jinhsi', name: 'JINHSI 今汐', color: '#fde047',
     scale: 0.96, speedMult: 1.04, damageMult: 1.1, weightMult: 0.96, extraJumps: 4,
-    trait: '🐉 鳴潮・今州令尹與歲主「角」共鳴！浮空龍息與韶光天降！',
+    trait: '🐉 鳴潮・今州令尹與歲主「角」共鳴！驚龍破空、韶光天降與移歲誅邪！',
     loadout: { attack: 'jinhsi.a1', ...tilts('jinhsi'), skill1: 'jinhsi.s1', 'skill1:side': 'jinhsi.side', 'skill1:up': 'jinhsi.up', 'skill1:down': 'jinhsi.down', skill2: 'jinhsi.s2', ...smashes('jinhsi'), ult: 'jinhsi.ult' },
   },
   anis: {
@@ -795,4 +798,15 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     loadout: { attack: `${p.id}.a1`, ...tilts(p.id), skill1: `${p.id}.s1`, 'skill1:side': `${p.id}.side`, 'skill1:up': `${p.id}.up`, 'skill1:down': `${p.id}.down`, skill2: `${p.id}.s2`, ...smashes(p.id), ult: `${p.id}.ult` },
   }])) as unknown as Record<(typeof PARTNERS)[number]['id'], CharacterDef>),
 }
-export const CHARACTER_IDS = Object.keys(CHARACTERS) as CharacterId[]
+// 選角順序：同一作品的角色排在一起（作品依第一次出現的順序排列；沒有作品的角色維持原順序放後面）
+const RAW_IDS = Object.keys(CHARACTERS) as CharacterId[]
+const GROUP_ORDER: string[] = []
+const groupOf = (id: string) => seriesOf(id)?.name ?? `~${id}`
+for (const id of RAW_IDS) { const g = groupOf(id); if (!GROUP_ORDER.includes(g)) GROUP_ORDER.push(g) }
+export const CHARACTER_IDS = [...RAW_IDS].sort((a, b) => GROUP_ORDER.indexOf(groupOf(a)) - GROUP_ORDER.indexOf(groupOf(b))) as CharacterId[]
+// 月村手毬排在咲季後面（學園偶像大師的第二位）
+{
+  const t = CHARACTER_IDS.indexOf('temari')
+  const sk = CHARACTER_IDS.indexOf('saki')
+  if (t >= 0 && sk >= 0) { CHARACTER_IDS.splice(t, 1); CHARACTER_IDS.splice(CHARACTER_IDS.indexOf('saki') + 1, 0, 'temari') }
+}

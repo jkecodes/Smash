@@ -61,6 +61,22 @@ export function getTetroBoard(id: FighterId): TetroBoard {
   return boards[id]
 }
 
+/** 連線同步：俄羅斯方塊盤面 */
+export function netExportTetro() {
+  const now = performance.now()
+  return Object.fromEntries(ALL_FIGHTER_IDS.map((id) => { const b = boards[id]; return [id, { grid: b.grid, current: b.current, next: b.next, lc: b.lastClear ? { lines: b.lastClear.lines, text: b.lastClear.text, color: b.lastClear.color, left: Math.max(0, Math.round(b.lastClear.until - now)) } : null }] }))
+}
+export function netImportTetro(d: any) {
+  if (!d) return
+  const now = performance.now()
+  for (const id of ALL_FIGHTER_IDS) {
+    const s = d[id]; if (!s) continue
+    const b = boards[id]
+    b.grid = s.grid; b.current = s.current; b.next = s.next
+    b.lastClear = s.lc ? { lines: s.lc.lines, text: s.lc.text, color: s.lc.color, until: now + s.lc.left } : null
+  }
+}
+
 export function resetTetroBoards() {
   for (const id of ALL_FIGHTER_IDS) boards[id] = createBoard()
 }
@@ -86,9 +102,43 @@ export function getReadyLines(id: FighterId): number {
  * 邊移動邊堆疊：將目前手中的真實俄羅斯方塊形狀（I/O/T/S/Z/J/L）
  * 從上方落入 4×6 迷你棋盤並貼合底部/既有方塊。
  */
+/**
+ * 方塊種類加成（本次出招用掉的方塊）：
+ * I 打得更遠、O 範圍更大、T 多一個上方判定、S 前衝、Z 多一個背後判定、J 多一個下段判定、L 多一個上段判定
+ */
+function applyPieceBonus(c: SkillContext, kind: TetroKind) {
+  const hb = c.def.hitbox
+  if (!hb) return
+  const [ox, oy, oz] = hb.offset
+  switch (kind) {
+    case 'I':
+      c.strike({ offset: [ox, oy * 1.9, oz * 1.9 + (oz > 0.5 ? 0.6 : 0)], radius: hb.radius * 0.95 })
+      break
+    case 'O':
+      c.strike({ radius: hb.radius * 1.7 })
+      break
+    case 'T':
+      c.strike({ offset: [ox, oy + 1.05, oz * 0.7], radius: hb.radius * 0.9 })
+      break
+    case 'S':
+      c.setLocalVelocity(0, null, 8)
+      break
+    case 'Z':
+      c.strike({ offset: [ox, oy, -Math.max(0.7, Math.abs(oz) * 0.8)], radius: hb.radius * 0.95 })
+      break
+    case 'J':
+      c.strike({ offset: [ox, oy - 0.75, oz * 1.2], radius: hb.radius * 0.85 })
+      break
+    case 'L':
+      c.strike({ offset: [ox, oy + 0.75, oz * 1.2], radius: hb.radius * 0.85 })
+      break
+  }
+}
+
 function stackBlocks(c: SkillContext, _count: number) {
   const b = boards[c.caster.id]
   const piece = advancePiece(b)
+  applyPieceBonus(c, piece.kind)
 
   // 將 piece.blocks 正規化為整數局部座標 (dx >= 0, dy >= 0)
   const minX = Math.min(...piece.blocks.map(([x]) => x))
@@ -166,9 +216,12 @@ function dropAndClear(c: SkillContext) {
   const piece = advancePiece(b)
 
   // 把所有左 3 欄已滿的列，在第 4 欄補齊
+  // 只有 I 型方塊能一次消 4 行（TETRIS）；其他方塊最多消 3 行
+  const isI = piece.kind === 'I'
   let completed = 0
   for (let r = 0; r < 6; r++) {
     if (b.grid[r][0] && b.grid[r][1] && b.grid[r][2]) {
+      if (!isI && completed >= 3) continue
       b.grid[r][3] = piece.color
       completed++
     }
@@ -369,8 +422,8 @@ registerSkill({
   hooks: {
     onActive(c) {
       const ready = getReadyLines(c.caster.id)
-      // 根據準備好的消行數強化本體重擊傷害與擊飛
-      if (ready >= 4) {
+      // 根據準備好的消行數強化本體重擊傷害與擊飛（4 行加成需要手上是 I 型方塊）
+      if (ready >= 4 && getTetroBoard(c.caster.id).current === 'I') {
         c.caster.skill!.dmgMult *= 1.8
         c.caster.skill!.kbMult *= 1.55
       } else if (ready >= 2) {

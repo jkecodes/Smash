@@ -1,0 +1,30 @@
+import { chessForm, counters, denjin, nishiki, raidenBlade, raidenEye, raidenZap, riding, samWings, spirit, tetoPear } from './tortleBridge'
+import { zouLast } from './skills/hakuriSkills'
+import { resetMechanics } from './mechanics'
+import { useGameStore } from './store'
+import { ALL_FIGHTER_IDS } from './types'
+
+/** 比賽結束、進結算畫面時：把變身／持刀／覺醒等「外觀形態」全部還原成角色最初的樣子（頒獎台上的 3D 模型會讀這些狀態） */
+export function resetFormsForResult() {
+  for (const rec of [chessForm, counters, denjin, nishiki, raidenBlade, raidenEye, raidenZap, riding, samWings, spirit, tetoPear] as Record<string, unknown>[]) {
+    for (const k of Object.keys(rec)) delete rec[k]
+  }
+  for (const k of Object.keys(zouLast)) delete zouLast[k]
+  resetMechanics()
+  // 比賽結束的那一瞬間，有人可能正被打中（閃白、受擊後仰顫抖、無敵閃爍、異常狀態）：結算畫面上一律還原成正常站姿
+  const fs = useGameStore.getState().fighters
+  for (const id of ALL_FIGHTER_IDS) {
+    const f = fs[id]
+    if (!f) continue
+    f.flashMs = 0
+    f.invulnMs = 0
+    f.hitstunMs = 0
+    f.statusKind = null
+    f.statusMs = 0
+    f.revivalMs = 0
+    f.skill = null
+    f.fsm = 'IDLE'
+    f.stateMs = 0
+    f.vel = [0, 0, 0]
+  }
+}

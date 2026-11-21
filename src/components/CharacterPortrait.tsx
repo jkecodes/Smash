@@ -87,10 +87,15 @@ const ANIME_PORTRAITS: Partial<Record<CharacterId, { bg: string; hair: string; o
   anis: { bg: '#422006', hair: '#facc15', outfit: '#27272a', accent: '#fb923c', eye: '#f59e0b', bobHair: true },
   erika: { bg: '#1e1b4b', hair: '#1e293b', outfit: '#312e81', accent: '#facc15', eye: '#818cf8' },
   ...(Object.fromEntries(
-    PARTNERS.filter((p) => !['mino', 'ufo', 'blackbomber', 'viper', 'ladyfrog', 'paddle', 'omnelle', 'ducky', 'doh', 'desscaras', 'miramira', 'bakugo', 'sukuna', 'duo', 'samura', 'sojo'].includes(p.id))
+    PARTNERS.filter((p) => !['mino', 'ufo', 'blackbomber', 'viper', 'ladyfrog', 'paddle', 'omnelle', 'ducky', 'doh', 'desscaras', 'miramira', 'bakugo', 'sukuna', 'chatgpt', 'claude', 'gemini', 'grok', 'pig', 'duo', 'samura', 'sojo', 'chess', 'xiangqi', 'mahjong', 'bocchi', 'nijika', 'ryo', 'kita', 'kikuri', 'miyo', 'kiyoka', 'maomao', 'jinshi', 'rayman', 'minion', 'wheelchair', 'segway', 'dad', 'shopper', 'tomori', 'anon', 'rana', 'soyo', 'taki', 'uika', 'mutsumi', 'umiri', 'nyamu', 'sakiko'].includes(p.id))
       .map((p) => [p.id, p.portrait]),
   ) as Partial<Record<CharacterId, any>>),
 }
+
+import { BandPortrait } from './BandPortraits'
+import { BAND2_IDS, BandPortrait2 } from './BandPortraits2'
+import { NovelPortrait } from './NovelPortraits'
+import { AnimePortrait } from './AnimePortraits'
 
 export function CharacterPortrait({ id, className = '' }: { id: CharacterId | 'random'; className?: string }) {
   const uid = useId().replace(/:/g, '')
@@ -285,23 +290,49 @@ export function CharacterPortrait({ id, className = '' }: { id: CharacterId | 'r
       {id === 'kong' && (
         <>
           <defs>
-            <radialGradient id={`bg-${uid}`} cx="50%" cy="45%" r="70%">
-              <stop offset="0%" stopColor="#be185d" />
-              <stop offset="65%" stopColor="#4c0519" />
-              <stop offset="100%" stopColor="#090d16" />
+            <radialGradient id={`bg-${uid}`} cx="50%" cy="40%" r="75%">
+              <stop offset="0%" stopColor="#fbbf24" />
+              <stop offset="55%" stopColor="#15803d" />
+              <stop offset="100%" stopColor="#052e16" />
+            </radialGradient>
+            <radialGradient id={`fur-${uid}`} cx="50%" cy="35%" r="70%">
+              <stop offset="0%" stopColor="#92400e" />
+              <stop offset="100%" stopColor="#451a03" />
             </radialGradient>
           </defs>
           <rect width="120" height="120" fill={`url(#bg-${uid})`} />
-          {/* 尖刺髮峰 ＋ 大金剛棕面 */}
-          <polygon points="48,26 60,10 72,26" fill="#451a03" />
-          <circle cx="60" cy="56" r="32" fill="#78350f" stroke="#271004" strokeWidth="2.5" />
-          <ellipse cx="60" cy="65" rx="23" ry="18" fill="#d97706" />
-          <path d="M36,48 Q60,55 84,48" stroke="#271004" strokeWidth="5" fill="none" />
-          <circle cx="48" cy="54" r="4" fill="#111827" />
-          <circle cx="72" cy="54" r="4" fill="#111827" />
+          {/* 叢林葉影 */}
+          <path d="M0,0 Q30,10 22,38 Q6,26 0,36 Z" fill="#166534" opacity="0.7" />
+          <path d="M120,0 Q90,10 98,38 Q114,26 120,36 Z" fill="#166534" opacity="0.7" />
+          {/* 寬厚肩膀與胸毛 */}
+          <path d="M6,120 Q10,88 40,82 L80,82 Q110,88 114,120 Z" fill={`url(#fur-${uid})`} stroke="#1c0a02" strokeWidth="2" />
+          <path d="M42,84 Q60,104 78,84 L74,120 L46,120 Z" fill="#d6a15b" stroke="#1c0a02" strokeWidth="1.5" />
           {/* 紅領帶 */}
-          <polygon points="50,86 70,86 66,118 54,118" fill="#dc2626" stroke="#7f1d1d" strokeWidth="2" />
-          <text x="60" y="106" textAnchor="middle" fontSize="11" fontWeight="900" fill="#facc15" fontFamily="sans-serif">DK</text>
+          <polygon points="52,88 68,88 72,112 60,120 48,112" fill="#dc2626" stroke="#7f1d1d" strokeWidth="2" />
+          <text x="60" y="106" textAnchor="middle" fontSize="10" fontWeight="900" fill="#facc15" fontFamily="sans-serif">DK</text>
+          {/* 耳朵 */}
+          <circle cx="24" cy="54" r="9" fill="#78350f" stroke="#1c0a02" strokeWidth="2" />
+          <circle cx="24" cy="54" r="4.5" fill="#d6a15b" />
+          <circle cx="96" cy="54" r="9" fill="#78350f" stroke="#1c0a02" strokeWidth="2" />
+          <circle cx="96" cy="54" r="4.5" fill="#d6a15b" />
+          {/* 頭毛（額前一撮翹起） */}
+          <path d="M30,46 Q28,18 60,18 Q92,18 90,46 Q60,38 30,46 Z" fill={`url(#fur-${uid})`} stroke="#1c0a02" strokeWidth="2.5" />
+          <path d="M48,22 Q56,6 66,10 Q64,18 72,20 Q62,24 48,22 Z" fill="#451a03" stroke="#1c0a02" strokeWidth="1.5" />
+          {/* 淡棕色臉（雙瓣愛心形） */}
+          <path d="M34,48 Q46,40 60,50 Q74,40 86,48 Q92,72 76,86 Q60,94 44,86 Q28,72 34,48 Z" fill="#e5b574" stroke="#1c0a02" strokeWidth="2.5" />
+          {/* 粗眉 */}
+          <path d="M38,48 Q48,50 58,55" stroke="#1c0a02" strokeWidth="5" strokeLinecap="round" fill="none" />
+          <path d="M82,48 Q72,50 62,55" stroke="#1c0a02" strokeWidth="5" strokeLinecap="round" fill="none" />
+          {/* 眼睛 */}
+          <ellipse cx="50" cy="60" rx="6" ry="7" fill="#fff" stroke="#1c0a02" strokeWidth="1.5" />
+          <ellipse cx="70" cy="60" rx="6" ry="7" fill="#fff" stroke="#1c0a02" strokeWidth="1.5" />
+          <circle cx="52" cy="61" r="3.2" fill="#111827" />
+          <circle cx="68" cy="61" r="3.2" fill="#111827" />
+          {/* 鼻孔與大嘴 */}
+          <ellipse cx="55" cy="72" rx="2" ry="2.6" fill="#7c2d12" />
+          <ellipse cx="65" cy="72" rx="2" ry="2.6" fill="#7c2d12" />
+          <path d="M42,78 Q60,98 78,78 Q60,84 42,78 Z" fill="#7f1d1d" stroke="#1c0a02" strokeWidth="2" />
+          <path d="M48,81 L52,86 L56,82 M64,82 L68,86 L72,81" stroke="#fff" strokeWidth="2.5" fill="none" strokeLinejoin="round" />
         </>
       )}
 
@@ -554,12 +585,24 @@ export function CharacterPortrait({ id, className = '' }: { id: CharacterId | 'r
 
       {id === 'arisa' && (
         <>
-          <rect width="120" height="120" fill="#064e3b" />
-          <path d="M30,48 L20,104 L100,104 L90,48 Z" fill="#eab308" />
-          <ellipse cx="60" cy="60" rx="22" ry="22" fill="#fde8d7" />
-          <ellipse cx="52" cy="60" rx="3.5" ry="5" fill="#10b981" />
-          <ellipse cx="68" cy="60" rx="3.5" ry="5" fill="#10b981" />
+          <defs><radialGradient id={`ar-${uid}`} cx="50%" cy="42%" r="72%"><stop offset="0%" stopColor="#059669" /><stop offset="100%" stopColor="#022c22" /></radialGradient></defs>
+          <rect width="120" height="120" fill={`url(#ar-${uid})`} />
+          <path d="M26,48 L18,108 L102,108 L94,48 Z" fill="#eab308" />
+          {/* 精靈長尖耳 */}
+          <polygon points="36,56 14,42 36,44" fill="#fde8d7" stroke="#eab308" strokeWidth="1" />
+          <polygon points="84,56 106,42 84,44" fill="#fde8d7" stroke="#eab308" strokeWidth="1" />
+          <rect x="53" y="82" width="14" height="14" fill="#f3c5ab" />
+          <path d="M36,56 Q36,34 60,34 Q84,34 84,56 Q85,78 60,88 Q35,78 36,56 Z" fill="#fde8d7" />
+          <path d="M36,48 Q60,34 84,48 L80,30 Q60,20 40,30 Z" fill="#eab308" />
+          <ellipse cx="49" cy="59" rx="5.5" ry="6" fill="#ffffff" />
+          <ellipse cx="71" cy="59" rx="5.5" ry="6" fill="#ffffff" />
+          <ellipse cx="49.5" cy="59.5" rx="3.9" ry="4.8" fill="#10b981" />
+          <ellipse cx="70.5" cy="59.5" rx="3.9" ry="4.8" fill="#10b981" />
+          <circle cx="49.5" cy="60" r="1.9" fill="#09090b" /><circle cx="70.5" cy="60" r="1.9" fill="#09090b" />
+          <circle cx="51" cy="57.4" r="1.4" fill="#ffffff" /><circle cx="72" cy="57.4" r="1.4" fill="#ffffff" />
+          <circle cx="34" cy="40" r="5" fill="#10b981" /><circle cx="86" cy="40" r="5" fill="#10b981" />
           <path d="M34,82 L86,82 L94,120 L26,120 Z" fill="#10b981" stroke="#6ee7b7" strokeWidth="2" />
+          <polygon points="48,82 60,100 72,82" fill="#f8fafc" />
         </>
       )}
 
@@ -769,6 +812,147 @@ export function CharacterPortrait({ id, className = '' }: { id: CharacterId | 'r
           <line x1="48" y1="72" x2="72" y2="72" stroke="#18181b" strokeWidth="1.2" />
         </>
       )}
+      {id === 'chess' && (
+        <>
+          <rect width="120" height="120" fill="#18181b" />
+          {[0, 1, 2, 3, 4, 5].flatMap((r) => [0, 1, 2, 3, 4, 5].map((c) => ((r + c) % 2 ? <rect key={`${r}-${c}`} x={c * 20} y={r * 20} width="20" height="20" fill="#3f3f46" opacity="0.55" /> : null)))}
+          <ellipse cx="60" cy="100" rx="30" ry="7" fill="#f1efe6" />
+          <rect x="34" y="88" width="52" height="12" rx="4" fill="#f1efe6" />
+          <path d="M42,88 C40,60 52,44 60,30 L56,18 L68,26 C82,28 90,42 84,56 L72,52 C76,66 74,78 80,88 Z" fill="#f1efe6" stroke="#a1a1aa" strokeWidth="1.5" />
+          <circle cx="72" cy="38" r="2.6" fill="#09090b" />
+          <path d="M60,30 L58,16 M66,26 L70,15" stroke="#f1efe6" strokeWidth="5" strokeLinecap="round" />
+        </>
+      )}
+      {['bocchi', 'nijika', 'ryo', 'kita', 'kikuri'].includes(id) && <BandPortrait id={id} uid={uid} />}
+      {BAND2_IDS.has(id) && <BandPortrait2 id={id} uid={uid} />}
+      {['miyo', 'kiyoka', 'maomao', 'jinshi'].includes(id) && <NovelPortrait id={id} uid={uid} />}
+      {id === 'mahjong' && (
+        <>
+          <rect width="120" height="120" fill="#052e16" />
+          <rect x="30" y="12" width="60" height="96" rx="8" fill="#15803d" />
+          <rect x="30" y="12" width="60" height="86" rx="8" fill="#f8f4e4" />
+          <text x="60" y="74" textAnchor="middle" fontSize="62" fontWeight="bold" fill="#dc2626" fontFamily="'DFKai-SB','BiauKai','標楷體','KaiTi','STKaiti',serif">中</text>
+        </>
+      )}
+      {id === 'xiangqi' && (
+        <>
+          <rect width="120" height="120" fill="#3f0d0d" />
+          <circle cx="60" cy="60" r="50" fill="#c88a42" />
+          <circle cx="60" cy="60" r="44" fill="none" stroke="#b91c1c" strokeWidth="4" />
+          <text x="60" y="80" textAnchor="middle" fontSize="58" fontWeight="bold" fill="#b91c1c" fontFamily="'DFKai-SB','BiauKai','標楷體','KaiTi','STKaiti',serif">帥</text>
+        </>
+      )}
+      {id === 'wheelchair' && (
+        <>
+          <rect width="120" height="120" fill="#1e3a5f" />
+          <circle cx="60" cy="60" r="52" fill="#60a5fa" opacity="0.22" />
+          <circle cx="50" cy="82" r="26" fill="none" stroke="#cbd5e1" strokeWidth="5" />
+          <circle cx="50" cy="82" r="4" fill="#475569" />
+          <circle cx="92" cy="100" r="9" fill="none" stroke="#111827" strokeWidth="4" />
+          <rect x="34" y="40" width="10" height="40" rx="3" fill="#1f2937" />
+          <rect x="34" y="72" width="50" height="9" rx="3" fill="#1f2937" />
+          <rect x="38" y="36" width="26" height="36" rx="6" fill="#dc2626" />
+          <circle cx="52" cy="24" r="13" fill="#f5c58b" />
+          <path d="M39,22 Q52,6 65,22 Z" fill="#7c4a1e" />
+          <circle cx="56" cy="25" r="2" fill="#111827" />
+          <rect x="62" y="70" width="34" height="9" rx="3" fill="#1e3a8a" />
+          <rect x="92" y="70" width="9" height="22" rx="3" fill="#1e3a8a" />
+        </>
+      )}
+      {id === 'segway' && (
+        <>
+          <rect width="120" height="120" fill="#422006" />
+          <circle cx="60" cy="60" r="52" fill="#facc15" opacity="0.22" />
+          <rect x="20" y="96" width="80" height="9" rx="4" fill="#e5e7eb" />
+          <circle cx="26" cy="104" r="14" fill="#111827" />
+          <circle cx="94" cy="104" r="14" fill="#111827" />
+          <rect x="74" y="38" width="5" height="60" fill="#cbd5e1" />
+          <rect x="62" y="36" width="30" height="5" rx="2" fill="#111827" />
+          <rect x="34" y="50" width="30" height="44" rx="6" fill="#1e3a8a" />
+          <rect x="46" y="54" width="6" height="34" fill="#dc2626" />
+          <circle cx="49" cy="36" r="14" fill="#f5c58b" />
+          <path d="M33,34 Q49,12 65,34 Z" fill="#facc15" />
+          <circle cx="54" cy="38" r="2" fill="#111827" />
+        </>
+      )}
+      {id === 'dad' && (
+        <>
+          <rect width="120" height="120" fill="#14532d" />
+          <circle cx="60" cy="60" r="52" fill="#16a34a" opacity="0.25" />
+          <circle cx="28" cy="94" r="20" fill="none" stroke="#111827" strokeWidth="4" />
+          <circle cx="92" cy="94" r="20" fill="none" stroke="#111827" strokeWidth="4" />
+          <path d="M28,94 L58,66 L92,94 M58,66 L84,60" stroke="#ef4444" strokeWidth="4" fill="none" />
+          <rect x="36" y="38" width="32" height="34" rx="6" fill="#16a34a" />
+          <circle cx="52" cy="26" r="14" fill="#f5c58b" />
+          <path d="M38,24 Q52,6 66,24 Z" fill="#3f3f46" />
+          <circle cx="57" cy="28" r="2" fill="#111827" />
+          <rect x="18" y="52" width="14" height="16" fill="#facc15" />
+          <circle cx="25" cy="44" r="8" fill="#f5c58b" />
+        </>
+      )}
+      {id === 'shopper' && (
+        <>
+          <rect width="120" height="120" fill="#450a0a" />
+          <circle cx="60" cy="60" r="52" fill="#ef4444" opacity="0.22" />
+          <path d="M52,56 L108,56 L100,92 L58,92 Z" fill="none" stroke="#cbd5e1" strokeWidth="3" />
+          <rect x="62" y="40" width="14" height="16" fill="#ef4444" />
+          <rect x="80" y="44" width="14" height="12" fill="#22c55e" />
+          <rect x="70" y="26" width="14" height="14" fill="#facc15" />
+          <circle cx="64" cy="102" r="7" fill="#111827" />
+          <circle cx="98" cy="102" r="7" fill="#111827" />
+          <rect x="16" y="48" width="30" height="40" rx="6" fill="#ef4444" />
+          <circle cx="31" cy="34" r="14" fill="#f5c58b" />
+          <path d="M17,32 Q31,12 45,32 Z" fill="#3f3f46" />
+          <circle cx="36" cy="36" r="2" fill="#111827" />
+          <path d="M44,60 L60,58" stroke="#ef4444" strokeWidth="6" strokeLinecap="round" />
+        </>
+      )}
+      {id === 'rayman' && (
+        <>
+          <rect width="120" height="120" fill="#78350f" />
+          <circle cx="60" cy="60" r="52" fill="#f59e0b" opacity="0.22" />
+          {/* 橘黃翹髮 */}
+          <path d="M34,44 L30,16 L46,34 L52,10 L62,32 L72,8 L76,34 L92,18 L86,46 Z" fill="#f59e0b" />
+          {/* 臉＋大鼻子 */}
+          <ellipse cx="58" cy="60" rx="30" ry="28" fill="#f5c58b" />
+          <ellipse cx="82" cy="70" rx="20" ry="13" fill="#f5b66a" />
+          {/* 眼睛 */}
+          <ellipse cx="50" cy="50" rx="9" ry="11" fill="#ffffff" />
+          <ellipse cx="70" cy="50" rx="9" ry="11" fill="#ffffff" />
+          <circle cx="52" cy="52" r="4" fill="#1e3a8a" />
+          <circle cx="72" cy="52" r="4" fill="#1e3a8a" />
+          {/* 大笑的嘴 */}
+          <path d="M44,80 Q66,98 88,80 Q66,86 44,80 Z" fill="#ffffff" stroke="#7c2d12" strokeWidth="1.5" />
+          {/* 紅色連帽領＋紫色披風 */}
+          <path d="M28,112 Q40,92 60,96 Q82,92 94,112 Z" fill="#7c3aed" />
+          <path d="M34,102 Q60,92 88,102 L88,110 Q60,100 34,110 Z" fill="#dc2626" />
+        </>
+      )}
+      {id === 'minion' && (
+        <>
+          <rect width="120" height="120" fill="#713f12" />
+          <circle cx="60" cy="60" r="52" fill="#facc15" opacity="0.22" />
+          {/* 黃色膠囊頭＋毛髮 */}
+          <path d="M26,70 C26,26 94,26 94,70 L94,116 L26,116 Z" fill="#facc15" />
+          <path d="M50,28 L46,14 M60,26 L60,10 M70,28 L74,14" stroke="#18181b" strokeWidth="2.2" strokeLinecap="round" />
+          {/* 護目鏡帶＋銀框＋大眼 */}
+          <rect x="24" y="46" width="72" height="8" fill="#18181b" />
+          <circle cx="44" cy="50" r="17" fill="#9ca3af" />
+          <circle cx="76" cy="50" r="17" fill="#9ca3af" />
+          <circle cx="44" cy="50" r="13" fill="#ffffff" />
+          <circle cx="76" cy="50" r="13" fill="#ffffff" />
+          <circle cx="46" cy="51" r="6" fill="#7c4a1e" />
+          <circle cx="78" cy="51" r="6" fill="#7c4a1e" />
+          <circle cx="47" cy="51" r="2.8" fill="#111827" />
+          <circle cx="79" cy="51" r="2.8" fill="#111827" />
+          {/* 笑嘴 */}
+          <path d="M48,80 Q60,90 72,80" fill="none" stroke="#451a03" strokeWidth="2.4" strokeLinecap="round" />
+          {/* 藍色吊帶褲＋G 標誌 */}
+          <path d="M26,96 L94,96 L94,116 L26,116 Z" fill="#2563eb" />
+          <rect x="46" y="98" width="28" height="14" rx="3" fill="#1e40af" />
+          <text x="60" y="110" textAnchor="middle" fontSize="12" fontWeight="bold" fill="#e5e7eb">G</text>
+        </>
+      )}
       {id === 'duo' && (
         <>
           <rect width="120" height="120" fill="#14532d" />
@@ -789,6 +973,85 @@ export function CharacterPortrait({ id, className = '' }: { id: CharacterId | 'r
           <circle cx="77" cy="55" r="2.2" fill="#ffffff" />
           {/* 橘黃鳥喙 */}
           <polygon points="52,70 68,70 60,84" fill="#f59e0b" />
+        </>
+      )}
+      {/* AI 模型：用各家標誌當肖像（不是人臉） */}
+      {id === 'chatgpt' && (
+        <>
+          <rect width="120" height="120" fill="#ffffff" />
+          {/* ChatGPT 花結標誌：三組交疊的圓角環（黑色） */}
+          {[0, 60, 120].map((a) => (
+            <rect key={a} x="22" y="42" width="76" height="36" rx="18" fill="none" stroke="#000000" strokeWidth="9" transform={`rotate(${a} 60 60)`} />
+          ))}
+          {[0, 60, 120].map((a) => (
+            <rect key={`g${a}`} x="22" y="42" width="76" height="36" rx="18" fill="none" stroke="#ffffff" strokeWidth="2.2" transform={`rotate(${a} 60 60)`} />
+          ))}
+        </>
+      )}
+      {id === 'claude' && (
+        <>
+          <rect width="120" height="120" fill="#fde8d8" />
+          <circle cx="60" cy="62" r="50" fill="#fdba74" opacity="0.35" />
+          {/* Claude Code 吉祥物 Clawd：橘色像素小生物 */}
+          <rect x="30" y="34" width="60" height="22" fill="#d97757" />
+          <rect x="22" y="52" width="76" height="30" fill="#d97757" />
+          <rect x="10" y="58" width="14" height="14" fill="#c4623f" />
+          <rect x="96" y="58" width="14" height="14" fill="#c4623f" />
+          <rect x="43" y="42" width="8" height="18" fill="#1c1917" />
+          <rect x="69" y="42" width="8" height="18" fill="#1c1917" />
+          {[28, 46, 64, 82].map((x) => <rect key={x} x={x} y="82" width="11" height="20" fill="#c4623f" />)}
+        </>
+      )}
+      {id === 'gemini' && (
+        <>
+          <defs>
+            <clipPath id={`gc-${uid}`}><path d="M60,10 C62,42 78,58 110,60 C78,62 62,78 60,110 C58,78 42,62 10,60 C42,58 58,42 60,10 Z" /></clipPath>
+            <linearGradient id={`gr-${uid}`} x1="60" y1="10" x2="14" y2="60" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#f43f5e" /><stop offset="1" stopColor="#facc15" /></linearGradient>
+            <linearGradient id={`gg-${uid}`} x1="14" y1="60" x2="60" y2="110" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#facc15" /><stop offset="1" stopColor="#10b981" /></linearGradient>
+            <filter id={`gb-${uid}`}><feGaussianBlur stdDeviation="5" /></filter>
+          </defs>
+          <rect width="120" height="120" fill="#ffffff" />
+          {/* Gemini 四芒星：右側藍、上紅、左黃、下綠（漸層） */}
+          <g clipPath={`url(#gc-${uid})`}>
+            <rect width="120" height="120" fill="#3b82f6" />
+            <g filter={`url(#gb-${uid})`}>
+              <polygon points="0,60 60,0 68,52 40,74" fill={`url(#gr-${uid})`} />
+              <polygon points="0,60 40,64 62,120 52,70" fill={`url(#gg-${uid})`} />
+            </g>
+          </g>
+        </>
+      )}
+      {id === 'pig' && (
+        <>
+          <defs><radialGradient id={`pg-${uid}`} cx="50%" cy="40%" r="65%"><stop offset="0%" stopColor="#bef264" /><stop offset="100%" stopColor="#65a30d" /></radialGradient></defs>
+          <rect width="120" height="120" fill="#7dd3fc" />
+          <ellipse cx="22" cy="106" rx="40" ry="14" fill="#86efac" opacity="0.7" />
+          {/* 耳朵 */}
+          <ellipse cx="26" cy="34" rx="11" ry="13" fill="#65a30d" stroke="#365314" strokeWidth="2.5" transform="rotate(-25 26 34)" />
+          <ellipse cx="94" cy="34" rx="11" ry="13" fill="#65a30d" stroke="#365314" strokeWidth="2.5" transform="rotate(25 94 34)" />
+          {/* 圓臉 */}
+          <circle cx="60" cy="62" r="42" fill={`url(#pg-${uid})`} stroke="#365314" strokeWidth="3" />
+          {/* 眼睛 */}
+          <circle cx="44" cy="50" r="10" fill="#ffffff" stroke="#365314" strokeWidth="2" />
+          <circle cx="76" cy="50" r="10" fill="#ffffff" stroke="#365314" strokeWidth="2" />
+          <circle cx="47" cy="52" r="4.2" fill="#111827" />
+          <circle cx="73" cy="52" r="4.2" fill="#111827" />
+          {/* 豬鼻 */}
+          <ellipse cx="60" cy="74" rx="20" ry="14" fill="#a3e635" stroke="#365314" strokeWidth="2.5" />
+          <ellipse cx="53" cy="74" rx="3.6" ry="6" fill="#365314" />
+          <ellipse cx="67" cy="74" rx="3.6" ry="6" fill="#365314" />
+        </>
+      )}
+      {id === 'grok' && (
+        <>
+          <defs><filter id={`go-${uid}`}><feGaussianBlur stdDeviation="2.2" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter></defs>
+          <rect width="120" height="120" fill="#09090b" />
+          {/* Grok 標誌：一圈粗白環＋一道斜貫穿的細長刃（兩端尖） */}
+          <g filter={`url(#go-${uid})`}>
+            <circle cx="60" cy="64" r="31" fill="none" stroke="#ffffff" strokeWidth="15" />
+            <path d="M10,114 Q66,74 110,8 Q60,56 10,114 Z" fill="none" stroke="#09090b" strokeWidth="9" strokeLinejoin="round" />
+            <path d="M10,114 Q66,74 110,8 Q60,56 10,114 Z" fill="#ffffff" />
+          </g>
         </>
       )}
       {id === 'desscaras' && (
@@ -923,80 +1186,9 @@ export function CharacterPortrait({ id, className = '' }: { id: CharacterId | 'r
         </>
       )}
 
-      {ANIME_PORTRAITS[id as CharacterId] && (() => {
-        const p = ANIME_PORTRAITS[id as CharacterId]!
-        return (
-          <>
-            <rect width="120" height="120" fill={p.bg} />
-            <circle cx="60" cy="60" r="46" fill={p.accent} opacity="0.18" />
-            {p.shortHair ? (
-              <path d="M32,56 L26,38 L38,24 L52,16 L64,22 L76,16 L86,28 L94,40 L88,56 Z" fill={p.hair} />
-            ) : p.bobHair ? (
-              <path d="M30,44 C30,18 90,18 90,44 L92,78 L28,78 Z" fill={p.hair} />
-            ) : (
-              <path d="M28,44 C28,18 92,18 92,44 L96,104 L24,104 Z" fill={p.hair} />
-            )}
-            {p.twintails && (
-              <>
-                <path d="M30,44 C18,52 14,82 22,102 C28,96 32,76 34,54 Z" fill={p.hair} />
-                <path d="M90,44 C102,52 106,82 98,102 C92,96 88,76 86,54 Z" fill={p.hair} />
-              </>
-            )}
-            {p.horns && (
-              <>
-                <polygon points="36,30 42,10 48,28" fill={p.accent} />
-                <polygon points="84,30 78,10 72,28" fill={p.accent} />
-              </>
-            )}
-            {p.ears && (
-              <>
-                <polygon points="32,34 40,8 50,30" fill={p.hair} />
-                <polygon points="88,34 80,8 70,30" fill={p.hair} />
-              </>
-            )}
-            <ellipse cx="60" cy="58" rx="22" ry="22" fill="#fde8d7" />
-            {p.shortHair ? (
-              <path d="M36,46 L44,30 L52,44 L62,28 L72,46 L84,36 L84,48 Q60,38 36,48 Z" fill={p.hair} />
-            ) : (
-              <path d="M36,48 Q60,34 84,48 L80,32 Q60,22 40,32 Z" fill={p.hair} />
-            )}
-            {p.huTaoHat && (
-              <>
-                <ellipse cx="60" cy="36" rx="34" ry="8" fill="#18181b" stroke="#ef4444" strokeWidth="1.8" />
-                <path d="M38,35 C40,14 80,14 82,35 Z" fill="#27272a" />
-                <circle cx="48" cy="28" r="5" fill="#ef4444" />
-                <circle cx="48" cy="28" r="2" fill="#fde047" />
-              </>
-            )}
-            {p.witchHat && (
-              <>
-                <ellipse cx="60" cy="36" rx="38" ry="8" fill="#1e3a8a" stroke="#38bdf8" strokeWidth="1.6" />
-                <polygon points="40,35 60,6 80,35" fill="#1e3a8a" />
-              </>
-            )}
-            {p.blindfold ? (
-              <rect x="37" y="49" width="46" height="14" rx="2" fill="#111827" />
-            ) : (
-              <>
-                <ellipse cx="51" cy="59" rx="3.5" ry="4.5" fill={p.eye} />
-                <ellipse cx="69" cy="59" rx="3.5" ry="4.5" fill={p.eye} />
-              </>
-            )}
-            {p.glasses && (
-              <>
-                <circle cx="51" cy="59" r="7.5" fill="none" stroke="#e2e8f0" strokeWidth="1.8" />
-                <circle cx="69" cy="59" r="7.5" fill="none" stroke="#e2e8f0" strokeWidth="1.8" />
-                <line x1="58.5" y1="59" x2="61.5" y2="59" stroke="#e2e8f0" strokeWidth="1.8" />
-              </>
-            )}
-            {p.scar && (
-              <path d="M68,49 L77,67" stroke="#ef4444" strokeWidth="2.4" strokeLinecap="round" />
-            )}
-            <path d="M32,82 L88,82 L96,120 L24,120 Z" fill={p.outfit} />
-            <polygon points="48,82 60,102 72,82" fill={p.accent} />
-          </>
-        )
-      })()}
+      {ANIME_PORTRAITS[id as CharacterId] && (
+        <AnimePortrait id={id as CharacterId} p={ANIME_PORTRAITS[id as CharacterId]!} uid={uid} />
+      )}
 
       {id === 'random' && (
         <>
@@ -1022,6 +1214,17 @@ export function CharacterPortrait({ id, className = '' }: { id: CharacterId | 'r
           </text>
         </>
       )}
+
+      {/* 全角色共用高質感玻璃光澤與微暗角內框 */}
+      <defs>
+        <linearGradient id={`sheen-${uid}`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.15" />
+          <stop offset="44%" stopColor="#ffffff" stopOpacity="0" />
+          <stop offset="100%" stopColor="#020617" stopOpacity="0.28" />
+        </linearGradient>
+      </defs>
+      <rect width="120" height="120" fill={`url(#sheen-${uid})`} pointerEvents="none" />
+      <rect x="1" y="1" width="118" height="118" rx="6" fill="none" stroke="#ffffff" strokeOpacity="0.14" strokeWidth="2" pointerEvents="none" />
     </svg>
   )
 }

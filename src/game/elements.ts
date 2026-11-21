@@ -28,6 +28,8 @@ export const CHAR_ELEMENT: Partial<Record<CharacterId, Element>> = {
   ichi: 'thunder',
   marisa: 'thunder',
   lumine: 'thunder',
+  raiden: 'thunder',
+  acheron: 'thunder',
   ben: 'poison',
   frogger: 'poison',
   creeper: 'poison',

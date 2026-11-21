@@ -47,6 +47,8 @@ function encodeFrame(text: string): Buffer {
 
 function sendJson(c: Client, obj: unknown) {
   if (c.socket.destroyed) return
+  // 對方收得太慢（網路塞住）時，丟掉舊的狀態快照，避免越積越多造成「按了過幾秒才動」
+  if ((obj as any)?.type === 'state' && c.socket.writableLength > 24 * 1024) return
   try {
     c.socket.write(encodeFrame(JSON.stringify(obj)))
   } catch { /* ignore */ }
@@ -141,6 +143,7 @@ function attachWsServer(httpServer: any) {
       'Connection: Upgrade\r\n' +
       `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
     )
+    socket.setNoDelay(true) // 關掉 Nagle：小封包（操作輸入）立刻送出
     const client: Client = { socket, roomCode: null, slot: null, isHost: false, buf: Buffer.alloc(0) }
 
     socket.on('data', (chunk: Buffer) => {

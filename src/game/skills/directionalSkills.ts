@@ -363,9 +363,32 @@ reg({ // 下：地底伸手，延遲後從地面抓起
 //  蓄力重擊（普攻 + 特招 同按，按住蓄力、放開出招）：前 / 上 / 下
 // ---------------------------------------------------------------------
 /** 蓄力重擊一律是近戰招式（含遠程角色，改成近身重擊） */
+/**
+ * 蓄力重擊風格：同一套招式骨架，依角色定位改變節奏、蓄力時間、威力、範圍與突進。
+ *  standard 標準 / heavy 重型（慢、強、蓄久）/ quick 快攻（破綻小、威力低）
+ *  lunge 突進（前衝穿過去）/ wide 大範圍（掃得廣但較輕）/ blast 爆破（範圍爆炸、地面震波）
+ */
+interface SmashStyle { su: number; ac: number; re: number; maxMs: number; dm: number; kb: number; rad: number; lunge: number; kbCharge: number; blast?: boolean }
+const STYLES: Record<string, SmashStyle> = {
+  standard: { su: 120, ac: 140, re: 480, maxMs: 1000, dm: 1, kb: 1, rad: 1, lunge: 6, kbCharge: 2.1 },
+  heavy: { su: 175, ac: 150, re: 580, maxMs: 1300, dm: 1.22, kb: 1.12, rad: 1.1, lunge: 3, kbCharge: 2.35 },
+  quick: { su: 78, ac: 120, re: 330, maxMs: 650, dm: 0.84, kb: 0.92, rad: 0.95, lunge: 5, kbCharge: 1.8 },
+  lunge: { su: 105, ac: 230, re: 520, maxMs: 900, dm: 0.95, kb: 1, rad: 1, lunge: 14, kbCharge: 2.0 },
+  wide: { su: 135, ac: 175, re: 500, maxMs: 1000, dm: 0.9, kb: 0.98, rad: 1.35, lunge: 2, kbCharge: 2.0 },
+  blast: { su: 150, ac: 150, re: 540, maxMs: 1100, dm: 1, kb: 1.05, rad: 1.2, lunge: 0, kbCharge: 2.2, blast: true },
+}
+export const SMASH_STYLE_OF: Record<string, keyof typeof STYLES> = {}
+const assign = (style: keyof typeof STYLES, ids: string) => ids.split(' ').forEach((i) => { SMASH_STYLE_OF[i] = style })
+assign('heavy', 'knight zombie kong deku sukuna firefly ellen doh stelle tetro robot mino hakuri rintaro josuke')
+assign('quick', 'youmu chihiro yodaka miyabi erika hibari rover chunli ryu samura sojo nova akira alien soldier crossy tom')
+assign('lunge', 'spe suzuka chuck hajime diddy mario red luigi gojo cube frogger snake pacman')
+assign('wide', 'ichi ruri nona saki kaoruko kotone blinky jinhsi lumine umi miramira reimu marisa kaiba yugi omnom ben seija ladyfrog omnelle viper angelo duo')
+assign('blast', 'bakugo creeper blackbomber bomber rapi anis invader ufo vaus paddle pong ducky steve')
+
 export function registerSmashes(p: string, o: { color: string; names: [string, string, string]; dmg?: number }) {
-  const dmg = o.dmg ?? 11
-  const charge = { maxMs: 1000, knockbackMult: [1, 2.1] as [number, number], damageMult: [1, 1.8] as [number, number] }
+  const st = STYLES[SMASH_STYLE_OF[p] ?? 'standard']
+  const dmg = (o.dmg ?? 11) * st.dm
+  const charge = { maxMs: st.maxMs, knockbackMult: [1, st.kbCharge] as [number, number], damageMult: [1, 1.8] as [number, number] }
   const chargeFx = (c: SkillContext) => {
     if (c.phase !== 'startup') return
     c.scratch.cf = (c.scratch.cf ?? 0) - c.dt * 1000
@@ -375,35 +398,54 @@ export function registerSmashes(p: string, o: { color: string; names: [string, s
     }
   }
   const [nf, nu, nd] = o.names
-  {
-    reg({
-      id: `${p}.fSmash`, name: nf, energyCost: 0, startupMs: 120, activeMs: 140, recoveryMs: 480, charge,
-      hitbox: { offset: [0, 0.15, 1.6], radius: 1.35 }, damage: dmg,
-      knockback: { dir: [0, 0.35, 1], base: 9, scaling: 13 },
-      hooks: {
-        onTick: chargeFx,
-        onActive(c) { c.setLocalVelocity(0, null, 6); c.shake(0.3 + c.chargeRatio * 0.5); slash(c, c.chargeRatio > 0.9 ? '#ffffff' : o.color, { d: 1.3, r: 2 + c.chargeRatio * 1.0, tilt: 0.4, ttl: 320 }); c.fx({ kind: 'burst', pos: at(c, 0.2, 1.8), color: o.color, ttl: 450, count: 14 + Math.round(c.chargeRatio * 20), speed: 7, size: 0.18 }) },
+  const timing = { startupMs: st.su, recoveryMs: st.re, charge, energyCost: 0 }
+  reg({
+    id: `${p}.fSmash`, name: nf, ...timing, activeMs: st.ac,
+    hitbox: { offset: [0, 0.15, 1.6 * (st.lunge > 10 ? 1.15 : 1)], radius: 1.35 * st.rad }, damage: dmg,
+    knockback: { dir: [0, 0.35, 1], base: 9 * st.kb, scaling: 13 * st.kb, radial: st.blast },
+    hooks: {
+      onTick(c) {
+        chargeFx(c)
+        // 突進型：判定期間持續向前衝，穿過對手
+        if (st.lunge > 10 && c.phase === 'active') { c.setLocalVelocity(0, null, st.lunge); trail(c, 40, o.color, 240) }
       },
-    })
-    reg({
-      id: `${p}.uSmash`, name: nu, energyCost: 0, startupMs: 120, activeMs: 150, recoveryMs: 480, charge,
-      hitbox: { offset: [0, 1.3, 0.2], radius: 1.5 }, damage: dmg,
-      knockback: { dir: [0, 1, 0.1], base: 10, scaling: 13 },
-      hooks: {
-        onTick: chargeFx,
-        onActive(c) { c.shake(0.3 + c.chargeRatio * 0.5); slash(c, c.chargeRatio > 0.9 ? '#ffffff' : o.color, { y: 1.1, d: 0.3, r: 2 + c.chargeRatio * 0.8, tilt: Math.PI / 4, ttl: 320 }); c.fx({ kind: 'burst', pos: at(c, 1.4, 0.2), color: o.color, ttl: 450, count: 18, speed: 7, size: 0.18 }) },
+      onActive(c) {
+        if (st.lunge <= 10) c.setLocalVelocity(0, null, st.lunge)
+        c.shake(0.3 + c.chargeRatio * 0.5)
+        slash(c, c.chargeRatio > 0.9 ? '#ffffff' : o.color, { d: 1.3, r: (2 + c.chargeRatio) * st.rad, tilt: 0.4, ttl: 320 })
+        c.fx({ kind: 'burst', pos: at(c, 0.2, 1.8), color: o.color, ttl: 450, count: 14 + Math.round(c.chargeRatio * 20), speed: 7, size: 0.18 })
+        if (st.blast) c.fx({ kind: 'ring', pos: at(c, 0.2, 1.6), color: o.color, ttl: 380, radius: 2.2 + c.chargeRatio })
       },
-    })
-    reg({
-      id: `${p}.dSmash`, name: nd, energyCost: 0, startupMs: 120, activeMs: 150, recoveryMs: 480, charge,
-      hitbox: { offset: [0, -0.2, 0], radius: 2.3 }, damage: dmg * 0.95,
-      knockback: { dir: [0, 0.6, 1], base: 8.5, scaling: 12, radial: true },
-      hooks: {
-        onTick: chargeFx,
-        onActive(c) { const g: P3 = [c.caster.pos[0], Math.max(0, c.caster.pos[1] - 0.45), 0]; c.shake(0.3 + c.chargeRatio * 0.5); c.fx({ kind: 'ring', pos: g, color: o.color, ttl: 400, radius: 2.3 + c.chargeRatio }); c.fx({ kind: 'burst', pos: g, color: o.color, ttl: 450, count: 22, speed: 7, size: 0.18 }) },
+    },
+  })
+  reg({
+    id: `${p}.uSmash`, name: nu, ...timing, activeMs: st.ac + 10,
+    hitbox: { offset: [0, 1.3, 0.2], radius: 1.5 * st.rad }, damage: dmg,
+    knockback: { dir: [0, 1, 0.1], base: 10 * st.kb, scaling: 13 * st.kb },
+    hooks: {
+      onTick: chargeFx,
+      onActive(c) {
+        c.shake(0.3 + c.chargeRatio * 0.5)
+        if (st.lunge > 10) c.setLocalVelocity(0, 9, 2) // 突進型：帶著小跳升空
+        slash(c, c.chargeRatio > 0.9 ? '#ffffff' : o.color, { y: 1.1, d: 0.3, r: (2 + c.chargeRatio * 0.8) * st.rad, tilt: Math.PI / 4, ttl: 320 })
+        c.fx({ kind: 'burst', pos: at(c, 1.4, 0.2), color: o.color, ttl: 450, count: 18, speed: 7, size: 0.18 })
       },
-    })
-  }
+    },
+  })
+  reg({
+    id: `${p}.dSmash`, name: nd, ...timing, activeMs: st.ac + 10,
+    hitbox: { offset: [0, -0.2, 0], radius: 2.3 * st.rad }, damage: dmg * 0.95,
+    knockback: { dir: [0, 0.6, 1], base: 8.5 * st.kb, scaling: 12 * st.kb, radial: true },
+    hooks: {
+      onTick: chargeFx,
+      onActive(c) {
+        const g: P3 = [c.caster.pos[0], Math.max(0, c.caster.pos[1] - 0.45), 0]
+        c.shake(0.3 + c.chargeRatio * 0.5)
+        c.fx({ kind: 'ring', pos: g, color: o.color, ttl: 400, radius: (2.3 + c.chargeRatio) * st.rad })
+        c.fx({ kind: 'burst', pos: g, color: o.color, ttl: 450, count: 22, speed: 7, size: 0.18 })
+      },
+    },
+  })
 }
 registerSmashes('cube', { color: '#ff7a7a', names: ['重拳', '升天拳', '震地拳'] })
 registerSmashes('nova', { color: '#5dc8ff', names: ['稜鏡重斬', '沖天斬', '環形斬'] })

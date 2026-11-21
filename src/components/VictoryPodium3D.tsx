@@ -4,21 +4,21 @@ import * as THREE from 'three'
 import { RetroAvatar, isRetroAvatar } from './RetroAvatar'
 import type { CharacterId, FighterId } from '../game/types'
 
-function VictoryActor({ id, charId, color, stageColors }: { id: FighterId; charId: CharacterId; color: string; stageColors?: { main: string; surface: string; edge: string } }) {
+function VictoryActor({ id, charId, color, stageColors, skipIntro }: { id: FighterId; charId: CharacterId; color: string; stageColors?: { main: string; surface: string; edge: string }; skipIntro?: boolean }) {
   const rig = useRef<THREE.Group>(null)
   const ring = useRef<THREE.Mesh>(null)
   const startRef = useRef<number | null>(null)
 
   useFrame(({ clock }) => {
-    const t = clock.elapsedTime
-    if (startRef.current === null) startRef.current = t
-    const elapsed = t - startRef.current
+    const t = performance.now() / 1000 // 絕對時間：和結算前的過場站姿同相位，交接時不會跳動
+    if (startRef.current === null) startRef.current = clock.elapsedTime
+    const elapsed = skipIntro ? 99 : clock.elapsedTime - startRef.current
     if (rig.current) {
       // 開場跳躍落地 + 英雄勝利轉身擺 Pose + 輕微呼吸起伏
       const introT = Math.min(1, elapsed / 0.55)
       const jumpArc = Math.sin(introT * Math.PI) * 0.75
       const idleBob = introT >= 1 ? Math.sin(t * 3.2) * 0.04 : 0
-      rig.current.position.y = 0.14 + jumpArc + idleBob
+      rig.current.position.y = 0.28 + jumpArc + idleBob
       rig.current.rotation.y = introT < 1
         ? THREE.MathUtils.lerp(-Math.PI * 1.2, 0.25, introT)
         : 0.25 + Math.sin(t * 1.4) * 0.14
@@ -59,13 +59,13 @@ function VictoryActor({ id, charId, color, stageColors }: { id: FighterId; charI
   )
 }
 
-export function VictoryPodium3D({ id, charId, color, stageColors }: { id: FighterId; charId: CharacterId; color: string; stageColors?: { main: string; surface: string; edge: string } }) {
+export function VictoryPodium3D({ id, charId, color, stageColors, skipIntro }: { id: FighterId; charId: CharacterId; color: string; stageColors?: { main: string; surface: string; edge: string }; skipIntro?: boolean }) {
   return (
     <Canvas camera={{ position: [0, 1.05, 4.75], fov: 40 }} gl={{ alpha: true, antialias: true }}>
       <ambientLight intensity={0.95} />
       <directionalLight position={[3, 6, 4]} intensity={1.7} color="#fffbeb" />
       <pointLight position={[-3, 2, 2]} intensity={1.2} color={color} />
-      <VictoryActor id={id} charId={charId} color={color} stageColors={stageColors} />
+      <VictoryActor id={id} charId={charId} color={color} stageColors={stageColors} skipIntro={skipIntro} />
     </Canvas>
   )
 }

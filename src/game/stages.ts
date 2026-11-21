@@ -1,5 +1,6 @@
 import { PARTNER_STAGE_OF, type PartnerId } from './partners'
 import type { CharacterId } from './types'
+import { LAYOUTS, layoutOf, fitTerrain } from './stageLayouts'
 
 export type StageId = CharacterId
 
@@ -11,6 +12,15 @@ export interface PlatformDef {
   edgeColor?: string
   /** 動態移動層板設定：水平/垂直擺幅與角速度 */
   move?: { ampX?: number; ampY?: number; speed: number; phase?: number }
+  /** 傾斜度（dy/dx，正值＝往右上升）。x、y 是板面中心；傾斜層板不要搭配 move */
+  tilt?: number
+}
+
+/** 層板板面在世界座標 x 處的高度（x 超出板寬時取端點） */
+export function platformSurfaceY(p: PlatformDef, pos: { x: number; y: number }, x: number): number {
+  if (!p.tilt) return pos.y
+  const cx = Math.min(pos.x + p.w / 2, Math.max(pos.x - p.w / 2, x))
+  return pos.y + p.tilt * (cx - pos.x)
 }
 
 /** 計算層板在指定時間點的座標與瞬時速度 */
@@ -73,6 +83,61 @@ export interface SolidBlockDef {
   edgeColor?: string
 }
 
+/** 斜坡：表面從 (x0,y0) 到 (x1,y1)（x0<x1，y ≥ 0），底下一路填到地面 y=0 */
+export interface SlopeDef {
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+}
+
+/** 取得 x 位置所在的斜坡片段與表面高度（margin：x 範圍兩端多算的容差） */
+export function slopeAt(slopes: SlopeDef[] | undefined, x: number, margin = 0): { m: number; y: number; s: SlopeDef } | null {
+  if (!slopes) return null
+  let best: { m: number; y: number; s: SlopeDef } | null = null
+  for (const s of slopes) {
+    if (x < s.x0 - margin || x > s.x1 + margin) continue
+    const m = (s.y1 - s.y0) / (s.x1 - s.x0)
+    const cx = Math.min(s.x1, Math.max(s.x0, x))
+    const y = s.y0 + m * (cx - s.x0)
+    if (!best || y > best.y) best = { m, y, s }
+  }
+  return best
+}
+
+/**
+ * 道具／彈跳墊放在「會動的層板」上時，要跟著層板一起動：
+ * 基準位置落在某塊會動層板的板面上（水平在板寬內、高度在板面上方 1.6 格內）→ 套用該層板目前相對起點的位移。
+ */
+export function gimmickPosAt(stage: { platforms: PlatformDef[]; gimmick?: StageGimmickDef }, g: StageGimmickDef, tSec: number): [number, number] {
+  if (g.kind !== 'pickup' && g.kind !== 'bumper') return g.pos
+  for (const p of stage.platforms) {
+    if (!p.move) continue
+    const dy = g.pos[1] - p.y
+    if (Math.abs(g.pos[0] - p.x) <= p.w / 2 + 0.3 && dy >= -0.3 && dy <= 1.6) {
+      const now = getPlatformPos(p, tSec)
+      return [g.pos[0] + (now.x - p.x), g.pos[1] + (now.y - p.y)]
+    }
+  }
+  return g.pos
+}
+
+/** 主地面實際存在的區段（扣掉缺口）：建築物屋頂場地用 */
+export function groundSegments(st: { half: { x: number }; gaps?: { x0: number; x1: number }[] }): { x0: number; x1: number }[] {
+  let segs = [{ x0: -st.half.x, x1: st.half.x }]
+  for (const g of st.gaps ?? []) {
+    const next: { x0: number; x1: number }[] = []
+    for (const sg of segs) {
+      if (g.x1 <= sg.x0 || g.x0 >= sg.x1) { next.push(sg); continue }
+      if (g.x0 > sg.x0) next.push({ x0: sg.x0, x1: g.x0 })
+      if (g.x1 < sg.x1) next.push({ x0: g.x1, x1: sg.x1 })
+    }
+    segs = next
+  }
+  return segs
+}
+export const hasGround = (st: { half: { x: number }; gaps?: { x0: number; x1: number }[] }, x: number): boolean => groundSegments(st).some((g) => x >= g.x0 && x <= g.x1)
+
 export interface StageDef {
   id: StageId
   half: { x: number; y: number; z: number }
@@ -82,8 +147,12 @@ export interface StageDef {
   platforms: PlatformDef[]
   /** 實心方塊地形（不可從下方穿過，可站立與阻擋側面） */
   solids?: SolidBlockDef[]
+  /** 斜坡地形（可直接跑上跑下） */
+  slopes?: SlopeDef[]
   /** 平地延伸型舞台（無懸崖邊緣，地面左右延伸至邊界外） */
   walkOff?: boolean
+  /** 主地面中間的缺口（建築物之間的空隙）：缺口內沒有地面，掉下去就是深淵 */
+  gaps?: { x0: number; x1: number }[]
   theme: StageTheme
   gimmick?: StageGimmickDef
 }
@@ -91,19 +160,19 @@ export interface StageDef {
 export const STAGES: Partial<Record<StageId, StageDef>> = {
   reimu: {
     id: 'reimu',
-    half: { x: 9.5, y: 0.5, z: 2.5 },
-    blast: { x: 25, minY: -14, maxY: 26 },
-    ledgeX: 9.5,
-    spawnX: { p1: -4.2, p2: 4.2 },
+    half: { x: 14.2, y: 0.5, z: 2.5 },
+    blast: { x: 38, minY: -20, maxY: 34 },
+    ledgeX: 14.2,
+    spawnX: { p1: -5.8, p2: 5.8 },
     platforms: [
-      { x: -4.8, y: 2.3, w: 3.6, color: '#991b1b', edgeColor: '#ffd76a' },
-      { x: 4.8, y: 2.3, w: 3.6, color: '#991b1b', edgeColor: '#ffd76a' },
-      { x: 0, y: 4.5, w: 3.8, color: '#7f1d1d', edgeColor: '#fef3c7' },
+      { x: -6.8, y: 2.3, w: 4.2, color: '#991b1b', edgeColor: '#ffd76a' },
+      { x: 6.8, y: 2.3, w: 4.2, color: '#991b1b', edgeColor: '#ffd76a' },
+      { x: 0, y: 4.5, w: 4.2, color: '#7f1d1d', edgeColor: '#fef3c7' },
     ],
     theme: {
       name: '博麗神社',
       subtitle: 'Hakurei Shrine',
-      tag: '靈夢主場・3層鳥居',
+      tag: '靈夢主場・寬闊神社群台',
       desc: '櫻花飛舞的幻想鄉博麗神社境內！朱紅鳥居雙側層板搭配御神籤高台，攻守平衡。',
       bg: '#1c0f1d',
       fog: '#1c0f1d',
@@ -124,14 +193,14 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
   },
   marisa: {
     id: 'marisa',
-    half: { x: 9.2, y: 0.5, z: 2.5 },
-    blast: { x: 25, minY: -14, maxY: 26 },
-    ledgeX: 9.2,
-    spawnX: { p1: -4, p2: 4 },
+    half: { x: 13.8, y: 0.5, z: 2.5 },
+    blast: { x: 38, minY: -20, maxY: 34 },
+    ledgeX: 13.8,
+    spawnX: { p1: -5.6, p2: 5.6 },
     platforms: [
-      { x: -5.2, y: 2.1, w: 3.4, color: '#4c1d95', edgeColor: '#facc15' },
-      { x: 5.0, y: 3.1, w: 3.2, color: '#5b21b6', edgeColor: '#38bdf8' },
-      { x: 0, y: 4.6, w: 3.2, color: '#1e1b4b', edgeColor: '#fde047', move: { ampX: 2.2, speed: 1.0 } },
+      { x: -6.8, y: 2.1, w: 3.8, color: '#4c1d95', edgeColor: '#facc15' },
+      { x: 6.8, y: 3.1, w: 3.8, color: '#5b21b6', edgeColor: '#38bdf8' },
+      { x: 0, y: 4.6, w: 3.6, color: '#1e1b4b', edgeColor: '#fde047', move: { ampX: 3.0, speed: 1.0 } },
     ],
     theme: {
       name: '魔法森林',
@@ -157,14 +226,14 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
   },
   tetro: {
     id: 'tetro',
-    half: { x: 9.0, y: 0.5, z: 2.5 },
-    blast: { x: 24, minY: -14, maxY: 26 },
-    ledgeX: 9.0,
-    spawnX: { p1: -4, p2: 4 },
+    half: { x: 13.5, y: 0.5, z: 2.5 },
+    blast: { x: 37, minY: -20, maxY: 34 },
+    ledgeX: 13.5,
+    spawnX: { p1: -5.5, p2: 5.5 },
     platforms: [
-      { x: -4.8, y: 2.0, w: 3.2, color: '#0f766e', edgeColor: '#00f0f0' },
-      { x: 4.8, y: 2.0, w: 3.2, color: '#b45309', edgeColor: '#ffaa00' },
-      { x: 0, y: 4.1, w: 4.2, color: '#581c87', edgeColor: '#e879f9', move: { ampY: 0.75, speed: 1.35 } },
+      { x: -6.4, y: 2.0, w: 3.6, color: '#0f766e', edgeColor: '#00f0f0' },
+      { x: 6.4, y: 2.0, w: 3.6, color: '#b45309', edgeColor: '#ffaa00' },
+      { x: 0, y: 4.1, w: 4.6, color: '#581c87', edgeColor: '#e879f9', move: { ampY: 0.75, speed: 1.35 } },
     ],
     theme: {
       name: '俄羅斯矩陣',
@@ -190,15 +259,15 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
   },
   pacman: {
     id: 'pacman',
-    half: { x: 10.0, y: 0.5, z: 2.5 },
-    blast: { x: 25, minY: -14, maxY: 26 },
-    ledgeX: 10.0,
-    spawnX: { p1: -4.5, p2: 4.5 },
+    half: { x: 14.5, y: 0.5, z: 2.5 },
+    blast: { x: 38, minY: -20, maxY: 34 },
+    ledgeX: 14.5,
+    spawnX: { p1: -6.0, p2: 6.0 },
     platforms: [
-      { x: -5.4, y: 2.0, w: 3.6, color: '#0f172a', edgeColor: '#3b82f6' },
-      { x: 5.4, y: 2.0, w: 3.6, color: '#0f172a', edgeColor: '#3b82f6' },
-      { x: -3.0, y: 4.2, w: 2.8, color: '#172554', edgeColor: '#fde047' },
-      { x: 3.0, y: 4.2, w: 2.8, color: '#172554', edgeColor: '#fde047' },
+      { x: -7.2, y: 2.0, w: 4.0, color: '#0f172a', edgeColor: '#3b82f6' },
+      { x: 7.2, y: 2.0, w: 4.0, color: '#0f172a', edgeColor: '#3b82f6' },
+      { x: -3.6, y: 4.2, w: 3.2, color: '#172554', edgeColor: '#fde047' },
+      { x: 3.6, y: 4.2, w: 3.2, color: '#172554', edgeColor: '#fde047' },
     ],
     theme: {
       name: '霓虹迷宮',
@@ -224,24 +293,27 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
   },
   mario: {
     id: 'mario',
-    half: { x: 10.5, y: 0.5, z: 2.5 },
-    blast: { x: 25, minY: -14, maxY: 26 },
-    ledgeX: 10.5,
-    spawnX: { p1: -4.2, p2: 4.2 },
+    half: { x: 18.5, y: 0.5, z: 2.5 },
+    blast: { x: 42, minY: -20, maxY: 34 },
+    ledgeX: 18.5,
+    gaps: [{ x0: -7.5, x1: -4.5 }, { x0: 4.5, x1: 7.5 }],
+    spawnX: { p1: -12.2, p2: 12.2 },
     solids: [
-      { x: -7.2, y: 0, w: 1.6, h: 1.8, color: '#16a34a', edgeColor: '#4ade80' },
-      { x: 7.2, y: 0, w: 1.6, h: 1.8, color: '#16a34a', edgeColor: '#4ade80' },
+      { x: -15.0, y: 0, w: 1.6, h: 1.8, color: '#16a34a', edgeColor: '#4ade80' },
+      { x: -9.2, y: 0, w: 1.5, h: 1.3, color: '#16a34a', edgeColor: '#4ade80' },
+      { x: 9.2, y: 0, w: 1.5, h: 1.3, color: '#16a34a', edgeColor: '#4ade80' },
+      { x: 15.0, y: 0, w: 1.6, h: 1.8, color: '#16a34a', edgeColor: '#4ade80' },
     ],
     platforms: [
-      { x: -4.8, y: 2.2, w: 3.6, color: '#9a3412', edgeColor: '#fb923c' },
-      { x: 4.8, y: 2.2, w: 3.6, color: '#9a3412', edgeColor: '#fb923c' },
-      { x: 0, y: 4.3, w: 2.8, color: '#ca8a04', edgeColor: '#fef08a', move: { ampY: 0.32, speed: 2.2 } },
+      { x: -12.0, y: 3.1, w: 3.8, color: '#9a3412', edgeColor: '#fb923c' },
+      { x: 0, y: 3.4, w: 3.6, color: '#ca8a04', edgeColor: '#fef08a', move: { ampY: 0.35, speed: 2.0 } },
+      { x: 12.0, y: 3.1, w: 3.8, color: '#9a3412', edgeColor: '#fb923c' },
     ],
     theme: {
       name: '蘑菇王國 1-1',
-      subtitle: 'World 1-1',
-      tag: '馬力歐主場・問號浮磚',
-      desc: '紅磚、問號方塊與綠色傳送水管的經典關卡！中央金黃問號磚塊會微微上下彈跳。',
+      subtitle: 'World 1-1 Triple Islands',
+      tag: '馬力歐主場・三座蘑菇島',
+      desc: '紅磚、問號磚與雙側綠色水管的蘑菇王國三連島！三座分離島嶼隔開兩道無底峽谷，看準中央上下浮動的問號高台飛躍戰場！',
       bg: '#102447',
       fog: '#102447',
       ambientColor: '#bae6fd',
@@ -261,15 +333,15 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
   },
   invader: {
     id: 'invader',
-    half: { x: 9.5, y: 0.5, z: 2.5 },
-    blast: { x: 24, minY: -14, maxY: 26 },
-    ledgeX: 9.5,
-    spawnX: { p1: -4.2, p2: 4.2 },
+    half: { x: 13.8, y: 0.5, z: 2.5 },
+    blast: { x: 37, minY: -20, maxY: 34 },
+    ledgeX: 13.8,
+    spawnX: { p1: -5.6, p2: 5.6 },
     platforms: [
-      { x: -5.2, y: 1.8, w: 2.8, color: '#14532d', edgeColor: '#4ade80' },
-      { x: 0, y: 1.8, w: 2.8, color: '#14532d', edgeColor: '#4ade80' },
-      { x: 5.2, y: 1.8, w: 2.8, color: '#14532d', edgeColor: '#4ade80' },
-      { x: 0, y: 4.8, w: 3.0, color: '#7f1d1d', edgeColor: '#ff3366', move: { ampX: 5.2, speed: 1.1 } },
+      { x: -7.2, y: 1.8, w: 3.2, color: '#14532d', edgeColor: '#4ade80' },
+      { x: 0, y: 1.8, w: 3.2, color: '#14532d', edgeColor: '#4ade80' },
+      { x: 7.2, y: 1.8, w: 3.2, color: '#14532d', edgeColor: '#4ade80' },
+      { x: 0, y: 4.8, w: 3.4, color: '#7f1d1d', edgeColor: '#ff3366', move: { ampX: 6.5, speed: 1.1 } },
     ],
     theme: {
       name: '太空防線',
@@ -295,14 +367,14 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
   },
   bomber: {
     id: 'bomber',
-    half: { x: 9.5, y: 0.5, z: 2.5 },
-    blast: { x: 25, minY: -14, maxY: 26 },
-    ledgeX: 9.5,
-    spawnX: { p1: -4, p2: 4 },
+    half: { x: 13.8, y: 0.5, z: 2.5 },
+    blast: { x: 38, minY: -20, maxY: 34 },
+    ledgeX: 13.8,
+    spawnX: { p1: -5.6, p2: 5.6 },
     platforms: [
-      { x: -5.0, y: 2.2, w: 3.0, color: '#475569', edgeColor: '#fb923c' },
-      { x: 5.0, y: 2.2, w: 3.0, color: '#475569', edgeColor: '#fb923c' },
-      { x: 0, y: 4.0, w: 3.6, color: '#334155', edgeColor: '#f97316' },
+      { x: -6.8, y: 2.2, w: 3.4, color: '#475569', edgeColor: '#fb923c' },
+      { x: 6.8, y: 2.2, w: 3.4, color: '#475569', edgeColor: '#fb923c' },
+      { x: 0, y: 4.0, w: 4.0, color: '#334155', edgeColor: '#f97316' },
     ],
     theme: {
       name: '爆風競技場',
@@ -328,13 +400,13 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
   },
   snake: {
     id: 'snake',
-    half: { x: 10.0, y: 0.5, z: 2.5 },
-    blast: { x: 25, minY: -14, maxY: 26 },
-    ledgeX: 10.0,
-    spawnX: { p1: -4.5, p2: 4.5 },
+    half: { x: 14.4, y: 0.5, z: 2.5 },
+    blast: { x: 38, minY: -20, maxY: 34 },
+    ledgeX: 14.4,
+    spawnX: { p1: -5.8, p2: 5.8 },
     platforms: [
-      { x: -3.2, y: 2.3, w: 3.4, color: '#15803d', edgeColor: '#86efac', move: { ampX: 3.2, speed: 1.0, phase: 0 } },
-      { x: 3.2, y: 4.2, w: 3.4, color: '#166534', edgeColor: '#4ade80', move: { ampX: 3.2, speed: 1.0, phase: Math.PI } },
+      { x: -4.2, y: 2.3, w: 3.8, color: '#15803d', edgeColor: '#86efac', move: { ampX: 4.2, speed: 1.0, phase: 0 } },
+      { x: 4.2, y: 4.2, w: 3.8, color: '#166534', edgeColor: '#4ade80', move: { ampX: 4.2, speed: 1.0, phase: Math.PI } },
     ],
     theme: {
       name: '貪食蛇螢幕',
@@ -360,20 +432,21 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
   },
   frogger: {
     id: 'frogger',
-    half: { x: 9.5, y: 0.5, z: 2.5 },
-    blast: { x: 25, minY: -14, maxY: 26 },
-    ledgeX: 9.5,
-    spawnX: { p1: -4.2, p2: 4.2 },
+    half: { x: 16.5, y: 0.5, z: 2.5 },
+    blast: { x: 40, minY: -20, maxY: 34 },
+    ledgeX: 16.5,
+    gaps: [{ x0: -2.4, x1: 2.4 }],
+    spawnX: { p1: -8.5, p2: 8.5 },
     platforms: [
-      { x: -3.8, y: 2.1, w: 3.6, color: '#78350f', edgeColor: '#fbbf24', move: { ampX: 3.0, speed: 1.25, phase: 0 } },
-      { x: 3.8, y: 3.7, w: 3.4, color: '#991b1b', edgeColor: '#4ade80', move: { ampX: 3.2, speed: 1.15, phase: Math.PI } },
-      { x: 0, y: 5.2, w: 2.8, color: '#713f12', edgeColor: '#fde047', move: { ampX: 2.5, speed: 0.9, phase: 1.4 } },
+      { x: -3.5, y: 2.6, w: 4.2, color: '#78350f', edgeColor: '#fbbf24', move: { ampX: 4.5, speed: 1.15, phase: 0 } },
+      { x: 3.5, y: 4.4, w: 4.0, color: '#991b1b', edgeColor: '#4ade80', move: { ampX: 4.5, speed: 1.05, phase: Math.PI } },
+      { x: 0, y: 6.2, w: 3.6, color: '#713f12', edgeColor: '#fde047', move: { ampX: 3.6, speed: 0.9, phase: 1.4 } },
     ],
     theme: {
       name: '湍流大河',
       subtitle: 'Frogger River',
-      tag: '青蛙主場・3列漂流浮木',
-      desc: '車道為底、上空則有三層交錯漂流的河道浮木與紅殼烏龜，腳步要夠穩！',
+      tag: '青蛙主場・雙岸大河峽谷',
+      desc: '橫跨中央湍流大河的雙岸舞台！三列水平漂流浮木與紅殼烏龜在兩岸上空來回接駁！',
       bg: '#071521',
       fog: '#071521',
       ambientColor: '#7dd3fc',
@@ -393,14 +466,14 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
   },
   kong: {
     id: 'kong',
-    half: { x: 9.5, y: 0.5, z: 2.5 },
-    blast: { x: 25, minY: -14, maxY: 26 },
-    ledgeX: 9.5,
-    spawnX: { p1: -4.2, p2: 4.2 },
+    half: { x: 14.0, y: 0.5, z: 2.5 },
+    blast: { x: 38, minY: -20, maxY: 34 },
+    ledgeX: 14.0,
+    spawnX: { p1: -5.6, p2: 5.6 },
     platforms: [
-      { x: -4.4, y: 1.9, w: 4.6, color: '#9d174d', edgeColor: '#f472b6' },
-      { x: 2.4, y: 3.5, w: 5.0, color: '#be185d', edgeColor: '#fb7185' },
-      { x: -1.8, y: 5.1, w: 4.0, color: '#db2777', edgeColor: '#facc15' },
+      { x: -6.2, y: 1.9, w: 5.2, color: '#9d174d', edgeColor: '#f472b6' },
+      { x: 3.4, y: 3.5, w: 5.4, color: '#be185d', edgeColor: '#fb7185' },
+      { x: -2.4, y: 5.1, w: 4.4, color: '#db2777', edgeColor: '#facc15' },
     ],
     theme: {
       name: '25m 鋼樑工地',
@@ -426,22 +499,22 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
   },
   pong: {
     id: 'pong',
-    half: { x: 11.5, y: 0.5, z: 2.5 },
-    blast: { x: 26, minY: -14, maxY: 26 },
-    ledgeX: 11.5,
-    spawnX: { p1: -5, p2: 5 },
+    half: { x: 15.0, y: 0.5, z: 2.5 },
+    blast: { x: 39, minY: -20, maxY: 34 },
+    ledgeX: 15.0,
+    spawnX: { p1: -6.5, p2: 6.5 },
     solids: [
-      { x: -10.5, y: 0, w: 1.4, h: 2.8, color: '#e2e8f0', edgeColor: '#38bdf8' },
-      { x: 10.5, y: 0, w: 1.4, h: 2.8, color: '#e2e8f0', edgeColor: '#38bdf8' },
+      { x: -13.2, y: 0, w: 1.5, h: 2.8, color: '#e2e8f0', edgeColor: '#38bdf8' },
+      { x: 13.2, y: 0, w: 1.5, h: 2.8, color: '#e2e8f0', edgeColor: '#38bdf8' },
     ],
     platforms: [
-      { x: -6.8, y: 2.8, w: 2.2, color: '#e2e8f0', edgeColor: '#38bdf8', move: { ampY: 1.5, speed: 1.7, phase: 0 } },
-      { x: 6.8, y: 2.8, w: 2.2, color: '#e2e8f0', edgeColor: '#38bdf8', move: { ampY: 1.5, speed: 1.7, phase: Math.PI } },
+      { x: -9.5, y: 2.8, w: 2.6, color: '#e2e8f0', edgeColor: '#38bdf8', move: { ampY: 1.5, speed: 1.7, phase: 0 } },
+      { x: 9.5, y: 2.8, w: 2.6, color: '#e2e8f0', edgeColor: '#38bdf8', move: { ampY: 1.5, speed: 1.7, phase: Math.PI } },
     ],
     theme: {
       name: '雅達利球場',
       subtitle: 'Atari Pong Court',
-      tag: '打磚塊主場・左右升降球拍',
+      tag: '打磚塊主場・寬闊雙球拍',
       desc: '極簡黑白虛線對決場！中央寬闊無障礙，兩端各有一塊會幫你「救回場內」的升降球拍板。',
       bg: '#05080f',
       fog: '#05080f',
@@ -462,15 +535,15 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
   },
   ryu: {
     id: 'ryu',
-    half: { x: 28, y: 0.5, z: 2.5 },
-    blast: { x: 25, minY: -14, maxY: 26 },
-    ledgeX: 28,
+    half: { x: 19.5, y: 0.5, z: 2.5 },
+    blast: { x: 40, minY: -20, maxY: 34 },
+    ledgeX: 19.5,
     walkOff: true,
-    spawnX: { p1: -4.2, p2: 4.2 },
+    spawnX: { p1: -6.5, p2: 6.5 },
     platforms: [
-      { x: -5.0, y: 2.2, w: 3.6, color: '#78350f', edgeColor: '#fb923c' },
-      { x: 5.0, y: 2.2, w: 3.6, color: '#78350f', edgeColor: '#fb923c' },
-      { x: 0, y: 4.4, w: 3.4, color: '#991b1b', edgeColor: '#fde047' },
+      { x: -7.2, y: 2.5, w: 4.4, color: '#78350f', edgeColor: '#fb923c' },
+      { x: 7.2, y: 2.5, w: 4.4, color: '#78350f', edgeColor: '#fb923c' },
+      { x: 0, y: 5.0, w: 4.2, color: '#991b1b', edgeColor: '#fde047' },
     ],
     theme: {
       name: '朱雀城道場',
@@ -496,15 +569,15 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
   },
   chunli: {
     id: 'chunli',
-    half: { x: 28, y: 0.5, z: 2.5 },
-    blast: { x: 25, minY: -14, maxY: 26 },
-    ledgeX: 28,
+    half: { x: 19.5, y: 0.5, z: 2.5 },
+    blast: { x: 40, minY: -20, maxY: 34 },
+    ledgeX: 19.5,
     walkOff: true,
-    spawnX: { p1: -4.2, p2: 4.2 },
+    spawnX: { p1: -6.5, p2: 6.5 },
     platforms: [
-      { x: -5.2, y: 2.1, w: 3.4, color: '#1e3a8a', edgeColor: '#60a5fa' },
-      { x: 5.2, y: 2.1, w: 3.4, color: '#991b1b', edgeColor: '#fde047' },
-      { x: 0, y: 4.1, w: 3.8, color: '#14532d', edgeColor: '#34d399', move: { ampX: 3.0, speed: 1.15 } },
+      { x: -7.4, y: 2.4, w: 4.2, color: '#1e3a8a', edgeColor: '#60a5fa' },
+      { x: 7.4, y: 2.4, w: 4.2, color: '#991b1b', edgeColor: '#fde047' },
+      { x: 0, y: 4.8, w: 4.4, color: '#14532d', edgeColor: '#34d399', move: { ampX: 4.2, speed: 1.15 } },
     ],
     theme: {
       name: '香港霓虹街市',
@@ -530,14 +603,14 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
   },
   yugi: {
     id: 'yugi',
-    half: { x: 10.0, y: 0.5, z: 2.5 },
-    blast: { x: 25, minY: -14, maxY: 26 },
-    ledgeX: 10.0,
-    spawnX: { p1: -4.5, p2: 4.5 },
+    half: { x: 14.5, y: 0.5, z: 2.5 },
+    blast: { x: 38, minY: -20, maxY: 34 },
+    ledgeX: 14.5,
+    spawnX: { p1: -5.8, p2: 5.8 },
     platforms: [
-      { x: -5.0, y: 2.2, w: 3.6, color: '#4c1d95', edgeColor: '#e879f9' },
-      { x: 5.0, y: 2.2, w: 3.6, color: '#0f766e', edgeColor: '#2dd4bf' },
-      { x: 0, y: 4.4, w: 3.4, color: '#a16207', edgeColor: '#fde047', move: { ampY: 0.6, speed: 1.4 } },
+      { x: -7.0, y: 2.2, w: 4.0, color: '#4c1d95', edgeColor: '#e879f9' },
+      { x: 7.0, y: 2.2, w: 4.0, color: '#0f766e', edgeColor: '#2dd4bf' },
+      { x: 0, y: 4.4, w: 3.8, color: '#a16207', edgeColor: '#fde047', move: { ampY: 0.6, speed: 1.4 } },
     ],
     theme: {
       name: '決鬥者王國擂台',
@@ -563,14 +636,14 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
   },
   kaiba: {
     id: 'kaiba',
-    half: { x: 10.0, y: 0.5, z: 2.5 },
-    blast: { x: 25, minY: -14, maxY: 26 },
-    ledgeX: 10.0,
-    spawnX: { p1: -4.5, p2: 4.5 },
+    half: { x: 14.5, y: 0.5, z: 2.5 },
+    blast: { x: 38, minY: -20, maxY: 34 },
+    ledgeX: 14.5,
+    spawnX: { p1: -5.8, p2: 5.8 },
     platforms: [
-      { x: -5.8, y: 2.4, w: 3.0, color: '#0e7490', edgeColor: '#e0f2fe', move: { ampY: 1.1, speed: 1.5, phase: 0 } },
-      { x: 5.8, y: 2.4, w: 3.0, color: '#0e7490', edgeColor: '#e0f2fe', move: { ampY: 1.1, speed: 1.5, phase: Math.PI } },
-      { x: 0, y: 4.3, w: 4.0, color: '#1e293b', edgeColor: '#38bdf8' },
+      { x: -8.2, y: 2.8, w: 3.6, color: '#0e7490', edgeColor: '#e0f2fe', move: { ampY: 1.2, speed: 1.5, phase: 0 } },
+      { x: 8.2, y: 2.8, w: 3.6, color: '#0e7490', edgeColor: '#e0f2fe', move: { ampY: 1.2, speed: 1.5, phase: Math.PI } },
+      { x: 0, y: 5.2, w: 4.8, color: '#1e293b', edgeColor: '#38bdf8' },
     ],
     theme: {
       name: '海馬巨蛋決鬥塔',
@@ -596,14 +669,14 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
   },
   omnom: {
     id: 'omnom',
-    half: { x: 8.8, y: 0.5, z: 2.5 },
-    blast: { x: 25, minY: -14, maxY: 26 },
-    ledgeX: 8.8,
-    spawnX: { p1: -3.8, p2: 3.8 },
+    half: { x: 13.2, y: 0.5, z: 2.5 },
+    blast: { x: 37, minY: -20, maxY: 34 },
+    ledgeX: 13.2,
+    spawnX: { p1: -5.4, p2: 5.4 },
     platforms: [
-      { x: 0, y: 1.8, w: 3.4, color: '#be185d', edgeColor: '#f472b6' },
-      { x: -5.4, y: 2.8, w: 2.2, color: '#92400e', edgeColor: '#fbbf24', move: { ampY: 1.4, speed: 1.35, phase: 0 } },
-      { x: 5.4, y: 2.8, w: 2.2, color: '#92400e', edgeColor: '#fbbf24', move: { ampY: 1.4, speed: 1.35, phase: Math.PI } },
+      { x: 0, y: 1.8, w: 3.8, color: '#be185d', edgeColor: '#f472b6' },
+      { x: -7.2, y: 2.8, w: 2.6, color: '#92400e', edgeColor: '#fbbf24', move: { ampY: 1.4, speed: 1.35, phase: 0 } },
+      { x: 7.2, y: 2.8, w: 2.6, color: '#92400e', edgeColor: '#fbbf24', move: { ampY: 1.4, speed: 1.35, phase: Math.PI } },
     ],
     theme: {
       name: '糖果盒實驗室',
@@ -629,13 +702,13 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
   },
   tom: {
     id: 'tom',
-    half: { x: 9.8, y: 0.5, z: 2.5 },
-    blast: { x: 25, minY: -14, maxY: 26 },
-    ledgeX: 9.8,
-    spawnX: { p1: -4.2, p2: 4.2 },
+    half: { x: 14.2, y: 0.5, z: 2.5 },
+    blast: { x: 38, minY: -20, maxY: 34 },
+    ledgeX: 14.2,
+    spawnX: { p1: -5.8, p2: 5.8 },
     platforms: [
-      { x: -5.8, y: 1.8, w: 4.4, color: '#334155', edgeColor: '#cbd5e1' },
-      { x: 3.6, y: 3.3, w: 4.8, color: '#ca8a04', edgeColor: '#fef08a' },
+      { x: -7.4, y: 1.8, w: 4.8, color: '#334155', edgeColor: '#cbd5e1' },
+      { x: 5.2, y: 3.3, w: 5.2, color: '#ca8a04', edgeColor: '#fef08a' },
     ],
     theme: {
       name: '湯姆客廳沙發',
@@ -661,14 +734,14 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
   },
   ben: {
     id: 'ben',
-    half: { x: 9.2, y: 0.5, z: 2.5 },
-    blast: { x: 25, minY: -14, maxY: 26 },
-    ledgeX: 9.2,
-    spawnX: { p1: -4.2, p2: 4.2 },
+    half: { x: 13.8, y: 0.5, z: 2.5 },
+    blast: { x: 37, minY: -20, maxY: 34 },
+    ledgeX: 13.8,
+    spawnX: { p1: -5.6, p2: 5.6 },
     platforms: [
-      { x: 0, y: 2.3, w: 5.0, color: '#78350f', edgeColor: '#facc15' },
-      { x: -6.2, y: 3.6, w: 2.4, color: '#166534', edgeColor: '#4ade80', move: { ampY: 1.3, speed: 1.3, phase: 0 } },
-      { x: 6.2, y: 3.6, w: 2.4, color: '#581c87', edgeColor: '#c084fc', move: { ampY: 1.3, speed: 1.3, phase: Math.PI } },
+      { x: 0, y: 2.3, w: 5.4, color: '#78350f', edgeColor: '#facc15' },
+      { x: -8.2, y: 3.6, w: 2.8, color: '#166534', edgeColor: '#4ade80', move: { ampY: 1.3, speed: 1.3, phase: 0 } },
+      { x: 8.2, y: 3.6, w: 2.8, color: '#581c87', edgeColor: '#c084fc', move: { ampY: 1.3, speed: 1.3, phase: Math.PI } },
     ],
     theme: {
       name: '阿班化學實驗室',
@@ -694,14 +767,14 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
   },
   crossy: {
     id: 'crossy',
-    half: { x: 10.0, y: 0.5, z: 2.5 },
-    blast: { x: 25, minY: -14, maxY: 26 },
-    ledgeX: 10.0,
-    spawnX: { p1: -4.5, p2: 4.5 },
+    half: { x: 14.5, y: 0.5, z: 2.5 },
+    blast: { x: 38, minY: -20, maxY: 34 },
+    ledgeX: 14.5,
+    spawnX: { p1: -6.0, p2: 6.0 },
     platforms: [
-      { x: -3.5, y: 2.1, w: 3.2, color: '#dc2626', edgeColor: '#fef08a', move: { ampX: 3.8, speed: 1.4, phase: 0 } },
-      { x: 3.5, y: 3.7, w: 3.2, color: '#2563eb', edgeColor: '#ffffff', move: { ampX: 3.8, speed: 1.4, phase: Math.PI } },
-      { x: 0, y: 5.2, w: 3.4, color: '#78350f', edgeColor: '#4ade80', move: { ampX: 2.8, speed: 1.1, phase: 1.2 } },
+      { x: -4.8, y: 2.1, w: 3.6, color: '#dc2626', edgeColor: '#fef08a', move: { ampX: 4.5, speed: 1.4, phase: 0 } },
+      { x: 4.8, y: 3.7, w: 3.6, color: '#2563eb', edgeColor: '#ffffff', move: { ampX: 4.5, speed: 1.4, phase: Math.PI } },
+      { x: 0, y: 5.2, w: 3.8, color: '#78350f', edgeColor: '#4ade80', move: { ampX: 3.5, speed: 1.1, phase: 1.2 } },
     ],
     theme: {
       name: '無限車流十字路',
@@ -727,16 +800,16 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
   },
   red: {
     id: 'red',
-    half: { x: 9.5, y: 0.5, z: 2.5 },
-    blast: { x: 25, minY: -14, maxY: 26 },
-    ledgeX: 9.5,
-    spawnX: { p1: -4.2, p2: 4.2 },
+    half: { x: 14.0, y: 0.5, z: 2.5 },
+    blast: { x: 38, minY: -20, maxY: 34 },
+    ledgeX: 14.0,
+    spawnX: { p1: -5.6, p2: 5.6 },
     platforms: [
-      { x: -4.4, y: 1.7, w: 3.2, color: '#b45309', edgeColor: '#fde68a' },
-      { x: 4.4, y: 1.7, w: 3.2, color: '#b45309', edgeColor: '#fde68a' },
-      { x: -2.2, y: 3.5, w: 2.8, color: '#64748b', edgeColor: '#38bdf8' },
-      { x: 2.2, y: 3.5, w: 2.8, color: '#64748b', edgeColor: '#38bdf8' },
-      { x: 0, y: 5.2, w: 2.2, color: '#15803d', edgeColor: '#86efac' },
+      { x: -6.4, y: 1.7, w: 3.6, color: '#b45309', edgeColor: '#fde68a' },
+      { x: 6.4, y: 1.7, w: 3.6, color: '#b45309', edgeColor: '#fde68a' },
+      { x: -3.2, y: 3.5, w: 3.2, color: '#64748b', edgeColor: '#38bdf8' },
+      { x: 3.2, y: 3.5, w: 3.2, color: '#64748b', edgeColor: '#38bdf8' },
+      { x: 0, y: 5.2, w: 2.8, color: '#15803d', edgeColor: '#86efac' },
     ],
     theme: {
       name: '綠豬木石堡壘',
@@ -762,25 +835,25 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
   },
   steve: {
     id: 'steve',
-    half: { x: 10.0, y: 0.5, z: 2.5 },
-    blast: { x: 25, minY: -14, maxY: 26 },
-    ledgeX: 10.0,
-    spawnX: { p1: -4.4, p2: 4.4 },
+    half: { x: 18.5, y: 0.5, z: 2.5 },
+    blast: { x: 42, minY: -20, maxY: 34 },
+    ledgeX: 18.5,
+    gaps: [{ x0: -7.5, x1: -4.5 }, { x0: 4.5, x1: 7.5 }],
+    spawnX: { p1: -12.2, p2: 12.2 },
     platforms: [
-      { x: -6.4, y: 1.9, w: 2.6, color: '#78350f', edgeColor: '#4ade80' },
-      { x: -2.2, y: 3.3, w: 2.6, color: '#78350f', edgeColor: '#4ade80' },
-      { x: 2.4, y: 4.5, w: 2.6, color: '#312e81', edgeColor: '#a855f7' },
-      { x: 6.2, y: 2.6, w: 2.8, color: '#475569', edgeColor: '#38bdf8' },
+      { x: -12.0, y: 3.5, w: 3.6, color: '#78350f', edgeColor: '#4ade80' },
+      { x: 0, y: 4.4, w: 3.8, color: '#312e81', edgeColor: '#a855f7' },
+      { x: 12.0, y: 3.7, w: 3.6, color: '#475569', edgeColor: '#38bdf8' },
     ],
     solids: [
-      { x: -7.5, y: 0.75, w: 1.6, h: 1.5, color: '#78350f', edgeColor: '#4ade80' },
-      { x: 7.4, y: 1.0, w: 1.7, h: 2.0, color: '#475569', edgeColor: '#38bdf8' },
+      { x: -14.8, y: 0, w: 2.0, h: 1.5, color: '#78350f', edgeColor: '#4ade80' },
+      { x: 14.8, y: 0, w: 2.0, h: 2.0, color: '#475569', edgeColor: '#38bdf8' },
     ],
     theme: {
-      name: '麥塊平原村莊',
-      subtitle: 'Minecraft Plains',
-      tag: '史蒂夫主場・草塊＋黑曜石',
-      desc: '《Minecraft》方塊世界！綠草方塊主台搭配雙側橡木空島與中央發光黑曜石高台。',
+      name: '麥塊平原三空島',
+      subtitle: 'Minecraft Triple Sky Islands',
+      tag: '史蒂夫主場・三座浮空島嶼',
+      desc: '《Minecraft》三座分離的浮空空島！左右村莊與礦山空島夾著中央黑曜石祭壇島，兩側峽谷直通深淵，必須跳躍飛越！',
       bg: '#0f2744',
       fog: '#0f2744',
       ambientColor: '#bae6fd',
@@ -800,20 +873,21 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
   },
   arisa: {
     id: 'arisa',
-    half: { x: 9.5, y: 0.5, z: 2.5 },
-    blast: { x: 25, minY: -14, maxY: 26 },
-    ledgeX: 9.5,
-    spawnX: { p1: -4.2, p2: 4.2 },
+    half: { x: 18.5, y: 0.5, z: 2.5 },
+    blast: { x: 42, minY: -20, maxY: 34 },
+    ledgeX: 18.5,
+    gaps: [{ x0: -7.5, x1: -4.6 }, { x0: 4.6, x1: 7.5 }],
+    spawnX: { p1: -12.2, p2: 12.2 },
     platforms: [
-      { x: -5.8, y: 3.6, w: 4.2, color: '#065f46', edgeColor: '#34d399' },
-      { x: 5.8, y: 3.6, w: 4.2, color: '#065f46', edgeColor: '#34d399' },
-      { x: 0, y: 1.8, w: 2.2, color: '#064e3b', edgeColor: '#fde047' },
+      { x: -12.8, y: 3.5, w: 4.4, color: '#065f46', edgeColor: '#34d399' },
+      { x: 0, y: 4.6, w: 3.8, color: '#065f46', edgeColor: '#34d399' },
+      { x: 12.8, y: 3.5, w: 4.4, color: '#065f46', edgeColor: '#34d399' },
     ],
     theme: {
-      name: '闇影精靈聖樹',
-      subtitle: 'Forest of Fairies',
-      tag: '亞里莎主場・世界樹枝幹',
-      desc: '《Shadowverse》精靈聖域！翡翠魔法微粒飛舞的巨大世界樹樹冠戰場。',
+      name: '闇影精靈三聖樹島',
+      subtitle: 'Forest Archipelago',
+      tag: '亞里莎主場・三座世界樹島',
+      desc: '《Shadowverse》三座獨立精靈森林浮空巨島！上升微風從中央聖樹吹拂，藉氣流躍過島間無底深谷！',
       bg: '#061c17',
       fog: '#061c17',
       ambientColor: '#6ee7b7',
@@ -832,180 +906,234 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
     },
   },
   chihiro: {
-    id: 'chihiro', half: { x: 8.2, y: 0.5, z: 2.5 }, blast: { x: 24, minY: -14, maxY: 26 }, ledgeX: 8.2, spawnX: { p1: -3.5, p2: 3.5 },
-    platforms: [{ x: -4.6, y: 3.2, w: 2.4, color: '#7f1d1d', edgeColor: '#ef4444' }, { x: 4.6, y: 3.2, w: 2.4, color: '#18181b', edgeColor: '#f87171' }],
-    theme: { name: '六平鍛刀工坊', subtitle: 'Kagurabachi Forge', tag: '千礦主場・窄橋雙刀架', desc: '《神樂鉢》短兵相接的窄橋鍛刀工坊，兩側高懸雙刀架台。', bg: '#16090c', fog: '#16090c', ambientColor: '#fca5a5', ambientIntensity: 0.82, dirLightColor: '#ffe4e6', dirLightIntensity: 1.8, dirLightPos: [8, 20, 12], mainColor: '#271216', surfaceColor: '#4c1d24', edgeColor: '#ef4444', gridColor1: '#7f1d1d', gridColor2: '#1f080b', platColor: '#7f1d1d', platEdgeColor: '#ef4444', accentColor: '#ef4444' },
+    id: 'chihiro', half: { x: 11.8, y: 0.5, z: 2.5 }, blast: { x: 36, minY: -20, maxY: 34 }, ledgeX: 11.8, spawnX: { p1: -4.8, p2: 4.8 },
+    platforms: [{ x: -6.2, y: 3.2, w: 3.0, color: '#7f1d1d', edgeColor: '#ef4444' }, { x: 6.2, y: 3.2, w: 3.0, color: '#18181b', edgeColor: '#f87171' }],
+    theme: { name: '六平鍛刀工坊', subtitle: 'Kagurabachi Forge', tag: '千礦主場・鍛刀雙刀架', desc: '《神樂鉢》火光衝天的鍛刀工坊，兩側高懸雙刀架台。', bg: '#16090c', fog: '#16090c', ambientColor: '#fca5a5', ambientIntensity: 0.82, dirLightColor: '#ffe4e6', dirLightIntensity: 1.8, dirLightPos: [8, 20, 12], mainColor: '#271216', surfaceColor: '#4c1d24', edgeColor: '#ef4444', gridColor1: '#7f1d1d', gridColor2: '#1f080b', platColor: '#7f1d1d', platEdgeColor: '#ef4444', accentColor: '#ef4444' },
   },
   ichi: {
-    id: 'ichi', half: { x: 9.8, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 9.8, spawnX: { p1: -4.2, p2: 4.2 },
-    platforms: [{ x: -5.5, y: 4.0, w: 3.4, color: '#0c4a6e', edgeColor: '#38bdf8' }, { x: 5.5, y: 4.0, w: 3.4, color: '#0c4a6e', edgeColor: '#38bdf8' }, { x: 0, y: 2.0, w: 2.8, color: '#1e1b4b', edgeColor: '#818cf8', move: { ampX: 3.5, speed: 1.3 } }],
+    id: 'ichi', half: { x: 14.2, y: 0.5, z: 2.5 }, blast: { x: 38, minY: -20, maxY: 34 }, ledgeX: 14.2, spawnX: { p1: -5.8, p2: 5.8 },
+    platforms: [{ x: -7.5, y: 4.0, w: 3.8, color: '#0c4a6e', edgeColor: '#38bdf8' }, { x: 7.5, y: 4.0, w: 3.8, color: '#0c4a6e', edgeColor: '#38bdf8' }, { x: 0, y: 2.0, w: 3.4, color: '#1e1b4b', edgeColor: '#818cf8', move: { ampX: 4.6, speed: 1.3 } }],
     theme: { name: '烏洛洛魔法荒野', subtitle: 'Witch Hunt Wilds', tag: '伊奇主場・高崖＋巡弋晶石', desc: '《魔男伊奇》兩側高聳冰崖與低空左右巡弋的反世界晶石台。', bg: '#081526', fog: '#081526', ambientColor: '#bae6fd', ambientIntensity: 0.85, dirLightColor: '#e0f2fe', dirLightIntensity: 1.8, dirLightPos: [-8, 22, 12], mainColor: '#0f172a', surfaceColor: '#1e3a8a', edgeColor: '#38bdf8', gridColor1: '#0369a1', gridColor2: '#082f49', platColor: '#0c4a6e', platEdgeColor: '#38bdf8', accentColor: '#38bdf8' },
   },
   ruri: {
-    id: 'ruri', half: { x: 10.5, y: 0.5, z: 2.5 }, blast: { x: 26, minY: -14, maxY: 26 }, ledgeX: 10.5, spawnX: { p1: -4.8, p2: 4.8 },
-    platforms: [{ x: -3.2, y: 1.7, w: 6.0, color: '#475569', edgeColor: '#34d399' }, { x: 4.5, y: 3.6, w: 4.0, color: '#0f766e', edgeColor: '#f97316' }],
+    id: 'ruri', half: { x: 15.0, y: 0.5, z: 2.5 }, blast: { x: 39, minY: -20, maxY: 34 }, ledgeX: 15.0, spawnX: { p1: -6.2, p2: 6.2 },
+    platforms: [{ x: -4.6, y: 1.7, w: 6.8, color: '#475569', edgeColor: '#34d399' }, { x: 6.4, y: 3.6, w: 4.4, color: '#0f766e', edgeColor: '#f97316' }],
     theme: { name: '瑠璃龍教室天台', subtitle: 'School Rooftop', tag: '瑠璃主場・非對稱階梯天台', desc: '《RuriDragon》青空校舍長椅天台與右側高架水塔平台。', bg: '#0f2338', fog: '#0f2338', ambientColor: '#bae6fd', ambientIntensity: 0.9, dirLightColor: '#fef9c3', dirLightIntensity: 1.85, dirLightPos: [10, 22, 12], mainColor: '#334155', surfaceColor: '#475569', edgeColor: '#34d399', gridColor1: '#0f766e', gridColor2: '#1e293b', platColor: '#475569', platEdgeColor: '#34d399', accentColor: '#34d399' },
   },
   nona: {
-    id: 'nona', half: { x: 9.5, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 9.5, spawnX: { p1: -4, p2: 4 },
-    platforms: [{ x: -3.6, y: 1.9, w: 3.0, color: '#4a044e', edgeColor: '#e879f9', move: { ampX: 3.4, speed: 1.15, phase: 0 } }, { x: 3.6, y: 3.4, w: 3.0, color: '#4a044e', edgeColor: '#e879f9', move: { ampX: 3.4, speed: 1.15, phase: Math.PI } }, { x: 0, y: 5.0, w: 2.8, color: '#3b0764', edgeColor: '#f0abfc', move: { ampX: 2.6, speed: 1.4, phase: 1.5 } }],
+    id: 'nona', half: { x: 14.0, y: 0.5, z: 2.5 }, blast: { x: 38, minY: -20, maxY: 34 }, ledgeX: 14.0, spawnX: { p1: -5.6, p2: 5.6 },
+    platforms: [{ x: -4.8, y: 1.9, w: 3.4, color: '#4a044e', edgeColor: '#e879f9', move: { ampX: 4.2, speed: 1.15, phase: 0 } }, { x: 4.8, y: 3.4, w: 3.4, color: '#4a044e', edgeColor: '#e879f9', move: { ampX: 4.2, speed: 1.15, phase: Math.PI } }, { x: 0, y: 5.0, w: 3.2, color: '#3b0764', edgeColor: '#f0abfc', move: { ampX: 3.4, speed: 1.4, phase: 1.5 } }],
     theme: { name: '魔法監察局逃亡網', subtitle: 'Altoare Threads', tag: '諾娜主場・三層交錯魔絲', desc: '《WITCHRIV》三層水平交錯穿梭的銀白縫紉魔絲浮台！', bg: '#16091f', fog: '#16091f', ambientColor: '#f5d0fe', ambientIntensity: 0.85, dirLightColor: '#fae8ff', dirLightIntensity: 1.8, dirLightPos: [0, 22, 12], mainColor: '#2e1065', surfaceColor: '#4a044e', edgeColor: '#e879f9', gridColor1: '#701a75', gridColor2: '#1e082e', platColor: '#4a044e', platEdgeColor: '#e879f9', accentColor: '#e879f9' },
   },
   gojo: {
-    id: 'gojo', half: { x: 10.5, y: 0.5, z: 2.5 }, blast: { x: 26, minY: -14, maxY: 26 }, ledgeX: 10.5, spawnX: { p1: -4.8, p2: 4.8 },
-    platforms: [{ x: -6.4, y: 4.4, w: 2.8, color: '#1e1b4b', edgeColor: '#818cf8' }, { x: 6.4, y: 4.4, w: 2.8, color: '#312e81', edgeColor: '#c084fc' }],
-    solids: [{ x: -3.2, y: 0.65, w: 1.4, h: 1.3, color: '#312e81', edgeColor: '#818cf8' }, { x: 3.2, y: 0.65, w: 1.4, h: 1.3, color: '#312e81', edgeColor: '#c084fc' }],
-    theme: { name: '涉谷地下鐵站台', subtitle: 'Shibuya Station', tag: '五條悟主場・寬闊月台＋雙浮石', desc: '《咒術迴戰》寬闊開放的涉谷月台，只有兩側邊緣高懸的結界碎石！', bg: '#09091a', fog: '#09091a', ambientColor: '#a5b4fc', ambientIntensity: 0.8, dirLightColor: '#e0e7ff', dirLightIntensity: 1.75, dirLightPos: [6, 22, 12], mainColor: '#1e1b4b', surfaceColor: '#312e81', edgeColor: '#818cf8', gridColor1: '#4338ca', gridColor2: '#0f102b', platColor: '#1e1b4b', platEdgeColor: '#818cf8', accentColor: '#a855f7' },
+    id: 'gojo', half: { x: 16.5, y: 0.5, z: 2.5 }, blast: { x: 40, minY: -20, maxY: 34 }, ledgeX: 16.5, gaps: [{ x0: -1.8, x1: 1.8 }], spawnX: { p1: -8.5, p2: 8.5 },
+    platforms: [{ x: -10.5, y: 4.2, w: 4.0, color: '#1e1b4b', edgeColor: '#818cf8' }, { x: 10.5, y: 4.2, w: 4.0, color: '#312e81', edgeColor: '#c084fc' }],
+    solids: [{ x: -5.8, y: 0, w: 1.6, h: 1.3, color: '#312e81', edgeColor: '#818cf8' }, { x: 5.8, y: 0, w: 1.6, h: 1.3, color: '#312e81', edgeColor: '#c084fc' }],
+    theme: { name: '涉谷地下鐵雙月台', subtitle: 'Shibuya Platforms', tag: '五條悟主場・雙線地下鐵月台', desc: '《咒術迴戰》橫跨地下鐵軌裂隙的兩座巨大涉谷月台！小心軌道深淵與中央懸浮的「蒼」重力球！', bg: '#09091a', fog: '#09091a', ambientColor: '#a5b4fc', ambientIntensity: 0.8, dirLightColor: '#e0e7ff', dirLightIntensity: 1.75, dirLightPos: [6, 22, 12], mainColor: '#1e1b4b', surfaceColor: '#312e81', edgeColor: '#818cf8', gridColor1: '#4338ca', gridColor2: '#0f102b', platColor: '#1e1b4b', platEdgeColor: '#818cf8', accentColor: '#a855f7' },
   },
   deku: {
-    id: 'deku', half: { x: 9.2, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 9.2, spawnX: { p1: -4, p2: 4 },
-    platforms: [{ x: -5.2, y: 1.8, w: 3.2, color: '#14532d', edgeColor: '#22c55e' }, { x: -1.5, y: 3.4, w: 3.2, color: '#1e293b', edgeColor: '#4ade80' }, { x: 3.8, y: 4.8, w: 4.2, color: '#334155', edgeColor: '#4ade80' }],
+    id: 'deku', half: { x: 13.4, y: 0.5, z: 2.5 }, blast: { x: 37, minY: -20, maxY: 34 }, ledgeX: 13.4, spawnX: { p1: -5.4, p2: 5.4 },
+    platforms: [{ x: -7.0, y: 1.8, w: 3.6, color: '#14532d', edgeColor: '#22c55e' }, { x: -1.8, y: 3.4, w: 3.6, color: '#1e293b', edgeColor: '#4ade80' }, { x: 5.2, y: 4.8, w: 4.6, color: '#334155', edgeColor: '#4ade80' }],
     theme: { name: '雄英訓練場 γ', subtitle: 'UA Ground Gamma', tag: '綠谷主場・工業攀登階梯', desc: '《我的英雄學院》由左向右逐層攀升的立體工業鋼樑階梯！', bg: '#0c1a16', fog: '#0c1a16', ambientColor: '#bbf7d0', ambientIntensity: 0.85, dirLightColor: '#f0fdf4', dirLightIntensity: 1.8, dirLightPos: [10, 22, 12], mainColor: '#1e293b', surfaceColor: '#334155', edgeColor: '#22c55e', gridColor1: '#15803d', gridColor2: '#0f172a', platColor: '#14532d', platEdgeColor: '#22c55e', accentColor: '#4ade80' },
   },
   yodaka: {
-    id: 'yodaka', half: { x: 9.5, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 9.5, spawnX: { p1: -4, p2: 4 },
-    platforms: [{ x: 0, y: 2.1, w: 7.4, color: '#1e293b', edgeColor: '#94a3b8' }, { x: 0, y: 4.5, w: 4.8, color: '#0f172a', edgeColor: '#38bdf8' }],
+    id: 'yodaka', half: { x: 14.0, y: 0.5, z: 2.5 }, blast: { x: 38, minY: -20, maxY: 34 }, ledgeX: 14.0, spawnX: { p1: -5.6, p2: 5.6 },
+    platforms: [{ x: 0, y: 2.1, w: 8.6, color: '#1e293b', edgeColor: '#94a3b8' }, { x: 0, y: 4.5, w: 5.6, color: '#0f172a', edgeColor: '#38bdf8' }],
     theme: { name: '忍事暗夜屋簷', subtitle: 'Midnight Rooftops', tag: '夜鷹主場・雙層中央城樓', desc: '《忍事 Shinobigoto》中央重疊的雙層和風天守屋簷，適合垂直交鋒！', bg: '#070b14', fog: '#070b14', ambientColor: '#94a3b8', ambientIntensity: 0.8, dirLightColor: '#e2e8f0', dirLightIntensity: 1.75, dirLightPos: [-8, 22, 12], mainColor: '#0f172a', surfaceColor: '#1e293b', edgeColor: '#64748b', gridColor1: '#334155', gridColor2: '#020617', platColor: '#1e293b', platEdgeColor: '#94a3b8', accentColor: '#38bdf8' },
   },
   saki: {
-    id: 'saki', half: { x: 10.2, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 10.2, spawnX: { p1: -4.4, p2: 4.4 },
-    platforms: [{ x: -6.8, y: 2.4, w: 2.5, color: '#881337', edgeColor: '#fb7185', move: { ampY: 1.2, speed: 1.5, phase: 0 } }, { x: 6.8, y: 2.4, w: 2.5, color: '#be123c', edgeColor: '#fde047', move: { ampY: 1.2, speed: 1.5, phase: Math.PI } }],
+    id: 'saki', half: { x: 15.0, y: 0.5, z: 2.5 }, blast: { x: 39, minY: -20, maxY: 34 }, ledgeX: 15.0, spawnX: { p1: -6.2, p2: 6.2 },
+    platforms: [{ x: -9.2, y: 2.4, w: 3.0, color: '#881337', edgeColor: '#fb7185', move: { ampY: 1.2, speed: 1.5, phase: 0 } }, { x: 9.2, y: 2.4, w: 3.0, color: '#be123c', edgeColor: '#fde047', move: { ampY: 1.2, speed: 1.5, phase: Math.PI } }],
     theme: { name: '初星學園 LIVE 舞台', subtitle: 'Hatsuboshi Stage', tag: '咲季主場・雙側音響升降台', desc: '《學園偶像大師》寬廣主舞台搭配兩側邊緣隨節拍交替升降的音響高台！', bg: '#1e0b18', fog: '#1e0b18', ambientColor: '#fda4af', ambientIntensity: 0.88, dirLightColor: '#fff1f2', dirLightIntensity: 1.85, dirLightPos: [0, 22, 12], mainColor: '#4c0519', surfaceColor: '#881337', edgeColor: '#f43f5e', gridColor1: '#9f1239', gridColor2: '#2e0512', platColor: '#881337', platEdgeColor: '#fb7185', accentColor: '#f43f5e' },
   },
   spe: {
-    id: 'spe', half: { x: 28, y: 0.5, z: 2.5 }, blast: { x: 26, minY: -14, maxY: 26 }, ledgeX: 28, walkOff: true, spawnX: { p1: -5.5, p2: 5.5 },
-    solids: [{ x: -5.5, y: 0, w: 1.0, h: 1.1, color: '#581c87', edgeColor: '#c084fc' }, { x: 5.5, y: 0, w: 1.0, h: 1.1, color: '#581c87', edgeColor: '#c084fc' }],
-    platforms: [{ x: -3.5, y: 1.5, w: 1.8, color: '#581c87', edgeColor: '#c084fc' }, { x: 3.5, y: 1.5, w: 1.8, color: '#581c87', edgeColor: '#c084fc' }],
+    id: 'spe', half: { x: 19.5, y: 0.5, z: 2.5 }, blast: { x: 40, minY: -20, maxY: 34 }, ledgeX: 19.5, walkOff: true, spawnX: { p1: -6.8, p2: 6.8 },
+    solids: [{ x: -7.5, y: 0, w: 1.1, h: 1.1, color: '#581c87', edgeColor: '#c084fc' }, { x: 7.5, y: 0, w: 1.1, h: 1.1, color: '#581c87', edgeColor: '#c084fc' }],
+    platforms: [{ x: -4.8, y: 2.0, w: 2.4, color: '#581c87', edgeColor: '#c084fc' }, { x: 4.8, y: 2.0, w: 2.4, color: '#581c87', edgeColor: '#c084fc' }],
     theme: { name: '東京競馬場終點線', subtitle: 'Tokyo Racecourse', tag: '特別週主場・超寬直線障礙賽', desc: '《賽馬娘》超寬日本ダービー草地大直道與兩座低矮障礙跳欄！', bg: '#0c2419', fog: '#0c2419', ambientColor: '#bbf7d0', ambientIntensity: 0.9, dirLightColor: '#ffffff', dirLightIntensity: 1.85, dirLightPos: [10, 22, 12], mainColor: '#14532d', surfaceColor: '#16a34a', edgeColor: '#c084fc', gridColor1: '#15803d', gridColor2: '#052e16', platColor: '#581c87', platEdgeColor: '#c084fc', accentColor: '#c084fc' },
   },
   kaoruko: {
-    id: 'kaoruko', half: { x: 9.0, y: 0.5, z: 2.5 }, blast: { x: 24, minY: -14, maxY: 26 }, ledgeX: 9.0, spawnX: { p1: -4, p2: 4 },
-    platforms: [{ x: -4.8, y: 1.9, w: 2.4, color: '#9d174d', edgeColor: '#f9a8d4' }, { x: 3.4, y: 2.6, w: 5.6, color: '#831843', edgeColor: '#fbcfe8' }],
-    theme: { name: '千鳥＆桔梗甜點街角', subtitle: 'Patisserie Terrace', tag: '薰子主場・偏右咖啡露台', desc: '《薰香花朵凛然綻放》左側花架小台與右側寬敞的蛋糕館露天陽台。', bg: '#21101b', fog: '#21101b', ambientColor: '#fbcfe8', ambientIntensity: 0.88, dirLightColor: '#fff1f2', dirLightIntensity: 1.8, dirLightPos: [8, 22, 12], mainColor: '#500724', surfaceColor: '#831843', edgeColor: '#f9a8d4', gridColor1: '#9d174d', gridColor2: '#310416', platColor: '#831843', platEdgeColor: '#fbcfe8', accentColor: '#f9a8d4' },
+    id: 'kaoruko', half: { x: 15.0, y: 0.5, z: 2.5 }, blast: { x: 39, minY: -20, maxY: 34 }, ledgeX: 15.0, spawnX: { p1: -8.0, p2: 8.0 },
+    gaps: [{ x0: -2.0, x1: 2.0 }], // 兩棟校舍之間的峽谷（雙校大島屋頂）
+    solids: [
+      { x: -11.4, y: 0, w: 1.6, h: 1.1, color: '#64748b', edgeColor: '#bae6fd' }, // 千鳥高校：頂樓水塔基座
+      { x: 11.4, y: 0, w: 1.6, h: 1.1, color: '#9f1239', edgeColor: '#fbcfe8' }, // 桔梗女學院：鐘塔小屋
+    ],
+    platforms: [
+      { x: -7.6, y: 3.1, w: 4.2, color: '#94a3b8', edgeColor: '#e0f2fe' }, // 千鳥：頂樓圍網上的檢修平台
+      { x: 7.6, y: 3.1, w: 4.2, color: '#be185d', edgeColor: '#fbcfe8' }, // 桔梗：露台屋簷
+    ],
+    theme: { name: '千鳥高校＆桔梗女學院', subtitle: 'Chidori × Kikyo Rooftops', tag: '薰子主場・兩校雙島屋頂對決', desc: '《薰香花朵凛然綻放》的兩所分離學校大屋頂：左邊千鳥高校、右邊桔梗女學院，兩校間隔著深淵縫隙！', bg: '#21101b', fog: '#21101b', ambientColor: '#fbcfe8', ambientIntensity: 0.88, dirLightColor: '#fff1f2', dirLightIntensity: 1.8, dirLightPos: [8, 22, 12], mainColor: '#500724', surfaceColor: '#831843', edgeColor: '#f9a8d4', gridColor1: '#9d174d', gridColor2: '#310416', platColor: '#831843', platEdgeColor: '#fbcfe8', accentColor: '#f9a8d4' },
   },
   stelle: {
-    id: 'stelle', half: { x: 10.5, y: 0.5, z: 2.5 }, blast: { x: 26, minY: -14, maxY: 26 }, ledgeX: 10.5, spawnX: { p1: -4.8, p2: 4.8 },
-    platforms: [{ x: 0, y: 3.2, w: 5.2, color: '#1e293b', edgeColor: '#38bdf8', move: { ampX: 3.6, speed: 1.15 } }],
-    theme: { name: '星穹列車觀景車廂', subtitle: 'Astral Express', tag: '星主場・單一滑行列車頂', desc: '《崩壞：星穹鐵道》寬闊甲板上空，唯一一座高速左右滑行的星穹車廂頂！', bg: '#070b1a', fog: '#070b1a', ambientColor: '#fde68a', ambientIntensity: 0.85, dirLightColor: '#fef9c3', dirLightIntensity: 1.8, dirLightPos: [6, 22, 12], mainColor: '#1e293b', surfaceColor: '#334155', edgeColor: '#facc15', gridColor1: '#1d4ed8', gridColor2: '#090d16', platColor: '#334155', platEdgeColor: '#facc15', accentColor: '#facc15' },
+    id: 'stelle', half: { x: 19.5, y: 0.5, z: 2.5 }, blast: { x: 43, minY: -20, maxY: 34 }, ledgeX: 19.5, gaps: [{ x0: -7.6, x1: -4.8 }, { x0: 4.8, x1: 7.6 }], spawnX: { p1: -13.0, p2: 13.0 },
+    platforms: [
+      { x: -13.2, y: 3.4, w: 4.2, color: '#1e293b', edgeColor: '#38bdf8' },
+      { x: 13.2, y: 3.4, w: 4.2, color: '#1e293b', edgeColor: '#38bdf8' },
+      { x: 0, y: 4.6, w: 5.6, color: '#334155', edgeColor: '#facc15', move: { ampX: 8.2, speed: 0.95 } },
+    ],
+    theme: { name: '星穹列車三節車廂', subtitle: 'Astral Express Trio', tag: '星主場・三節星穹列車頂', desc: '《崩壞：星穹鐵道》橫跨三節宏偉星穹列車車廂的宇宙航道！高空觀景車頂橫越三車廂！', bg: '#070b1a', fog: '#070b1a', ambientColor: '#fde68a', ambientIntensity: 0.85, dirLightColor: '#fef9c3', dirLightIntensity: 1.8, dirLightPos: [6, 22, 12], mainColor: '#1e293b', surfaceColor: '#334155', edgeColor: '#facc15', gridColor1: '#1d4ed8', gridColor2: '#090d16', platColor: '#334155', platEdgeColor: '#facc15', accentColor: '#facc15' },
   },
   lumine: {
-    id: 'lumine', half: { x: 9.5, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 9.5, spawnX: { p1: -4, p2: 4 },
-    platforms: [{ x: -6.0, y: 1.5, w: 2.4, color: '#0f766e', edgeColor: '#5eead4' }, { x: 6.0, y: 1.5, w: 2.4, color: '#0f766e', edgeColor: '#5eead4' }, { x: 0, y: 3.8, w: 3.8, color: '#115e59', edgeColor: '#fde047', move: { ampY: 0.9, speed: 1.25 } }],
-    theme: { name: '風起地七天神像', subtitle: 'Windrise Mondstadt', tag: '熒主場・風場漂浮祭壇', desc: '《原神》兩側低矮石階與中央乘著上升風場浮沉的七天神像祭壇！', bg: '#0b2224', fog: '#0b2224', ambientColor: '#99f6e4', ambientIntensity: 0.88, dirLightColor: '#fefce8', dirLightIntensity: 1.85, dirLightPos: [10, 22, 12], mainColor: '#134e4a', surfaceColor: '#16a34a', edgeColor: '#fde047', gridColor1: '#0f766e', gridColor2: '#042f2e', platColor: '#0f766e', platEdgeColor: '#5eead4', accentColor: '#fde047' },
+    id: 'lumine', half: { x: 19.0, y: 0.5, z: 2.5 }, blast: { x: 42, minY: -20, maxY: 34 }, ledgeX: 19.0, gaps: [{ x0: -7.8, x1: -4.8 }, { x0: 4.8, x1: 7.8 }], spawnX: { p1: -12.5, p2: 12.5 },
+    slopes: [
+      { x0: -17.4, y0: 0, x1: -15.6, y1: 0.9 }, { x0: -15.6, y0: 0.9, x1: -13.8, y1: 0 },
+      { x0: 13.8, y0: 0, x1: 15.6, y1: 0.9 }, { x0: 15.6, y0: 0.9, x1: 17.4, y1: 0 },
+    ],
+    platforms: [
+      { x: -12.8, y: 3.9, w: 3.8, color: '#0f766e', edgeColor: '#5eead4' },
+      { x: 0, y: 4.4, w: 4.4, color: '#115e59', edgeColor: '#fde047', move: { ampY: 0.9, speed: 1.25 } },
+      { x: 12.8, y: 3.9, w: 3.8, color: '#0f766e', edgeColor: '#5eead4' },
+    ],
+    theme: { name: '風起地七天三浮島', subtitle: 'Windrise Archipelago', tag: '熒主場・風起地三浮島', desc: '《原神》風起地七天神像飄浮三島！上升氣流圍繞著中央主島與左右草原雙島，藉風勢跨越天塹！', bg: '#0b2224', fog: '#0b2224', ambientColor: '#99f6e4', ambientIntensity: 0.88, dirLightColor: '#fefce8', dirLightIntensity: 1.85, dirLightPos: [10, 22, 12], mainColor: '#134e4a', surfaceColor: '#16a34a', edgeColor: '#fde047', gridColor1: '#0f766e', gridColor2: '#042f2e', platColor: '#0f766e', platEdgeColor: '#5eead4', accentColor: '#fde047' },
   },
   miyabi: {
-    id: 'miyabi', half: { x: 9.2, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 9.2, spawnX: { p1: -4, p2: 4 },
-    platforms: [{ x: -5.4, y: 2.2, w: 2.2, color: '#164e63', edgeColor: '#22d3ee' }, { x: -1.8, y: 3.8, w: 2.2, color: '#083344', edgeColor: '#f43f5e' }, { x: 2.0, y: 2.7, w: 2.2, color: '#164e63', edgeColor: '#22d3ee' }, { x: 5.6, y: 4.2, w: 2.2, color: '#083344', edgeColor: '#f43f5e' }],
-    theme: { name: '新艾利都空洞', subtitle: 'New Eridu Hollow', tag: '星見雅主場・4座不規則碎島', desc: '《絕區零》四座高低錯落的空洞以太結晶小島，考驗空中跳躍切換！', bg: '#061219', fog: '#061219', ambientColor: '#67e8f9', ambientIntensity: 0.82, dirLightColor: '#ecfeff', dirLightIntensity: 1.8, dirLightPos: [-8, 22, 12], mainColor: '#0f172a', surfaceColor: '#164e63', edgeColor: '#22d3ee', gridColor1: '#0891b2', gridColor2: '#082f49', platColor: '#164e63', platEdgeColor: '#22d3ee', accentColor: '#22d3ee' },
+    id: 'miyabi', half: { x: 19.0, y: 0.5, z: 2.5 }, blast: { x: 42, minY: -20, maxY: 34 }, ledgeX: 19.0, gaps: [{ x0: -7.8, x1: -4.8 }, { x0: 4.8, x1: 7.8 }], spawnX: { p1: -12.5, p2: 12.5 },
+    platforms: [
+      { x: -13.0, y: 3.2, w: 3.8, color: '#164e63', edgeColor: '#22d3ee' },
+      { x: 0, y: 4.6, w: 3.8, color: '#164e63', edgeColor: '#22d3ee' },
+      { x: 13.0, y: 3.2, w: 3.8, color: '#164e63', edgeColor: '#22d3ee' },
+    ],
+    theme: { name: '新艾利都三重空洞', subtitle: 'Hollow Three Islands', tag: '星見雅主場・三重空洞碎島', desc: '《絕區零》三座分離的空洞以太分裂浮島與三塊空間結晶高台，立體高速跳島對決！', bg: '#061219', fog: '#061219', ambientColor: '#67e8f9', ambientIntensity: 0.82, dirLightColor: '#ecfeff', dirLightIntensity: 1.8, dirLightPos: [-8, 22, 12], mainColor: '#0f172a', surfaceColor: '#164e63', edgeColor: '#22d3ee', gridColor1: '#0891b2', gridColor2: '#082f49', platColor: '#164e63', platEdgeColor: '#22d3ee', accentColor: '#22d3ee' },
   },
   rover: {
-    id: 'rover', half: { x: 9.8, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 9.8, spawnX: { p1: -4.2, p2: 4.2 },
-    platforms: [{ x: -4.6, y: 2.8, w: 4.4, color: '#334155', edgeColor: '#facc15' }, { x: 4.6, y: 2.8, w: 4.4, color: '#334155', edgeColor: '#fde047' }],
-    theme: { name: '瑝瓏今州城', subtitle: 'Jinzhou Wuthering', tag: '漂泊者主場・中空雙翼飛簷', desc: '《鳴潮》中央完全留空、左右兩翼寬闊平展的瑝瓏古風飛簷雙台！', bg: '#141721', fog: '#141721', ambientColor: '#fef08a', ambientIntensity: 0.85, dirLightColor: '#fffbeb', dirLightIntensity: 1.8, dirLightPos: [8, 22, 12], mainColor: '#1e293b', surfaceColor: '#334155', edgeColor: '#facc15', gridColor1: '#ca8a04', gridColor2: '#0f172a', platColor: '#334155', platEdgeColor: '#facc15', accentColor: '#facc15' },
+    id: 'rover', half: { x: 16.5, y: 0.5, z: 2.5 }, blast: { x: 40, minY: -20, maxY: 34 }, ledgeX: 16.5, gaps: [{ x0: -2.0, x1: 2.0 }], spawnX: { p1: -8.0, p2: 8.0 },
+    solids: [
+      { x: -12.2, y: 0, w: 1.8, h: 1.1, color: '#1e293b', edgeColor: '#facc15' },
+      { x: 12.2, y: 0, w: 1.8, h: 1.1, color: '#1e293b', edgeColor: '#facc15' },
+    ],
+    slopes: [
+      { x0: -15.3, y0: 0, x1: -13.1, y1: 1.1 }, { x0: -11.3, y0: 1.1, x1: -9.1, y1: 0 },
+      { x0: 9.1, y0: 0, x1: 11.3, y1: 1.1 }, { x0: 13.1, y0: 1.1, x1: 15.3, y1: 0 },
+    ],
+    platforms: [
+      { x: -8.6, y: 4.0, w: 4.6, color: '#334155', edgeColor: '#facc15' },
+      { x: 8.6, y: 4.0, w: 4.6, color: '#334155', edgeColor: '#fde047' },
+    ],
+    theme: { name: '瑝瓏今州雙子島', subtitle: 'Jinzhou Twin Islands', tag: '漂泊者主場・瑝瓏雙子飛簷島', desc: '《鳴潮》被無底深谷一分為二的瑝瓏雙子大島！雙側古風階梯高台對望，中間聲骸共鳴核懸浮峽谷上方！', bg: '#141721', fog: '#141721', ambientColor: '#fef08a', ambientIntensity: 0.85, dirLightColor: '#fffbeb', dirLightIntensity: 1.8, dirLightPos: [8, 22, 12], mainColor: '#1e293b', surfaceColor: '#334155', edgeColor: '#facc15', gridColor1: '#ca8a04', gridColor2: '#0f172a', platColor: '#334155', platEdgeColor: '#facc15', accentColor: '#facc15' },
   },
   rapi: {
-    id: 'rapi', half: { x: 28, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 28, walkOff: true, spawnX: { p1: -4.2, p2: 4.2 },
-    solids: [{ x: -6.5, y: 0, w: 2.0, h: 1.2, color: '#27272a', edgeColor: '#ef4444' }, { x: 6.5, y: 0, w: 2.0, h: 1.2, color: '#27272a', edgeColor: '#ef4444' }],
-    platforms: [{ x: -5.2, y: 1.8, w: 2.8, color: '#450a0a', edgeColor: '#ef4444' }, { x: 0, y: 1.8, w: 2.8, color: '#450a0a', edgeColor: '#ef4444' }, { x: 5.2, y: 1.8, w: 2.8, color: '#450a0a', edgeColor: '#ef4444' }, { x: 0, y: 4.6, w: 3.4, color: '#1e293b', edgeColor: '#f97316', move: { ampX: 3.6, speed: 1.1 } }],
-    theme: { name: '地面奪回戰壕', subtitle: 'Surface Outpost', tag: '拉毗主場・3掩體＋補給', desc: '《NIKKE》妮姬地面奪回戰線！下層三座防禦掩體與高空巡弋補給台。', bg: '#170a0a', fog: '#170a0a', ambientColor: '#fca5a5', ambientIntensity: 0.82, dirLightColor: '#fee2e2', dirLightIntensity: 1.8, dirLightPos: [0, 22, 12], mainColor: '#27272a', surfaceColor: '#3f3f46', edgeColor: '#ef4444', gridColor1: '#991b1b', gridColor2: '#18181b', platColor: '#450a0a', platEdgeColor: '#ef4444', accentColor: '#ef4444' },
+    id: 'rapi', half: { x: 19.5, y: 0.5, z: 2.5 }, blast: { x: 40, minY: -20, maxY: 34 }, ledgeX: 19.5, walkOff: true, spawnX: { p1: -6.5, p2: 6.5 },
+    solids: [{ x: -9.5, y: 0, w: 2.4, h: 1.2, color: '#27272a', edgeColor: '#ef4444' }, { x: 9.5, y: 0, w: 2.4, h: 1.2, color: '#27272a', edgeColor: '#ef4444' }],
+    platforms: [{ x: -7.5, y: 2.7, w: 3.4, color: '#450a0a', edgeColor: '#ef4444' }, { x: 0, y: 2.7, w: 3.4, color: '#450a0a', edgeColor: '#ef4444' }, { x: 7.5, y: 2.7, w: 3.4, color: '#450a0a', edgeColor: '#ef4444' }, { x: 0, y: 5.0, w: 4.0, color: '#1e293b', edgeColor: '#f97316', move: { ampX: 5.2, speed: 1.1 } }],
+    theme: { name: '地面奪回戰壕', subtitle: 'Surface Outpost', tag: '拉毗主場・寬闊掩體戰線', desc: '《NIKKE》妮姬地面奪回戰線！下層三座防禦掩體與高空巡弋補給台。', bg: '#170a0a', fog: '#170a0a', ambientColor: '#fca5a5', ambientIntensity: 0.82, dirLightColor: '#fee2e2', dirLightIntensity: 1.8, dirLightPos: [0, 22, 12], mainColor: '#27272a', surfaceColor: '#3f3f46', edgeColor: '#ef4444', gridColor1: '#991b1b', gridColor2: '#18181b', platColor: '#450a0a', platEdgeColor: '#ef4444', accentColor: '#ef4444' },
   },
   akira: {
-    id: 'akira', half: { x: 9.5, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 9.5, spawnX: { p1: -4, p2: 4 },
-    platforms: [{ x: -4.8, y: 1.8, w: 3.2, color: '#831843', edgeColor: '#f472b6' }, { x: 4.8, y: 3.3, w: 3.2, color: '#1e3a8a', edgeColor: '#fbcfe8' }, { x: 0, y: 4.8, w: 2.4, color: '#831843', edgeColor: '#f472b6' }],
+    id: 'akira', half: { x: 13.8, y: 0.5, z: 2.5 }, blast: { x: 38, minY: -20, maxY: 34 }, ledgeX: 13.8, spawnX: { p1: -5.5, p2: 5.5 },
+    platforms: [{ x: -6.4, y: 1.8, w: 3.6, color: '#831843', edgeColor: '#f472b6' }, { x: 6.4, y: 3.3, w: 3.6, color: '#1e3a8a', edgeColor: '#fbcfe8' }, { x: 0, y: 4.8, w: 2.8, color: '#831843', edgeColor: '#f472b6' }],
     theme: { name: '鄉間通學小路', subtitle: 'Countryside School', tag: '百瀨晶主場・高低門柱＋拱樑', desc: '《百瀨同學的初戀破綻百出。》左低右高的鄉間校門柱與正中央高懸校門拱樑！', bg: '#1b111a', fog: '#1b111a', ambientColor: '#fbcfe8', ambientIntensity: 0.88, dirLightColor: '#fff1f2', dirLightIntensity: 1.82, dirLightPos: [8, 22, 12], mainColor: '#334155', surfaceColor: '#475569', edgeColor: '#f472b6', gridColor1: '#be185d', gridColor2: '#1e293b', platColor: '#831843', platEdgeColor: '#f472b6', accentColor: '#f472b6' },
   },
   kotone: {
-    id: 'kotone', half: { x: 9.6, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 9.6, spawnX: { p1: -4.2, p2: 4.2 },
-    platforms: [{ x: -5.2, y: 2.4, w: 3.2, color: '#854d0e', edgeColor: '#facc15' }, { x: 0, y: 4.0, w: 3.0, color: '#a16207', edgeColor: '#fde047', move: { ampX: 3.2, speed: 1.35 } }, { x: 5.2, y: 2.4, w: 3.2, color: '#854d0e', edgeColor: '#facc15' }],
-    theme: { name: '初星黃金街頭舞台', subtitle: 'Yellow Big Bang!', tag: '琴音主場・巡迴星車台', desc: '《學園偶像大師》閃耀金黃色燈海的街頭舞台，中央載著應援燈牌的舞台車左右巡迴移動！', bg: '#1c1506', fog: '#1c1506', ambientColor: '#fef08a', ambientIntensity: 0.9, dirLightColor: '#fffbeb', dirLightIntensity: 1.85, dirLightPos: [8, 22, 12], mainColor: '#422006', surfaceColor: '#713f12', edgeColor: '#facc15', gridColor1: '#ca8a04', gridColor2: '#1c1104', platColor: '#854d0e', platEdgeColor: '#facc15', accentColor: '#facc15' },
+    id: 'kotone', half: { x: 14.0, y: 0.5, z: 2.5 }, blast: { x: 38, minY: -20, maxY: 34 }, ledgeX: 14.0, spawnX: { p1: -5.6, p2: 5.6 },
+    platforms: [{ x: -7.0, y: 2.4, w: 3.6, color: '#854d0e', edgeColor: '#facc15' }, { x: 0, y: 4.0, w: 3.4, color: '#a16207', edgeColor: '#fde047', move: { ampX: 4.2, speed: 1.35 } }, { x: 7.0, y: 2.4, w: 3.6, color: '#854d0e', edgeColor: '#facc15' }],
+    theme: { name: '初星黃金街頭舞台', subtitle: 'Yellow Big Bang!', tag: '言音主場・巡迴星車台', desc: '《學園偶像大師》閃耀金黃色燈海的街頭舞台，中央載著應援燈牌的舞台車左右巡迴移動！', bg: '#1c1506', fog: '#1c1506', ambientColor: '#fef08a', ambientIntensity: 0.9, dirLightColor: '#fffbeb', dirLightIntensity: 1.85, dirLightPos: [8, 22, 12], mainColor: '#422006', surfaceColor: '#713f12', edgeColor: '#facc15', gridColor1: '#ca8a04', gridColor2: '#1c1104', platColor: '#854d0e', platEdgeColor: '#facc15', accentColor: '#facc15' },
   },
   hutao: {
-    id: 'hutao', half: { x: 9.4, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 9.4, spawnX: { p1: -4, p2: 4 },
-    platforms: [{ x: -5.4, y: 1.9, w: 2.8, color: '#450a0a', edgeColor: '#ef4444' }, { x: 0, y: 3.2, w: 3.4, color: '#18181b', edgeColor: '#f97316' }, { x: 5.4, y: 4.5, w: 2.8, color: '#450a0a', edgeColor: '#ef4444' }],
+    id: 'hutao', half: { x: 13.8, y: 0.5, z: 2.5 }, blast: { x: 38, minY: -20, maxY: 34 }, ledgeX: 13.8, spawnX: { p1: -5.5, p2: 5.5 },
+    platforms: [{ x: -7.2, y: 1.9, w: 3.2, color: '#450a0a', edgeColor: '#ef4444' }, { x: 0, y: 3.2, w: 3.8, color: '#18181b', edgeColor: '#f97316' }, { x: 7.2, y: 4.5, w: 3.2, color: '#450a0a', edgeColor: '#ef4444' }],
     theme: { name: '往生堂無妄坡祭壇', subtitle: 'Wuwang Hill Parlor', tag: '胡桃主場・幽冥三階壇', desc: '《原神》璃月無妄坡與往生堂朱紅燈籠高懸的三階幽冥祭壇！', bg: '#16080b', fog: '#16080b', ambientColor: '#fca5a5', ambientIntensity: 0.82, dirLightColor: '#ffe4e6', dirLightIntensity: 1.78, dirLightPos: [-8, 22, 12], mainColor: '#271216', surfaceColor: '#3f1d24', edgeColor: '#ef4444', gridColor1: '#991b1b', gridColor2: '#180609', platColor: '#450a0a', platEdgeColor: '#ef4444', accentColor: '#f97316' },
   },
   seija: {
-    id: 'seija', half: { x: 9.8, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 9.8, spawnX: { p1: -4.2, p2: 4.2 },
-    platforms: [
-      { x: -5.2, y: 3.6, w: 3.4, color: '#9f1239', edgeColor: '#38bdf8' },
-      { x: 5.2, y: 3.6, w: 3.4, color: '#1e3a8a', edgeColor: '#e11d48' },
-      { x: 0, y: 1.9, w: 3.2, color: '#881337', edgeColor: '#f8fafc', move: { ampY: 0.65, speed: 1.8 } },
+    id: 'seija', half: { x: 16.0, y: 0.5, z: 2.5 }, blast: { x: 40, minY: -20, maxY: 34 }, ledgeX: 16.0, gaps: [{ x0: -2.0, x1: 2.0 }], spawnX: { p1: -10.5, p2: 10.5 },
+    solids: [
+      { x: -3.7, y: 0, w: 1.4, h: 1.3, color: '#9f1239', edgeColor: '#38bdf8' },
+      { x: 3.7, y: 0, w: 1.4, h: 1.3, color: '#1e3a8a', edgeColor: '#e11d48' },
     ],
-    theme: { name: '輝針城・逆轉天守', subtitle: 'Shining Needle Castle', tag: '正邪主場・逆轉浮動層板', desc: '《東方輝針城》上下顛倒的天邪鬼天守閣，中央赤藍層板不斷上下反轉浮動！', bg: '#1a0914', fog: '#1a0914', ambientColor: '#fda4af', ambientIntensity: 0.85, dirLightColor: '#e0f2fe', dirLightIntensity: 1.8, dirLightPos: [6, 22, 12], mainColor: '#311022', surfaceColor: '#4c0519', edgeColor: '#e11d48', gridColor1: '#be123c', gridColor2: '#1e1b4b', platColor: '#9f1239', platEdgeColor: '#38bdf8', accentColor: '#e11d48' },
+    slopes: [
+      { x0: -7.2, y0: 0, x1: -4.4, y1: 1.3 },
+      { x0: 4.4, y0: 1.3, x1: 7.2, y1: 0 },
+    ],
+    platforms: [
+      { x: -10.0, y: 3.7, w: 4.0, color: '#9f1239', edgeColor: '#38bdf8', move: { ampY: 0.65, speed: 1.6, phase: 0 } },
+      { x: 10.0, y: 3.7, w: 4.0, color: '#1e3a8a', edgeColor: '#e11d48', move: { ampY: 0.65, speed: 1.6, phase: Math.PI } },
+    ],
+    theme: { name: '輝針城・逆轉雙島', subtitle: 'Shining Needle Split', tag: '正邪主場・逆轉天守雙島', desc: '《東方輝針城》一分為二的倒懸天守雙島！對稱城牆斜坡隔出中空裂谷，兩島上空各有一座上下翻動的逆轉平台！', bg: '#1a0914', fog: '#1a0914', ambientColor: '#fda4af', ambientIntensity: 0.85, dirLightColor: '#e0f2fe', dirLightIntensity: 1.8, dirLightPos: [6, 22, 12], mainColor: '#311022', surfaceColor: '#4c0519', edgeColor: '#e11d48', gridColor1: '#be123c', gridColor2: '#1e1b4b', platColor: '#9f1239', platEdgeColor: '#38bdf8', accentColor: '#e11d48' },
   },
   youmu: {
-    id: 'youmu', half: { x: 28, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 28, walkOff: true, spawnX: { p1: -4.8, p2: 4.8 },
+    id: 'youmu', half: { x: 19.5, y: 0.5, z: 2.5 }, blast: { x: 40, minY: -20, maxY: 34 }, ledgeX: 19.5, walkOff: true, spawnX: { p1: -6.5, p2: 6.5 },
     solids: [
-      { x: -7.5, y: 0, w: 2.2, h: 1.3, color: '#065f46', edgeColor: '#34d399' },
-      { x: 7.5, y: 0, w: 2.2, h: 1.3, color: '#065f46', edgeColor: '#34d399' },
+      { x: -9.8, y: 0, w: 2.6, h: 1.3, color: '#065f46', edgeColor: '#34d399' },
+      { x: 9.8, y: 0, w: 2.6, h: 1.3, color: '#065f46', edgeColor: '#34d399' },
     ],
     platforms: [
-      { x: -4.5, y: 2.4, w: 3.2, color: '#064e3b', edgeColor: '#fbcfe8' },
-      { x: 4.5, y: 2.4, w: 3.2, color: '#064e3b', edgeColor: '#fbcfe8' },
-      { x: 0, y: 4.4, w: 3.6, color: '#0f766e', edgeColor: '#34d399' },
+      { x: -6.2, y: 2.8, w: 3.8, color: '#064e3b', edgeColor: '#fbcfe8' },
+      { x: 6.2, y: 2.8, w: 3.8, color: '#064e3b', edgeColor: '#fbcfe8' },
+      { x: 0, y: 5.0, w: 4.2, color: '#0f766e', edgeColor: '#34d399' },
     ],
     theme: { name: '白玉樓・西行妖櫻階梯', subtitle: 'Hakugyokurou', tag: '妖夢主場・冥界石階平地', desc: '《東方妖妖夢》西行妖櫻花樹下的白玉樓長石階平地，兩側有實心石階高台與櫻枝平台！', bg: '#091b18', fog: '#091b18', ambientColor: '#a7f3d0', ambientIntensity: 0.88, dirLightColor: '#fdf2f8', dirLightIntensity: 1.82, dirLightPos: [8, 22, 12], mainColor: '#134e4a', surfaceColor: '#065f46', edgeColor: '#34d399', gridColor1: '#10b981', gridColor2: '#022c22', platColor: '#064e3b', platEdgeColor: '#fbcfe8', accentColor: '#34d399' },
   },
   luigi: {
-    id: 'luigi', half: { x: 9.8, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 9.8, spawnX: { p1: -4.2, p2: 4.2 },
-    platforms: [{ x: -5.0, y: 2.2, w: 3.4, color: '#3b0764', edgeColor: '#22c55e' }, { x: 5.0, y: 2.2, w: 3.4, color: '#3b0764', edgeColor: '#22c55e' }, { x: 0, y: 4.4, w: 3.6, color: '#1e1b4b', edgeColor: '#a855f7' }],
+    id: 'luigi', half: { x: 14.2, y: 0.5, z: 2.5 }, blast: { x: 38, minY: -20, maxY: 34 }, ledgeX: 14.2, spawnX: { p1: -5.8, p2: 5.8 },
+    platforms: [{ x: -6.8, y: 2.2, w: 3.8, color: '#3b0764', edgeColor: '#22c55e' }, { x: 6.8, y: 2.2, w: 3.8, color: '#3b0764', edgeColor: '#22c55e' }, { x: 0, y: 4.4, w: 4.0, color: '#1e1b4b', edgeColor: '#a855f7' }],
     theme: { name: '路易吉鬼屋大廳', subtitle: "Luigi's Mansion", tag: '路易吉主場・幽靈吊燈', desc: '《路易吉洋樓》陰森紫色洋館大廳與漂浮幽靈吊燈層板！', bg: '#130b21', fog: '#130b21', ambientColor: '#bbf7d0', ambientIntensity: 0.82, dirLightColor: '#e9d5ff', dirLightIntensity: 1.75, dirLightPos: [6, 22, 12], mainColor: '#2e1065', surfaceColor: '#3b0764', edgeColor: '#22c55e', gridColor1: '#6b21a8', gridColor2: '#1e1b4b', platColor: '#3b0764', platEdgeColor: '#22c55e', accentColor: '#22c55e' },
   },
   blinky: {
-    id: 'blinky', half: { x: 10.0, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 10.0, spawnX: { p1: -4.5, p2: 4.5 },
-    platforms: [{ x: -5.0, y: 2.3, w: 3.6, color: '#0f172a', edgeColor: '#ef4444' }, { x: 5.0, y: 2.3, w: 3.6, color: '#0f172a', edgeColor: '#ef4444' }],
+    id: 'blinky', half: { x: 14.5, y: 0.5, z: 2.5 }, blast: { x: 38, minY: -20, maxY: 34 }, ledgeX: 14.5, spawnX: { p1: -5.8, p2: 5.8 },
+    platforms: [{ x: -7.0, y: 2.3, w: 4.0, color: '#0f172a', edgeColor: '#ef4444' }, { x: 7.0, y: 2.3, w: 4.0, color: '#0f172a', edgeColor: '#ef4444' }],
     theme: { name: '幽靈重生中樞', subtitle: 'Ghost House', tag: '紅幽靈主場・霓虹雙翼', desc: 'Pac-Man 迷宮中央的幽靈出生匣，紅藍霓虹牆面包圍！', bg: '#09040a', fog: '#09040a', ambientColor: '#fca5a5', ambientIntensity: 0.8, dirLightColor: '#fee2e2', dirLightIntensity: 1.75, dirLightPos: [0, 22, 12], mainColor: '#1e293b', surfaceColor: '#0f172a', edgeColor: '#ef4444', gridColor1: '#991b1b', gridColor2: '#090d16', platColor: '#0f172a', platEdgeColor: '#ef4444', accentColor: '#ef4444' },
   },
   diddy: {
-    id: 'diddy', half: { x: 10.2, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 10.2, spawnX: { p1: -4.4, p2: 4.4 },
-    platforms: [{ x: -5.2, y: 2.1, w: 3.2, color: '#78350f', edgeColor: '#facc15' }, { x: 5.2, y: 2.1, w: 3.2, color: '#78350f', edgeColor: '#facc15' }, { x: 0, y: 4.1, w: 3.6, color: '#92400e', edgeColor: '#ef4444', move: { ampX: 2.8, speed: 1.3 } }],
-    theme: { name: '叢林礦車軌道', subtitle: 'Mine Cart Carnage', tag: '狄狄剛主場・移動礦車台', desc: '《Donkey Kong Country》叢林礦坑高空與左右高速來回的木製礦車台！', bg: '#161107', fog: '#161107', ambientColor: '#fde68a', ambientIntensity: 0.86, dirLightColor: '#fef9c3', dirLightIntensity: 1.82, dirLightPos: [8, 22, 12], mainColor: '#451a03', surfaceColor: '#78350f', edgeColor: '#ef4444', gridColor1: '#92400e', gridColor2: '#1c1004', platColor: '#78350f', platEdgeColor: '#facc15', accentColor: '#facc15' },
+    id: 'diddy', half: { x: 18.5, y: 0.5, z: 2.5 }, blast: { x: 42, minY: -20, maxY: 34 }, ledgeX: 18.5, gaps: [{ x0: -7.5, x1: -4.6 }, { x0: 4.6, x1: 7.5 }], spawnX: { p1: -12.2, p2: 12.2 },
+    platforms: [{ x: -12.4, y: 2.8, w: 3.8, color: '#78350f', edgeColor: '#facc15' }, { x: 12.4, y: 2.8, w: 3.8, color: '#78350f', edgeColor: '#facc15' }, { x: 0, y: 4.5, w: 4.2, color: '#92400e', edgeColor: '#ef4444', move: { ampX: 7.5, speed: 1.05 } }],
+    theme: { name: '叢林礦車三峽谷', subtitle: 'Mine Cart Ravines', tag: '狄狄剛主場・礦車三峽谷', desc: '《Donkey Kong Country》三座叢林斷崖高島！高速來回穿梭三島上空的木製礦車台橫跨雙重深谷！', bg: '#161107', fog: '#161107', ambientColor: '#fde68a', ambientIntensity: 0.86, dirLightColor: '#fef9c3', dirLightIntensity: 1.82, dirLightPos: [8, 22, 12], mainColor: '#451a03', surfaceColor: '#78350f', edgeColor: '#ef4444', gridColor1: '#92400e', gridColor2: '#1c1004', platColor: '#78350f', platEdgeColor: '#facc15', accentColor: '#facc15' },
   },
   creeper: {
-    id: 'creeper', half: { x: 9.8, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 9.8, spawnX: { p1: -4.2, p2: 4.2 },
-    solids: [{ x: -6.2, y: 0, w: 1.8, h: 1.4, color: '#15803d', edgeColor: '#4ade80' }, { x: 6.2, y: 0, w: 1.8, h: 1.4, color: '#15803d', edgeColor: '#4ade80' }],
-    platforms: [{ x: 0, y: 3.0, w: 4.2, color: '#334155', edgeColor: '#4ade80' }],
+    id: 'creeper', half: { x: 14.2, y: 0.5, z: 2.5 }, blast: { x: 38, minY: -20, maxY: 34 }, ledgeX: 14.2, spawnX: { p1: -5.8, p2: 5.8 },
+    solids: [{ x: -8.8, y: 0, w: 2.2, h: 1.4, color: '#15803d', edgeColor: '#4ade80' }, { x: 8.8, y: 0, w: 2.2, h: 1.4, color: '#15803d', edgeColor: '#4ade80' }],
+    platforms: [{ x: 0, y: 3.6, w: 5.0, color: '#334155', edgeColor: '#4ade80' }],
     theme: { name: 'Minecraft 地底礦坑', subtitle: 'Creeper Cavern', tag: '苦力怕主場・方塊岩階', desc: '深邃方塊洞窟與兩側實心草地礦階，小心腳下的高壓爆炸！', bg: '#06140c', fog: '#06140c', ambientColor: '#bbf7d0', ambientIntensity: 0.84, dirLightColor: '#dcfce7', dirLightIntensity: 1.78, dirLightPos: [6, 22, 12], mainColor: '#1e293b', surfaceColor: '#16a34a', edgeColor: '#4ade80', gridColor1: '#15803d', gridColor2: '#052e16', platColor: '#334155', platEdgeColor: '#4ade80', accentColor: '#4ade80' },
   },
   chuck: {
-    id: 'chuck', half: { x: 28, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 28, walkOff: true, spawnX: { p1: -4.5, p2: 4.5 },
-    solids: [{ x: 0, y: 0, w: 2.4, h: 1.5, color: '#92400e', edgeColor: '#facc15' }],
-    platforms: [{ x: -5.4, y: 2.5, w: 3.2, color: '#78350f', edgeColor: '#facc15' }, { x: 5.4, y: 2.5, w: 3.2, color: '#78350f', edgeColor: '#facc15' }],
+    id: 'chuck', half: { x: 19.5, y: 0.5, z: 2.5 }, blast: { x: 40, minY: -20, maxY: 34 }, ledgeX: 19.5, walkOff: true, spawnX: { p1: -6.5, p2: 6.5 },
+    solids: [{ x: 0, y: 0, w: 2.8, h: 1.5, color: '#92400e', edgeColor: '#facc15' }],
+    platforms: [{ x: -7.8, y: 2.9, w: 3.8, color: '#78350f', edgeColor: '#facc15' }, { x: 7.8, y: 2.9, w: 3.8, color: '#78350f', edgeColor: '#facc15' }],
     theme: { name: '豬豬木頭堡壘', subtitle: 'Wood Fortress', tag: '飛鏢黃主場・中央木堡平地', desc: '《Angry Birds》寬闊草地平地與正中央可站立的實心木塊堡壘！', bg: '#0c1b29', fog: '#0c1b29', ambientColor: '#fef08a', ambientIntensity: 0.9, dirLightColor: '#ffffff', dirLightIntensity: 1.85, dirLightPos: [10, 22, 12], mainColor: '#15803d', surfaceColor: '#22c55e', edgeColor: '#facc15', gridColor1: '#16a34a', gridColor2: '#052e16', platColor: '#78350f', platEdgeColor: '#facc15', accentColor: '#facc15' },
   },
   suzuka: {
-    id: 'suzuka', half: { x: 28, y: 0.5, z: 2.5 }, blast: { x: 26, minY: -14, maxY: 26 }, ledgeX: 28, walkOff: true, spawnX: { p1: -5.5, p2: 5.5 },
-    platforms: [{ x: -4.8, y: 2.2, w: 3.4, color: '#14532d', edgeColor: '#22c55e' }, { x: 4.8, y: 2.2, w: 3.4, color: '#14532d', edgeColor: '#22c55e' }],
+    id: 'suzuka', half: { x: 19.5, y: 0.5, z: 2.5 }, blast: { x: 40, minY: -20, maxY: 34 }, ledgeX: 19.5, walkOff: true, spawnX: { p1: -6.8, p2: 6.8 },
+    platforms: [{ x: -6.8, y: 2.6, w: 4.2, color: '#14532d', edgeColor: '#22c55e' }, { x: 6.8, y: 2.6, w: 4.2, color: '#14532d', edgeColor: '#22c55e' }],
     theme: { name: '阪神競馬場彎道', subtitle: 'Hanshin Turf', tag: '無聲鈴鹿主場・極速草地直道', desc: '一望無際的綠色草地大直道，專為異次元大逃げ打造的高速戰場！', bg: '#061a12', fog: '#061a12', ambientColor: '#bbf7d0', ambientIntensity: 0.9, dirLightColor: '#ffffff', dirLightIntensity: 1.85, dirLightPos: [10, 22, 12], mainColor: '#14532d', surfaceColor: '#16a34a', edgeColor: '#22c55e', gridColor1: '#15803d', gridColor2: '#052e16', platColor: '#14532d', platEdgeColor: '#22c55e', accentColor: '#22c55e' },
   },
   firefly: {
-    id: 'firefly', half: { x: 10.2, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 10.2, spawnX: { p1: -4.4, p2: 4.4 },
-    platforms: [{ x: -5.2, y: 2.4, w: 3.2, color: '#0f172a', edgeColor: '#f97316' }, { x: 5.2, y: 2.4, w: 3.2, color: '#0f172a', edgeColor: '#f97316' }, { x: 0, y: 4.5, w: 3.4, color: '#134e4a', edgeColor: '#5eead4' }],
-    theme: { name: '匹諾康尼流夢礁', subtitle: 'Dreamflux Reef', tag: '流螢主場・星海螢火高台', desc: '《崩壞：星穹鐵道》匹諾康尼深處的秘密天台，螢火與裝甲火光交映！', bg: '#070f1c', fog: '#070f1c', ambientColor: '#99f6e4', ambientIntensity: 0.85, dirLightColor: '#ffedd5', dirLightIntensity: 1.82, dirLightPos: [8, 22, 12], mainColor: '#0f172a', surfaceColor: '#1e293b', edgeColor: '#f97316', gridColor1: '#0f766e', gridColor2: '#090d16', platColor: '#134e4a', platEdgeColor: '#5eead4', accentColor: '#f97316' },
+    id: 'firefly', half: { x: 18.5, y: 0.5, z: 2.5 }, blast: { x: 42, minY: -20, maxY: 34 }, ledgeX: 18.5, gaps: [{ x0: -7.4, x1: -4.5 }, { x0: 4.5, x1: 7.4 }], spawnX: { p1: -12.2, p2: 12.2 },
+    platforms: [
+      { x: -12.6, y: 3.2, w: 4.0, color: '#0f172a', edgeColor: '#f97316' },
+      { x: 0, y: 4.8, w: 4.2, color: '#134e4a', edgeColor: '#5eead4' },
+      { x: 12.6, y: 3.2, w: 4.0, color: '#0f172a', edgeColor: '#f97316' },
+    ],
+    theme: { name: '匹諾康尼流夢三礁', subtitle: 'Dreamflux Trio', tag: '流螢主場・流夢三礁群島', desc: '《崩壞：星穹鐵道》匹諾康尼流夢三礁浮島！三座獨立夢境天台隔開兩道深谷，螢火與青焰平台點亮高空！', bg: '#070f1c', fog: '#070f1c', ambientColor: '#99f6e4', ambientIntensity: 0.85, dirLightColor: '#ffedd5', dirLightIntensity: 1.82, dirLightPos: [8, 22, 12], mainColor: '#0f172a', surfaceColor: '#1e293b', edgeColor: '#f97316', gridColor1: '#0f766e', gridColor2: '#090d16', platColor: '#134e4a', platEdgeColor: '#5eead4', accentColor: '#f97316' },
   },
   ellen: {
-    id: 'ellen', half: { x: 10.0, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 10.0, spawnX: { p1: -4.2, p2: 4.2 },
-    platforms: [{ x: -4.8, y: 2.3, w: 3.4, color: '#1e293b', edgeColor: '#ef4444' }, { x: 4.8, y: 2.3, w: 3.4, color: '#1e293b', edgeColor: '#38bdf8' }],
-    theme: { name: '光映廣場・維多利亞港', subtitle: 'Lumina Square', tag: '艾蓮主場・冰紅雙翼街台', desc: '《絕區零》光映廣場街頭舞台，紅藍霓虹高台襯托鯊魚妹的急凍剪刀！', bg: '#09111e', fog: '#09111e', ambientColor: '#bae6fd', ambientIntensity: 0.86, dirLightColor: '#f8fafc', dirLightIntensity: 1.82, dirLightPos: [8, 22, 12], mainColor: '#0f172a', surfaceColor: '#1e293b', edgeColor: '#ef4444', gridColor1: '#0284c7', gridColor2: '#090d16', platColor: '#1e293b', platEdgeColor: '#38bdf8', accentColor: '#ef4444' },
+    id: 'ellen', half: { x: 16.5, y: 0.5, z: 2.5 }, blast: { x: 40, minY: -20, maxY: 34 }, ledgeX: 16.5, gaps: [{ x0: -2.0, x1: 2.0 }], spawnX: { p1: -8.5, p2: 8.5 },
+    platforms: [{ x: -9.0, y: 3.2, w: 4.4, color: '#1e293b', edgeColor: '#ef4444' }, { x: 9.0, y: 3.2, w: 4.4, color: '#1e293b', edgeColor: '#38bdf8' }],
+    theme: { name: '光映廣場・維多利亞雙碼頭', subtitle: 'Lumina Twin Piers', tag: '艾蓮主場・維多利亞雙碼頭', desc: '《絕區零》隔著港灣海溝對望的光映廣場雙碼頭！海灣中央懸浮著維多利亞冰淇淋靜候飛躍爭奪！', bg: '#09111e', fog: '#09111e', ambientColor: '#bae6fd', ambientIntensity: 0.86, dirLightColor: '#f8fafc', dirLightIntensity: 1.82, dirLightPos: [8, 22, 12], mainColor: '#0f172a', surfaceColor: '#1e293b', edgeColor: '#ef4444', gridColor1: '#0284c7', gridColor2: '#090d16', platColor: '#1e293b', platEdgeColor: '#38bdf8', accentColor: '#ef4444' },
   },
   jinhsi: {
-    id: 'jinhsi', half: { x: 9.8, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 9.8, spawnX: { p1: -4.2, p2: 4.2 },
-    platforms: [{ x: -5.0, y: 2.5, w: 3.2, color: '#1e293b', edgeColor: '#fde047' }, { x: 5.0, y: 2.5, w: 3.2, color: '#1e293b', edgeColor: '#fde047' }, { x: 0, y: 4.7, w: 3.8, color: '#334155', edgeColor: '#ffffff', move: { ampY: 0.5, speed: 1.5 } }],
-    theme: { name: '乘霄山・盤龍崖', subtitle: 'Mt. Firmament', tag: '今汐主場・歲主浮雲壇', desc: '《鳴潮》雲霧繚繞的乘霄山盤龍祭壇，中央浮雲壇緩緩上下吐息！', bg: '#0d1522', fog: '#0d1522', ambientColor: '#fef08a', ambientIntensity: 0.88, dirLightColor: '#ffffff', dirLightIntensity: 1.85, dirLightPos: [10, 22, 12], mainColor: '#1e293b', surfaceColor: '#334155', edgeColor: '#fde047', gridColor1: '#eab308', gridColor2: '#0f172a', platColor: '#334155', platEdgeColor: '#fde047', accentColor: '#fde047' },
+    id: 'jinhsi', half: { x: 19.0, y: 0.5, z: 2.5 }, blast: { x: 42, minY: -20, maxY: 34 }, ledgeX: 19.0, gaps: [{ x0: -7.8, x1: -4.8 }, { x0: 4.8, x1: 7.8 }], spawnX: { p1: -11.4, p2: 11.4 },
+    solids: [
+      { x: -16.0, y: 0, w: 1.8, h: 1.0, color: '#1e293b', edgeColor: '#fde047' },
+      { x: 16.0, y: 0, w: 1.8, h: 1.0, color: '#1e293b', edgeColor: '#fde047' },
+    ],
+    slopes: [
+      { x0: -15.1, y0: 1.0, x1: -13.1, y1: 0 },
+      { x0: 13.1, y0: 0, x1: 15.1, y1: 1.0 },
+    ],
+    platforms: [{ x: -11.4, y: 3.1, w: 3.6, color: '#1e293b', edgeColor: '#fde047' }, { x: 0, y: 5.0, w: 4.2, color: '#334155', edgeColor: '#ffffff', move: { ampY: 0.6, speed: 1.4 } }, { x: 11.4, y: 3.1, w: 3.6, color: '#1e293b', edgeColor: '#fde047' }],
+    theme: { name: '乘霄山・盤龍三峰', subtitle: 'Mt. Firmament Peaks', tag: '今汐主場・盤龍三峰雲海', desc: '《鳴潮》乘霄山雲霧繚繞的三座孤峰！雙重深壑分隔三峰，歲主浮雲壇於中央孤峰之上昇降吐息！', bg: '#0d1522', fog: '#0d1522', ambientColor: '#fef08a', ambientIntensity: 0.88, dirLightColor: '#ffffff', dirLightIntensity: 1.85, dirLightPos: [10, 22, 12], mainColor: '#1e293b', surfaceColor: '#334155', edgeColor: '#fde047', gridColor1: '#eab308', gridColor2: '#0f172a', platColor: '#334155', platEdgeColor: '#fde047', accentColor: '#fde047' },
   },
   anis: {
-    id: 'anis', half: { x: 10.0, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 10.0, spawnX: { p1: -4.2, p2: 4.2 },
-    platforms: [{ x: -4.8, y: 2.0, w: 3.4, color: '#27272a', edgeColor: '#fb923c' }, { x: 4.8, y: 2.0, w: 3.4, color: '#27272a', edgeColor: '#fb923c' }, { x: 0, y: 4.2, w: 3.4, color: '#422006', edgeColor: '#facc15' }],
+    id: 'anis', half: { x: 14.5, y: 0.5, z: 2.5 }, blast: { x: 38, minY: -20, maxY: 34 }, ledgeX: 14.5, spawnX: { p1: -5.8, p2: 5.8 },
+    platforms: [{ x: -6.8, y: 2.0, w: 3.8, color: '#27272a', edgeColor: '#fb923c' }, { x: 6.8, y: 2.0, w: 3.8, color: '#27272a', edgeColor: '#fb923c' }, { x: 0, y: 4.2, w: 3.8, color: '#422006', edgeColor: '#facc15' }],
     theme: { name: '方舟指揮官前哨站', subtitle: 'Ark Outpost', tag: '阿妮絲主場・補給沙發台', desc: '《NIKKE》方舟前哨基地休息區，蘇打罐與榴彈齊飛的戰術舞台！', bg: '#171209', fog: '#171209', ambientColor: '#fed7aa', ambientIntensity: 0.85, dirLightColor: '#fef3c7', dirLightIntensity: 1.8, dirLightPos: [6, 22, 12], mainColor: '#27272a', surfaceColor: '#3f3f46', edgeColor: '#fb923c', gridColor1: '#ea580c', gridColor2: '#18181b', platColor: '#27272a', platEdgeColor: '#fb923c', accentColor: '#fb923c' },
   },
   erika: {
-    id: 'erika', half: { x: 9.8, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 9.8, spawnX: { p1: -4.2, p2: 4.2 },
-    platforms: [{ x: -4.8, y: 2.3, w: 3.4, color: '#1e1b4b', edgeColor: '#facc15' }, { x: 4.8, y: 2.3, w: 3.4, color: '#1e1b4b', edgeColor: '#facc15' }, { x: 0, y: 4.5, w: 3.6, color: '#312e81', edgeColor: '#818cf8' }],
+    id: 'erika', half: { x: 14.2, y: 0.5, z: 2.5 }, blast: { x: 38, minY: -20, maxY: 34 }, ledgeX: 14.2, spawnX: { p1: -5.8, p2: 5.8 },
+    platforms: [{ x: -6.8, y: 2.3, w: 3.8, color: '#1e1b4b', edgeColor: '#facc15' }, { x: 6.8, y: 2.3, w: 3.8, color: '#1e1b4b', edgeColor: '#facc15' }, { x: 0, y: 4.5, w: 4.0, color: '#312e81', edgeColor: '#818cf8' }],
     theme: { name: '亞雷斯達王城大殿', subtitle: 'Alester Royal Hall', tag: '艾莉卡主場・皇家決鬥廳', desc: '《Shadowverse》皇家護衛駐守的莊嚴王城大殿，金黃劍徽高懸！', bg: '#0f1024', fog: '#0f1024', ambientColor: '#c7d2fe', ambientIntensity: 0.85, dirLightColor: '#fef9c3', dirLightIntensity: 1.82, dirLightPos: [8, 22, 12], mainColor: '#1e1b4b', surfaceColor: '#312e81', edgeColor: '#facc15', gridColor1: '#4f46e5', gridColor2: '#0f172a', platColor: '#1e1b4b', platEdgeColor: '#facc15', accentColor: '#818cf8' },
   },
   vaus: {
-    id: 'vaus', half: { x: 10.6, y: 0.5, z: 2.5 }, blast: { x: 25, minY: -14, maxY: 26 }, ledgeX: 10.6, spawnX: { p1: -4.6, p2: 4.6 },
-    platforms: [{ x: -5.5, y: 2.6, w: 3.2, color: '#ef4444', edgeColor: '#ffffff' }, { x: 0, y: 4.2, w: 3.6, color: '#38bdf8', edgeColor: '#ffffff' }, { x: 5.5, y: 2.6, w: 3.2, color: '#22c55e', edgeColor: '#ffffff' }],
+    id: 'vaus', half: { x: 15.0, y: 0.5, z: 2.5 }, blast: { x: 39, minY: -20, maxY: 34 }, ledgeX: 15.0, spawnX: { p1: -6.2, p2: 6.2 },
+    platforms: [{ x: -7.8, y: 3.2, w: 4.0, color: '#ef4444', edgeColor: '#ffffff' }, { x: 0, y: 5.0, w: 4.4, color: '#38bdf8', edgeColor: '#ffffff' }, { x: 7.8, y: 3.2, w: 4.0, color: '#22c55e', edgeColor: '#ffffff' }],
     theme: { name: '打磚塊霓虹矩陣', subtitle: 'Arkanoid Matrix', tag: 'VAUS主場・彩色磚塊層', desc: '經典街機《Arkanoid》霓虹彩色磚塊陣列與能量球反彈場！', bg: '#040814', fog: '#040814', ambientColor: '#7dd3fc', ambientIntensity: 0.84, dirLightColor: '#ffffff', dirLightIntensity: 1.8, dirLightPos: [0, 22, 12], mainColor: '#0f172a', surfaceColor: '#1e293b', edgeColor: '#38bdf8', gridColor1: '#0284c7', gridColor2: '#020617', platColor: '#1e293b', platEdgeColor: '#ffffff', accentColor: '#38bdf8' },
   },
 }
@@ -1013,55 +1141,48 @@ export const STAGES: Partial<Record<StageId, StageDef>> = {
 export const STAGE_GIMMICKS: Partial<Record<StageId, StageGimmickDef>> = {
   reimu: { kind: 'pickup', name: '賽錢箱祈願（回血）', color: '#fde047', pos: [0, 5.2], radius: 0.9, power: 10, interval: 10, mode: 'heal' },
   marisa: { kind: 'wind', name: '魔法森林上升氣流', color: '#facc15', pos: [0, 0.5], radius: 4.5, power: 14, mode: 'up' },
-  tetro: { kind: 'portal', name: '方塊邊界傳送門', color: '#22d3ee', pos: [-8.2, 1.4], pos2: [8.2, 1.4], radius: 0.9, power: 0 },
   pacman: { kind: 'hazard', name: '巡邏紅幽靈 Blinky', color: '#ef4444', pos: [0, 1.0], pos2: [7.5, 0], radius: 0.85, power: 8, interval: 6.5, mode: 'patrol' },
-  mario: { kind: 'bumper', name: '問號彈簧方塊', color: '#facc15', pos: [0, 0.45], radius: 0.95, power: 15.5, mode: 'up' },
+  mario: { kind: 'bumper', name: '問號彈簧磚', color: '#facc15', pos: [0, 0.45], radius: 0.95, power: 15.5, mode: 'up' },
   invader: { kind: 'hazard', name: 'UFO 空襲雷射', color: '#4ade80', pos: [0, 0.9], radius: 1.6, power: 9, interval: 4.5, mode: 'bomb' },
   bomber: { kind: 'hazard', name: '定時連鎖炸彈', color: '#fb923c', pos: [0, 0.8], radius: 2.0, power: 11, interval: 3.8, mode: 'bomb' },
-  snake: { kind: 'portal', name: '貪食蛇穿牆傳送', color: '#4ade80', pos: [-8.5, 1.3], pos2: [8.5, 1.3], radius: 0.9, power: 0 },
-  frogger: { kind: 'wind', name: '河道順流推力', color: '#38bdf8', pos: [0, 0.5], radius: 8.5, power: 10, interval: 6 },
+  frogger: { kind: 'wind', name: '河道順流推力', color: '#38bdf8', pos: [0, 0.5], radius: 13.5, power: 10, interval: 6 },
   kong: { kind: 'hazard', name: '滾動木桶巡邏', color: '#d97706', pos: [0, 0.9], pos2: [8.0, 0], radius: 0.85, power: 8, interval: 5.5, mode: 'patrol' },
   pong: { kind: 'bumper', name: '中央彈力球墊', color: '#ffffff', pos: [0, 0.45], radius: 0.95, power: 16, mode: 'radial' },
-  ryu: { kind: 'pickup', name: '波動氣功補氣點', color: '#fb923c', pos: [0, 5.1], radius: 0.9, power: 40, interval: 9, mode: 'energy' },
-  chunli: { kind: 'pickup', name: '氣功百裂充能珠', color: '#38bdf8', pos: [0, 5.1], radius: 0.9, power: 40, interval: 9, mode: 'energy' },
+  ryu: { kind: 'pickup', name: '波動氣功補氣點', color: '#fb923c', pos: [0, 5.7], radius: 0.9, power: 40, interval: 9, mode: 'energy' },
+  chunli: { kind: 'pickup', name: '氣功百裂充能珠', color: '#38bdf8', pos: [0, 5.5], radius: 0.9, power: 40, interval: 9, mode: 'energy' },
   yugi: { kind: 'hazard', name: '闇影陷阱發動', color: '#c084fc', pos: [0, 0.9], radius: 1.8, power: 10, interval: 4.8, mode: 'bomb' },
-  kaiba: { kind: 'portal', name: '海馬科技傳送陣', color: '#38bdf8', pos: [-8.0, 1.4], pos2: [8.0, 1.4], radius: 0.95, power: 0 },
   omnom: { kind: 'bumper', name: '彈力糖果墊', color: '#f43f5e', pos: [0, 0.4], radius: 0.95, power: 15, mode: 'up' },
-  tom: { kind: 'bumper', name: '沙發彈簧墊', color: '#fbbf24', pos: [-5.8, 2.15], radius: 0.9, power: 14.5, mode: 'up' },
+  tom: { kind: 'bumper', name: '沙發彈簧墊', color: '#fbbf24', pos: [0, 0.45], radius: 0.9, power: 14.5, mode: 'up' },
   ben: { kind: 'pickup', name: '綠色化學藥水（回血）', color: '#4ade80', pos: [0, 3.0], radius: 0.85, power: 12, interval: 10, mode: 'heal' },
-  crossy: { kind: 'wind', name: '飛車氣浪橫風', color: '#facc15', pos: [0, 0.5], radius: 9.0, power: 13, interval: 4.5 },
+  crossy: { kind: 'wind', name: '飛車氣浪橫風', color: '#facc15', pos: [0, 0.5], radius: 12.5, power: 13, interval: 4.5 },
   red: { kind: 'bumper', name: '怒鳥彈弓彈射墊', color: '#ef4444', pos: [0, 0.45], radius: 1.0, power: 16.5, mode: 'up' },
   steve: { kind: 'bumper', name: '史萊姆彈跳方塊', color: '#4ade80', pos: [0, 0.45], radius: 0.95, power: 15.5, mode: 'up' },
-  arisa: { kind: 'wind', name: '精靈森林上升微風', color: '#34d399', pos: [0, 0.5], radius: 5.5, power: 13, mode: 'up' },
+  arisa: { kind: 'wind', name: '精靈森林上升微風', color: '#34d399', pos: [0, 0.5], radius: 10.5, power: 13, mode: 'up' },
   chihiro: { kind: 'hazard', name: '淵天金魚斬擊波', color: '#ef4444', pos: [0, 1.2], pos2: [6.8, 0], radius: 0.9, power: 9, interval: 5.2, mode: 'patrol' },
   ichi: { kind: 'hazard', name: '反世界冰晶爆破', color: '#38bdf8', pos: [0, 1.0], radius: 1.7, power: 9, interval: 4.6, mode: 'bomb' },
   ruri: { kind: 'pickup', name: '龍角雷電充能球', color: '#34d399', pos: [4.5, 4.3], radius: 0.85, power: 40, interval: 9, mode: 'energy' },
-  nona: { kind: 'portal', name: '銀白魔絲傳送門', color: '#e879f9', pos: [-7.2, 1.4], pos2: [7.2, 1.4], radius: 0.95, power: 0 },
-  gojo: { kind: 'hazard', name: '無量空處「蒼」引力', color: '#818cf8', pos: [0, 3.2], radius: 6.5, power: 15, interval: 5.5, mode: 'pull' },
+  gojo: { kind: 'hazard', name: '無量空處「蒼」引力', color: '#818cf8', pos: [0, 3.2], radius: 8.5, power: 15, interval: 5.5, mode: 'pull' },
   deku: { kind: 'pickup', name: 'Plus Ultra 應援核', color: '#22c55e', pos: [3.8, 5.5], radius: 0.9, power: 45, interval: 9, mode: 'energy' },
-  yodaka: { kind: 'portal', name: '忍法瞬身卷軸陣', color: '#38bdf8', pos: [-7.5, 1.4], pos2: [7.5, 1.4], radius: 0.9, power: 0 },
   saki: { kind: 'bumper', name: '偶像舞台彈跳氣柱', color: '#fb7185', pos: [0, 0.45], radius: 1.0, power: 16, mode: 'up' },
   spe: { kind: 'bumper', name: '終點衝刺跳欄墊', color: '#c084fc', pos: [0, 0.45], radius: 1.0, power: 15, mode: 'radial' },
-  kaoruko: { kind: 'pickup', name: '草莓蛋糕（回血）', color: '#f9a8d4', pos: [3.4, 3.3], radius: 0.9, power: 12, interval: 10, mode: 'heal' },
-  stelle: { kind: 'wind', name: '星海列車高速側風', color: '#facc15', pos: [0, 0.5], radius: 9.5, power: 14, interval: 5 },
-  lumine: { kind: 'wind', name: '風起地七天上升風場', color: '#5eead4', pos: [0, 0.5], radius: 5.5, power: 15, mode: 'up' },
-  miyabi: { kind: 'hazard', name: '空洞以太裂隙脈衝', color: '#22d3ee', pos: [0, 2.8], radius: 5.8, power: 14, interval: 5.0, mode: 'pull' },
-  rover: { kind: 'pickup', name: '聲骸共鳴能量核', color: '#facc15', pos: [0, 1.2], radius: 0.95, power: 45, interval: 9, mode: 'energy' },
+  kaoruko: { kind: 'pickup', name: '草莓蛋糕（回血）', color: '#f9a8d4', pos: [0, 3.6], radius: 0.9, power: 12, interval: 10, mode: 'heal' },
+  stelle: { kind: 'wind', name: '星海列車高速側風', color: '#facc15', pos: [0, 0.5], radius: 14.5, power: 14, interval: 5 },
+  lumine: { kind: 'wind', name: '風起地七天上升風場', color: '#5eead4', pos: [0, 0.5], radius: 10.5, power: 15, mode: 'up' },
+  miyabi: { kind: 'hazard', name: '空洞以太裂隙脈衝', color: '#22d3ee', pos: [0, 2.8], radius: 8.0, power: 14, interval: 5.0, mode: 'pull' },
+  rover: { kind: 'pickup', name: '聲骸共鳴能量核', color: '#facc15', pos: [0, 3.6], radius: 0.95, power: 45, interval: 9, mode: 'energy' },
   rapi: { kind: 'hazard', name: '地面奪回戰壕空襲', color: '#ef4444', pos: [0, 0.8], radius: 1.9, power: 11, interval: 4.0, mode: 'bomb' },
   akira: { kind: 'pickup', name: '初戀櫻花護符（回血）', color: '#f472b6', pos: [0, 5.5], radius: 0.9, power: 11, interval: 10, mode: 'heal' },
   kotone: { kind: 'pickup', name: '閃耀打工金幣（充能）', color: '#facc15', pos: [0, 1.3], radius: 0.95, power: 45, interval: 8.5, mode: 'energy' },
   hutao: { kind: 'hazard', name: '巡邏鬼火 Boo Tao', color: '#f97316', pos: [0, 1.5], pos2: [6.8, 0.6], radius: 0.85, power: 9, interval: 5.5, mode: 'patrol' },
-  seija: { kind: 'portal', name: '逆轉空間傳送陣', color: '#e11d48', pos: [-7.2, 1.4], pos2: [7.2, 1.4], radius: 0.95, power: 0 },
-  youmu: { kind: 'pickup', name: '半靈充能玉', color: '#34d399', pos: [0, 5.1], radius: 0.9, power: 45, interval: 9, mode: 'energy' },
+  youmu: { kind: 'pickup', name: '半靈充能玉', color: '#34d399', pos: [0, 5.7], radius: 0.9, power: 45, interval: 9, mode: 'energy' },
   luigi: { kind: 'bumper', name: '鬼屋彈簧地板', color: '#22c55e', pos: [0, 0.45], radius: 0.95, power: 15, mode: 'up' },
-  blinky: { kind: 'portal', name: '迷宮左右傳送門', color: '#ef4444', pos: [-8.2, 1.4], pos2: [8.2, 1.4], radius: 0.9, power: 0 },
   diddy: { kind: 'bumper', name: '叢林木桶彈射墊', color: '#facc15', pos: [0, 0.45], radius: 0.95, power: 16, mode: 'up' },
   creeper: { kind: 'hazard', name: '洞窟 TNT 炸彈', color: '#4ade80', pos: [0, 0.8], radius: 1.8, power: 10, interval: 4.5, mode: 'bomb' },
-  chuck: { kind: 'wind', name: '彈弓加速順風', color: '#facc15', pos: [0, 0.5], radius: 9.0, power: 14, interval: 5 },
-  suzuka: { kind: 'wind', name: '大逃げ順風氣流', color: '#22c55e', pos: [0, 0.5], radius: 9.5, power: 14, interval: 5 },
+  chuck: { kind: 'wind', name: '彈弓加速順風', color: '#facc15', pos: [0, 2.2], radius: 13.5, power: 14, interval: 5 },
+  suzuka: { kind: 'wind', name: '大逃げ順風氣流', color: '#22c55e', pos: [0, 0.5], radius: 14.0, power: 14, interval: 5 },
   firefly: { kind: 'hazard', name: '薩姆焦土爆破', color: '#f97316', pos: [0, 0.9], radius: 1.7, power: 9, interval: 4.8, mode: 'bomb' },
-  ellen: { kind: 'pickup', name: '維多利亞冰淇淋（回血）', color: '#38bdf8', pos: [0, 3.2], radius: 0.9, power: 11, interval: 10, mode: 'heal' },
-  jinhsi: { kind: 'pickup', name: '歲主韶光核（充能）', color: '#fde047', pos: [0, 5.2], radius: 0.9, power: 45, interval: 9, mode: 'energy' },
+  ellen: { kind: 'pickup', name: '維多利亞冰淇淋（回血）', color: '#38bdf8', pos: [0, 3.3], radius: 0.9, power: 11, interval: 10, mode: 'heal' },
+  jinhsi: { kind: 'pickup', name: '歲主韶光核（充能）', color: '#fde047', pos: [0, 5.9], radius: 0.9, power: 45, interval: 9, mode: 'energy' },
   anis: { kind: 'pickup', name: '冰涼蘇打罐（回血）', color: '#fb923c', pos: [0, 4.9], radius: 0.9, power: 11, interval: 10, mode: 'heal' },
   erika: { kind: 'pickup', name: '皇家進化點（充能）', color: '#818cf8', pos: [0, 5.1], radius: 0.9, power: 45, interval: 9, mode: 'energy' },
   vaus: { kind: 'bumper', name: '能量球彈射核心', color: '#38bdf8', pos: [0, 0.45], radius: 1.0, power: 16, mode: 'radial' },
@@ -1072,24 +1193,78 @@ export const STAGE_IDS = Object.keys(STAGES) as StageId[]
 export type StageForm = 'normal' | 'battlefield' | 'omega'
 
 /** 依場地型態（一般 / 戰場化 / 終點化）解析實際層板配置，保留原有美術主題與背景 */
+/** 出界線至少要在場地邊緣外 15 格，避免寬場地或三島外緣還站在地上就被判出界 */
+function withSafeBlast(st: StageDef): StageDef {
+  const need = st.half.x + 15
+  return st.blast.x >= need ? st : { ...st, blast: { ...st.blast, x: need } }
+}
 export function resolveStage(id: StageId, form: StageForm = 'normal'): StageDef {
+  return withSafeBlast(resolveStageRaw(id, form))
+}
+/** 層板高度拉開：整體垂直拉高 1.3 倍（原本最低只離地 2.0，起跳／出生時頭會頂到層板），上下起伏的層板振幅一起放大 */
+const PLAT_STRETCH = 1.3
+const stretchY = <T extends { y: number; move?: { ampY?: number } }>(p: T): T =>
+  ({ ...p, y: p.y * PLAT_STRETCH, ...(p.move?.ampY ? { move: { ...p.move, ampY: p.move.ampY * PLAT_STRETCH } } : {}) })
+function resolveStageRaw(id: StageId, form: StageForm = 'normal'): StageDef {
   const mappedId = (PARTNER_STAGE_OF[id as PartnerId] as StageId | undefined) ?? id
   const base = STAGES[mappedId] ?? STAGES.reimu!
-  if (form === 'normal') return { ...base, gimmick: base.gimmick ?? STAGE_GIMMICKS[mappedId] }
-  const stdHalf = base.walkOff ? { x: 9.5, y: 0.5, z: 2.5 } : base.half
-  const stdLedge = base.walkOff ? 9.5 : base.ledgeX
-  if (form === 'omega') return { ...base, half: stdHalf, ledgeX: stdLedge, walkOff: false, solids: undefined, platforms: [], gimmick: undefined }
+  if (form === 'normal') {
+    // 沒有實心地形／峽谷缺口／平地延伸型的單島場地，套用經典大亂鬥層板配置並依場地寬度等比拉寬
+    const hasCustomGeom = !!(base.solids || base.slopes || base.gaps || base.walkOff)
+    const lay = !hasCustomGeom ? layoutOf(mappedId) : undefined
+    const wx = lay ? Math.max(1, base.half.x / 10.2) : 1
+    const scalePlatX = (p: Omit<PlatformDef, 'color' | 'edgeColor'>): Omit<PlatformDef, 'color' | 'edgeColor'> => ({
+      ...p,
+      x: Number((p.x * wx).toFixed(2)),
+      w: Number((p.w * (1 + (wx - 1) * 0.45)).toFixed(2)),
+      ...(p.move?.ampX ? { move: { ...p.move, ampX: Number((p.move.ampX * wx).toFixed(2)) } } : {}),
+    })
+    const platforms = lay
+      ? LAYOUTS[lay].map(stretchY).map(scalePlatX).map((p, i) => ({ ...p, color: base.platforms[i % Math.max(1, base.platforms.length)]?.color ?? base.theme.platColor, edgeColor: base.platforms[i % Math.max(1, base.platforms.length)]?.edgeColor ?? base.theme.platEdgeColor }))
+      : base.platforms
+    let gm = base.gimmick ?? STAGE_GIMMICKS[mappedId]
+    // 寬場地水平座標與巡邏半徑同步拉寬，並安全限制在主地面邊緣內側
+    if (gm && lay) {
+      const clampX = (x: number) => Math.max(-(base.half.x - 1.2), Math.min(base.half.x - 1.2, Number((x * wx).toFixed(2))))
+      gm = {
+        ...gm,
+        pos: [clampX(gm.pos[0]), gm.pos[1]],
+        ...(gm.pos2 ? { pos2: [clampX(gm.pos2[0]), gm.pos2[1]] as [number, number] } : {}),
+        ...(gm.kind === 'wind' ? { radius: Number((gm.radius * wx).toFixed(2)) } : {}),
+      }
+    }
+    // 層板被拉高後，放在層板上方的道具／機關（高度 > 1.8）要跟著升高，否則會卡在層板裡
+    if (gm && lay && gm.pos[1] > 1.8) gm = { ...gm, pos: [gm.pos[0], gm.pos[1] * PLAT_STRETCH, ...gm.pos.slice(2)] as typeof gm.pos }
+    // 道具／彈跳墊貼在層板板面上：高度太低會半截卡進板子裡，一律墊高到「板面上方剛好浮起」
+    if (gm && (gm.kind === 'pickup' || gm.kind === 'bumper')) {
+      const ext = gm.kind === 'pickup' ? gm.radius * 0.65 : 0.16
+      let sup: PlatformDef | null = null
+      for (const p of platforms) if (Math.abs(gm.pos[0] - p.x) <= p.w / 2 + 0.3 && p.y >= gm.pos[1] - 1.7 && p.y <= gm.pos[1] + 0.3 && (!sup || p.y > sup.y)) sup = p
+      if (sup && gm.pos[1] - sup.y < ext + 0.15) gm = { ...gm, pos: [gm.pos[0], sup.y + ext + 0.25] }
+    }
+    const terr = lay ? fitTerrain(mappedId, base.half.x, platforms, gm ? { x: gm.pos[0], y: gm.pos[1] } : undefined) : undefined
+    const solids = terr ? terr.solids : base.solids
+    const slopes = terr ? terr.slopes : base.slopes
+    return { ...base, platforms, solids, slopes, gimmick: gm }
+  }
+  const stdHalf = { x: 11.0, y: 0.5, z: 2.5 }
+  const stdLedge = 11.0
+  const stdSpawn = { p1: -4.8, p2: 4.8 }
+  if (form === 'omega') return { ...base, half: stdHalf, ledgeX: stdLedge, spawnX: stdSpawn, walkOff: false, gaps: undefined, solids: undefined, slopes: undefined, platforms: [], gimmick: undefined }
   return {
     ...base,
     half: stdHalf,
     ledgeX: stdLedge,
+    spawnX: stdSpawn,
     walkOff: false,
+    gaps: undefined,
     solids: undefined,
+    slopes: undefined,
     gimmick: undefined,
     platforms: [
-      { x: -4.8, y: 2.3, w: 3.6, color: base.theme.platColor, edgeColor: base.theme.platEdgeColor },
-      { x: 4.8, y: 2.3, w: 3.6, color: base.theme.platColor, edgeColor: base.theme.platEdgeColor },
-      { x: 0, y: 4.6, w: 3.6, color: base.theme.platColor, edgeColor: base.theme.platEdgeColor },
+      { x: -5.2, y: 2.3 * PLAT_STRETCH, w: 3.8, color: base.theme.platColor, edgeColor: base.theme.platEdgeColor },
+      { x: 5.2, y: 2.3 * PLAT_STRETCH, w: 3.8, color: base.theme.platColor, edgeColor: base.theme.platEdgeColor },
+      { x: 0, y: 4.6 * PLAT_STRETCH, w: 3.8, color: base.theme.platColor, edgeColor: base.theme.platEdgeColor },
     ],
   }
 }

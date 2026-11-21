@@ -1,8 +1,9 @@
 import { MAX_DAMAGE } from './constants'
 import { addFx, runtime } from './runtime'
-import { resolveStage, type StageGimmickDef } from './stages'
+import { gimmickPosAt, resolveStage, type StageGimmickDef } from './stages'
 import { getActiveFighterIds, useGameStore } from './store'
 import type { FighterId } from './types'
+import { sfx } from './audio'
 
 export interface GimmickRuntimeState {
   t: number
@@ -53,6 +54,7 @@ function stepBumper(g: StageGimmickDef) {
     rb.setLinvel({ x: vx, y: g.power, z: 0 }, true)
     f.jumpsLeft = Math.max(1, f.jumpsLeft)
     gimmickRuntime.cooldowns[id] = 0.65
+    sfx('bumper')
     addFx({ kind: 'ring', pos: [g.pos[0], g.pos[1], 0], color: g.color, ttl: 320, radius: g.radius * 1.9 })
     addFx({ kind: 'burst', pos: [f.pos[0], f.pos[1], 0], color: g.color, ttl: 280, count: 10, speed: 5, size: 0.14 })
   }
@@ -242,10 +244,10 @@ export function stepGimmicks(dt: number) {
   }
 
   switch (g.kind) {
-    case 'bumper': stepBumper(g); break
+    case 'bumper': stepBumper({ ...g, pos: gimmickPosAt(stage, g, runtime.stageTime) }); break
     case 'wind': stepWind(g, dt); break
     case 'portal': stepPortal(g); break
-    case 'pickup': stepPickup(g, dt); break
+    case 'pickup': stepPickup({ ...g, pos: gimmickPosAt(stage, g, runtime.stageTime) }, dt); break
     case 'hazard': stepHazard(g, stage.half.x, dt); break
   }
 }

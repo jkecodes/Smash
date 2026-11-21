@@ -2,7 +2,7 @@ import { sfx } from '../audio'
 import { addFx } from '../runtime'
 import { ALL_FIGHTER_IDS, type FighterId, type Vec3 } from '../types'
 
-export type BlockTier = 'dirt' | 'wood' | 'stone' | 'iron' | 'diamond'
+export type BlockTier = 'dirt' | 'wood' | 'stone' | 'iron' | 'gold' | 'diamond'
 
 export interface SteveBlock {
   id: number
@@ -19,6 +19,7 @@ export const TIER_COLORS: Record<BlockTier, { top: string; side: string; label: 
   wood: { top: '#d97706', side: '#92400e', label: '木頭' },
   stone: { top: '#94a3b8', side: '#475569', label: '石頭' },
   iron: { top: '#e2e8f0', side: '#94a3b8', label: '鐵礦' },
+  gold: { top: '#facc15', side: '#a16207', label: '金礦' },
   diamond: { top: '#22d3ee', side: '#0891b2', label: '鑽石' },
 }
 
@@ -30,21 +31,40 @@ export const SWORD_TIERS = [
   { label: '鑽石劍', color: '#22d3ee', dmgMult: 1.5, kbMult: 1.35 },
 ] as const
 
-const TIER_ORDER: BlockTier[] = ['dirt', 'wood', 'stone', 'iron', 'diamond']
+/** 挖到什麼就升級成對應的劍：木頭→木劍、石頭→石劍、鐵礦→鐵劍、金礦→金劍、鑽石→鑽石劍（泥土不升級）。只會升級不會降級 */
+const SWORD_OF: Record<BlockTier, number> = { dirt: -1, wood: 0, stone: 1, iron: 2, gold: 3, diamond: 4 }
+/** 挖礦掉落機率：越稀有越難挖到 */
+const DROPS: [BlockTier, number][] = [['dirt', 0.3], ['wood', 0.24], ['stone', 0.22], ['iron', 0.12], ['gold', 0.07], ['diamond', 0.05]]
+const rollDrop = (): BlockTier => {
+  let r = Math.random()
+  for (const [t, w] of DROPS) { if ((r -= w) <= 0) return t }
+  return 'dirt'
+}
+const TIER_ORDER: BlockTier[] = ['dirt', 'wood', 'stone', 'iron', 'gold', 'diamond']
 const MAX_MATERIALS = 16
 const MAX_BLOCKS_PER_PLAYER = 8
 const BLOCK_TTL_MS = 6500
 
 let nextId = 1
 let blocks: SteveBlock[] = []
-const inv: Record<FighterId, { count: number; tierIdx: number; mineMs: number; swordTier: number; minesForSword: number }> = Object.fromEntries(
-  ALL_FIGHTER_IDS.map((id) => [id, { count: 6, tierIdx: 1, mineMs: 0, swordTier: 0, minesForSword: 0 }])
+const inv: Record<FighterId, { count: number; tierIdx: number; mineMs: number; swordTier: number; minesForSword: number; mining: boolean; lastDrop: BlockTier | null }> = Object.fromEntries(
+  ALL_FIGHTER_IDS.map((id) => [id, { count: 6, tierIdx: 1, mineMs: 0, swordTier: 0, minesForSword: 0, mining: false, lastDrop: null as BlockTier | null }])
 ) as any
+
+/** 連線同步：房主匯出方塊與背包，房客匯入 */
+export function netExportSteve() {
+  return { b: blocks.map((b) => ({ ...b, ttlMs: Math.round(b.ttlMs) })), i: Object.fromEntries(ALL_FIGHTER_IDS.map((id) => [id, { ...inv[id], mineMs: Math.round(inv[id].mineMs) }])) }
+}
+export function netImportSteve(d: any) {
+  if (!d) return
+  blocks = d.b ?? []
+  for (const id of ALL_FIGHTER_IDS) if (d.i?.[id]) inv[id] = { ...d.i[id] }
+}
 
 export function resetSteveBlocks() {
   blocks = []
   for (const id of ALL_FIGHTER_IDS) {
-    inv[id] = { count: 6, tierIdx: 1, mineMs: 0, swordTier: 0, minesForSword: 0 }
+    inv[id] = { count: 6, tierIdx: 1, mineMs: 0, swordTier: 0, minesForSword: 0, mining: false, lastDrop: null }
   }
 }
 
@@ -52,33 +72,38 @@ export function getSteveBlocks(): readonly SteveBlock[] {
   return blocks
 }
 
-export function getSteveInv(id: FighterId): { count: number; tier: BlockTier; sword: (typeof SWORD_TIERS)[number] } {
+export function getSteveInv(id: FighterId): { count: number; tier: BlockTier; sword: (typeof SWORD_TIERS)[number]; swordIdx: number; mining: boolean; lastDrop: BlockTier | null } {
   const st = inv[id]
-  return { count: st.count, tier: TIER_ORDER[st.tierIdx % TIER_ORDER.length], sword: SWORD_TIERS[st.swordTier] }
+  return { count: st.count, tier: TIER_ORDER[st.tierIdx % TIER_ORDER.length], sword: SWORD_TIERS[st.swordTier], swordIdx: st.swordTier, mining: st.mining, lastDrop: st.lastDrop }
 }
 
 export function getSteveSwordMult(id: FighterId) {
   return SWORD_TIERS[inv[id]?.swordTier ?? 0]
 }
 
+/** 設定「正在挖礦」狀態（頭像會換成鎬子；結束時由技能 onEnd 清除） */
+export function setSteveMining(id: FighterId, on: boolean) { if (inv[id]) inv[id].mining = on }
+
 export function mineSteveStep(id: FighterId, dtMs: number, pos: Vec3) {
   const st = inv[id]
+  st.mining = true
   st.mineMs += dtMs
   if (st.mineMs < 420) return
   st.mineMs -= 420
+  const drop = rollDrop()
+  st.lastDrop = drop
   st.count = Math.min(MAX_MATERIALS, st.count + 1)
-  st.tierIdx = Math.min(TIER_ORDER.length - 1, st.tierIdx + 1)
-  st.minesForSword += 1
-  if (st.minesForSword >= 2 && st.swordTier < SWORD_TIERS.length - 1) {
-    st.minesForSword = 0
-    st.swordTier += 1
+  st.tierIdx = TIER_ORDER.indexOf(drop) // 放置的方塊用最近挖到的材質
+  const up = SWORD_OF[drop]
+  if (up > st.swordTier) {
+    st.swordTier = up
     const sw = SWORD_TIERS[st.swordTier]
     sfx('perfect')
-    addFx({ kind: 'ring', pos: [pos[0], pos[1] + 0.2, 0], color: sw.color, ttl: 360, radius: 1.8, plane: 'vertical' })
+    addFx({ kind: 'ring', pos: [pos[0], pos[1] + 0.2, 0], color: sw.color, ttl: 420, radius: 2.0, plane: 'vertical' })
+    addFx({ kind: 'burst', pos: [pos[0], pos[1] + 0.4, 0], color: sw.color, ttl: 500, count: 18, speed: 6, size: 0.16 })
   }
-  const tier = TIER_ORDER[st.tierIdx]
   sfx('block')
-  addFx({ kind: 'burst', pos: [pos[0], Math.max(0, pos[1] - 0.3), 0], color: TIER_COLORS[tier].top, ttl: 260, count: 8, speed: 4.5, size: 0.14 })
+  addFx({ kind: 'burst', pos: [pos[0], Math.max(0, pos[1] - 0.3), 0], color: TIER_COLORS[drop].top, ttl: 260, count: 8, speed: 4.5, size: 0.14 })
 }
 
 export function tryPlaceSteveBlock(owner: FighterId, rawX: number, rawY: number, stageHalfX: number): boolean {

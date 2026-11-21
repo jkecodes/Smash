@@ -1,7 +1,8 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { STAGES, type StageDef, type StageId } from '../game/stages'
+import { groundSegments, STAGES, type StageDef, type StageId } from '../game/stages'
+import { StageBackdrop, StageBasePedestal, UpgradedAnimeDecor, biomeOf } from './StageSceneryExtras'
 
 function makeCanvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void): THREE.CanvasTexture {
   const c = document.createElement('canvas')
@@ -252,6 +253,115 @@ export function useStageSurfaceTexture(stageId: StageId): THREE.CanvasTexture {
         g.strokeStyle = 'rgba(110, 231, 183, 0.55)'; g.lineWidth = 3
         g.beginPath(); g.ellipse(w / 2, h / 2, 95, 62, 0, 0, Math.PI * 2); g.stroke()
         g.beginPath(); g.ellipse(w / 2, h / 2, 55, 36, 0, 0, Math.PI * 2); g.stroke()
+      } else if (['chihiro', 'yodaka', 'hutao', 'youmu', 'seija', 'rover', 'jinhsi'].includes(stageId)) {
+        const th = (STAGES[stageId] ?? STAGES.reimu)!.theme
+        g.fillStyle = th.surfaceColor; g.fillRect(0, 0, w, h)
+        g.strokeStyle = 'rgba(0,0,0,0.3)'; g.lineWidth = 2
+        for (let r = 0; r < 4; r++) {
+          for (let c = 0; c < 8; c++) {
+            g.strokeRect(c * 64 + (r % 2 ? 20 : 0), r * 64, 62, 62)
+          }
+        }
+        g.strokeStyle = th.edgeColor + 'cc'; g.lineWidth = 4
+        g.strokeRect(10, 10, w - 20, h - 20)
+        g.beginPath(); g.arc(w / 2, h / 2, 52, 0, Math.PI * 2); g.stroke()
+        g.beginPath(); g.arc(w / 2, h / 2, 28, 0, Math.PI * 2); g.stroke()
+        g.fillStyle = th.edgeColor; g.fillRect(0, 0, 14, h); g.fillRect(w - 14, 0, 14, h)
+      } else if (['ruri', 'kaoruko', 'akira'].includes(stageId)) {
+        const th = (STAGES[stageId] ?? STAGES.reimu)!.theme
+        g.fillStyle = th.surfaceColor; g.fillRect(0, 0, w, h)
+        g.strokeStyle = 'rgba(255,255,255,0.14)'; g.lineWidth = 2
+        for (let x = 0; x <= w; x += 64) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke() }
+        for (let y = 0; y <= h; y += 64) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke() }
+        g.strokeStyle = th.edgeColor; g.lineWidth = 4
+        g.strokeRect(8, 12, w - 16, h - 24)
+        g.fillStyle = th.edgeColor; g.fillRect(0, 0, 14, h); g.fillRect(w - 14, 0, 14, h)
+      } else if (stageId === 'saki' || stageId === 'kotone') {
+        const th = (STAGES[stageId] ?? STAGES.reimu)!.theme
+        g.fillStyle = '#0f172a'; g.fillRect(0, 0, w, h)
+        for (let i = 0; i < 8; i++) {
+          g.fillStyle = i % 2 === 0 ? th.accentColor + '55' : th.edgeColor + '55'
+          g.fillRect(i * 64 + 6, 8, 52, 16)
+          g.fillRect(i * 64 + 6, h - 24, 52, 16)
+        }
+        g.strokeStyle = th.edgeColor; g.lineWidth = 3
+        g.beginPath()
+        for (let i = 0; i < 10; i++) {
+          const a = (i * Math.PI) / 5 - Math.PI / 2
+          const rad = i % 2 === 0 ? 54 : 24
+          const px = w / 2 + Math.cos(a) * rad
+          const py = h / 2 + Math.sin(a) * rad * 0.72
+          if (i === 0) g.moveTo(px, py); else g.lineTo(px, py)
+        }
+        g.closePath(); g.stroke()
+        g.fillStyle = th.edgeColor; g.fillRect(0, 0, 12, h); g.fillRect(w - 12, 0, 12, h)
+      } else if (stageId === 'spe' || stageId === 'suzuka') {
+        for (let c = 0; c < 8; c++) {
+          g.fillStyle = c % 2 === 0 ? '#16a34a' : '#15803d'
+          g.fillRect(c * 64, 0, 64, h)
+        }
+        g.fillStyle = '#ffffff'; g.fillRect(0, 14, w, 6); g.fillRect(0, h - 20, w, 6)
+        for (let r = 0; r < 8; r++) {
+          g.fillStyle = r % 2 === 0 ? '#ffffff' : '#111827'
+          g.fillRect(w / 2 - 12, r * 32, 12, 32)
+          g.fillStyle = r % 2 === 0 ? '#111827' : '#ffffff'
+          g.fillRect(w / 2, r * 32, 12, 32)
+        }
+      } else if (stageId === 'gojo') {
+        g.fillStyle = '#1e1b4b'; g.fillRect(0, 0, w, h)
+        g.strokeStyle = 'rgba(129, 140, 248, 0.25)'; g.lineWidth = 2
+        for (let x = 0; x <= w; x += 64) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke() }
+        g.fillStyle = '#facc15'
+        g.fillRect(0, 10, w, 16); g.fillRect(0, h - 26, w, 16)
+        g.strokeStyle = '#a855f7'; g.lineWidth = 3
+        g.beginPath(); g.ellipse(w / 2, h / 2, 76, 48, 0, 0, Math.PI * 2); g.stroke()
+      } else if (stageId === 'deku' || stageId === 'rapi' || stageId === 'anis') {
+        const th = (STAGES[stageId] ?? STAGES.reimu)!.theme
+        g.fillStyle = th.surfaceColor; g.fillRect(0, 0, w, h)
+        g.strokeStyle = 'rgba(0,0,0,0.4)'; g.lineWidth = 3
+        for (let x = 0; x <= w; x += 64) g.strokeRect(x + 4, 24, 56, h - 48)
+        for (let x = 0; x < w; x += 32) {
+          g.fillStyle = (x / 32) % 2 === 0 ? th.edgeColor : '#18181b'
+          g.fillRect(x, 0, 32, 16); g.fillRect(x, h - 16, 32, 16)
+        }
+      } else if (['stelle', 'firefly', 'miyabi', 'ellen', 'vaus', 'blinky'].includes(stageId)) {
+        const th = (STAGES[stageId] ?? STAGES.reimu)!.theme
+        g.fillStyle = th.surfaceColor; g.fillRect(0, 0, w, h)
+        g.strokeStyle = th.accentColor + '66'; g.lineWidth = 2
+        for (let x = 0; x <= w; x += 64) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke() }
+        g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke()
+        g.strokeStyle = th.edgeColor; g.lineWidth = 3
+        g.beginPath(); g.ellipse(w / 2, h / 2, 82, 48, 0, 0, Math.PI * 2); g.stroke()
+        g.fillStyle = th.edgeColor; g.fillRect(0, 0, 14, h); g.fillRect(w - 14, 0, 14, h)
+      } else if (['ichi', 'nona', 'luigi', 'erika'].includes(stageId)) {
+        const th = (STAGES[stageId] ?? STAGES.reimu)!.theme
+        for (let r = 0; r < 4; r++) {
+          for (let c = 0; c < 8; c++) {
+            g.fillStyle = (r + c) % 2 === 0 ? th.surfaceColor : th.mainColor
+            g.fillRect(c * 64, r * 64, 64, 64)
+          }
+        }
+        g.strokeStyle = th.edgeColor; g.lineWidth = 4
+        g.strokeRect(10, 10, w - 20, h - 20)
+        g.beginPath(); g.ellipse(w / 2, h / 2, 74, 48, 0, 0, Math.PI * 2); g.stroke()
+      } else if (stageId === 'diddy') {
+        g.fillStyle = '#451a03'; g.fillRect(0, 0, w, h)
+        g.fillStyle = '#92400e'
+        for (let x = 12; x < w; x += 48) g.fillRect(x, 12, 22, h - 24)
+        g.fillStyle = '#cbd5e1'
+        g.fillRect(0, 42, w, 12); g.fillRect(0, h - 54, w, 12)
+      } else if (stageId === 'creeper') {
+        g.fillStyle = '#334155'; g.fillRect(0, 0, w, h)
+        g.fillStyle = '#16a34a'; g.fillRect(0, 0, w, 34); g.fillRect(0, h - 34, w, 34)
+        for (let i = 0; i < 10; i++) {
+          g.fillStyle = i % 2 === 0 ? '#4ade80' : '#38bdf8'
+          g.fillRect(40 + i * 46, (i % 3) * 48 + 56, 18, 18)
+        }
+      } else if (stageId === 'chuck') {
+        g.fillStyle = '#16a34a'; g.fillRect(0, 0, w, h)
+        g.fillStyle = '#92400e'; g.fillRect(0, 44, w, h - 88)
+        g.strokeStyle = '#451a03'; g.lineWidth = 3
+        for (let y = 44; y <= h - 44; y += 34) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke() }
       } else {
         const th = (STAGES[stageId] ?? STAGES.reimu)!.theme
         g.fillStyle = th.surfaceColor; g.fillRect(0, 0, w, h)
@@ -269,10 +379,15 @@ export function useStageSurfaceTexture(stageId: StageId): THREE.CanvasTexture {
   return tex
 }
 
-/** 各場地環境漂浮粒子 */
+/** 各場地環境漂浮粒子（涵蓋全地圖水平跨度與深淺景深） */
 export function StageParticles({ stage }: { stage: StageDef }) {
-  const count = 110
+  const count = 260
   const ptsRef = useRef<THREE.Points>(null)
+  const spanX = Math.max(116, stage.blast.x * 2.9)
+  const halfSpanX = spanX / 2
+  const minY = Math.min(-18, stage.blast.minY)
+  const maxY = Math.max(30, stage.blast.maxY)
+  const spanY = maxY - minY
 
   const data = useMemo(() => {
     const pos = new Float32Array(count * 3)
@@ -282,30 +397,38 @@ export function StageParticles({ stage }: { stage: StageDef }) {
     const c1 = new THREE.Color(stage.theme.accentColor)
     const c2 = new THREE.Color(stage.theme.edgeColor)
     for (let i = 0; i < count; i++) {
-      pos[i * 3] = (Math.random() - 0.5) * 52
-      pos[i * 3 + 1] = -10 + Math.random() * 28
-      pos[i * 3 + 2] = -22 + Math.random() * 26
+      pos[i * 3] = (Math.random() - 0.5) * spanX
+      pos[i * 3 + 1] = minY + Math.random() * spanY
+      pos[i * 3 + 2] = -26 + Math.random() * 38
       speeds[i] = 0.35 + Math.random() * 0.9
       phases[i] = Math.random() * Math.PI * 2
       const c = i % 2 === 0 ? c1 : c2
       colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b
     }
     return { pos, colors, speeds, phases }
-  }, [stage.id, stage.theme.accentColor, stage.theme.edgeColor])
+  }, [stage.id, spanX, minY, spanY, stage.theme.accentColor, stage.theme.edgeColor])
+
+  const FALL_IDS = new Set(['reimu', 'youmu', 'kaoruko', 'akira', 'ichi', 'jinhsi'])
+  const EMBER_IDS = new Set(['chihiro', 'firefly', 'hutao', 'rapi', 'bomber'])
+  const falling = FALL_IDS.has(stage.id)
+  const risingEmber = EMBER_IDS.has(stage.id)
 
   useFrame(({ clock }, dt) => {
     const pts = ptsRef.current
     if (!pts) return
     const t = clock.elapsedTime
     const arr = data.pos
-    const dir = stage.id === 'reimu' ? -0.6 : 1
+    const dir = falling ? -0.55 : risingEmber ? 1.35 : 0.65
+    const sway = falling ? 0.55 : 0.25
     for (let i = 0; i < count; i++) {
       arr[i * 3 + 1] += data.speeds[i] * dt * dir
-      arr[i * 3] += Math.sin(t * 0.8 + data.phases[i]) * 0.25 * dt
-      if (dir > 0 && arr[i * 3 + 1] > 18) {
-        arr[i * 3 + 1] = -10; arr[i * 3] = (Math.random() - 0.5) * 52
-      } else if (dir < 0 && arr[i * 3 + 1] < -10) {
-        arr[i * 3 + 1] = 18; arr[i * 3] = (Math.random() - 0.5) * 52
+      arr[i * 3] += Math.sin(t * 0.8 + data.phases[i]) * sway * dt
+      if (arr[i * 3] > halfSpanX) arr[i * 3] -= spanX
+      else if (arr[i * 3] < -halfSpanX) arr[i * 3] += spanX
+      if (dir > 0 && arr[i * 3 + 1] > maxY) {
+        arr[i * 3 + 1] = minY; arr[i * 3] = (Math.random() - 0.5) * spanX
+      } else if (dir < 0 && arr[i * 3 + 1] < minY) {
+        arr[i * 3 + 1] = maxY; arr[i * 3] = (Math.random() - 0.5) * spanX
       }
     }
     const attr = pts.geometry.attributes.position as THREE.BufferAttribute
@@ -319,7 +442,7 @@ export function StageParticles({ stage }: { stage: StageDef }) {
         <bufferAttribute attach="attributes-color" array={data.colors} count={count} itemSize={3} />
       </bufferGeometry>
       <pointsMaterial
-        size={stage.id === 'reimu' ? 0.24 : 0.18}
+        size={falling ? 0.24 : 0.18}
         vertexColors
         transparent
         opacity={0.78}
@@ -333,7 +456,6 @@ export function StageParticles({ stage }: { stage: StageDef }) {
 
 /** 1. 靈夢主場：博麗神社（朱紅大鳥居 ＋ 社殿大屋頂 ＋ 漂浮巨型陰陽玉） */
 function ReimuDecor({ stage }: { stage: StageDef }) {
-  const h = stage.half
   const orb = useRef<THREE.Group>(null)
   useFrame(({ clock }) => {
     if (orb.current) {
@@ -343,8 +465,7 @@ function ReimuDecor({ stage }: { stage: StageDef }) {
   })
   return (
     <>
-      <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.65, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#3d282c" roughness={0.85} /></mesh>
-      <mesh position={[0, -0.6, h.z + 0.04]}><boxGeometry args={[h.x * 1.98, 0.14, 0.08]} /><meshBasicMaterial color="#ffd76a" /></mesh>
+      <StageBasePedestal stage={stage} color="#3d282c" trimColor="#ffd76a" />
       {/* 朱紅大鳥居 */}
       <group position={[0, 2.5, -8.5]}>
         <mesh position={[-5.2, 1.8, 0]}><cylinderGeometry args={[0.45, 0.55, 11, 14]} /><meshStandardMaterial color="#dc2626" /></mesh>
@@ -372,12 +493,11 @@ function ReimuDecor({ stage }: { stage: StageDef }) {
 
 /** 2. 魔理沙主場：魔法森林（發光巨大蘑菇群 ＋ 旋轉金色八卦星環） */
 function MarisaDecor({ stage }: { stage: StageDef }) {
-  const h = stage.half
   const ring = useRef<THREE.Mesh>(null)
   useFrame((_, dt) => { if (ring.current) ring.current.rotation.z += dt * 0.4 })
   return (
     <>
-      <mesh position={[0, -2.0, 0]}><cylinderGeometry args={[h.x * 0.9, h.x * 0.3, 3.2, 10]} /><meshStandardMaterial color="#1e1b38" roughness={0.9} /></mesh>
+      <StageBasePedestal stage={stage} color="#1e1b38" shape="taper" />
       {[[-10, -1, -7, '#a855f7'], [10.5, 0, -8, '#38bdf8'], [-15, 2, -14, '#eab308'], [16, 1.5, -15, '#c084fc']].map(([x, y, z, col], i) => (
         <group key={i} position={[x as number, y as number, z as number]}>
           <mesh position={[0, -2, 0]}><cylinderGeometry args={[0.6, 0.9, 5, 10]} /><meshStandardMaterial color="#fef3c7" /></mesh>
@@ -394,11 +514,10 @@ function MarisaDecor({ stage }: { stage: StageDef }) {
 
 /** 3. 方塊使主場：俄羅斯矩陣（霓虹疊塊高塔） */
 function TetroDecor({ stage }: { stage: StageDef }) {
-  const h = stage.half
   const cols = ['#00f0f0', '#f0f000', '#b84dff', '#00e850', '#ff3040', '#3080ff', '#ff9000']
   return (
     <>
-      <mesh position={[0, -2.2, 0]}><boxGeometry args={[h.x * 1.8, 3.0, h.z * 1.4]} /><meshStandardMaterial color="#0f172a" metalness={0.5} roughness={0.3} /></mesh>
+      <StageBasePedestal stage={stage} color="#0f172a" trimColor="#00f0f0" />
       {[-12, -8, 8, 12].map((bx, i) => (
         <group key={i} position={[bx, -2, -10 - (i % 2) * 4]}>
           {[0, 1, 2, 3, 4].map((row) => (
@@ -415,7 +534,6 @@ function TetroDecor({ stage }: { stage: StageDef }) {
 
 /** 4. 吃豆人主場：霓虹迷宮（背景潛行四色幽靈 ＋ 藍光迷宮拱門） */
 function PacmanDecor({ stage }: { stage: StageDef }) {
-  const h = stage.half
   const ghosts = useRef<THREE.Group>(null)
   const gColors = ['#ef4444', '#f472b6', '#22d3ee', '#fb923c']
   useFrame(({ clock }) => {
@@ -426,8 +544,7 @@ function PacmanDecor({ stage }: { stage: StageDef }) {
   })
   return (
     <>
-      <mesh position={[0, -1.8, 0]}><boxGeometry args={[h.x * 1.75, 2.4, h.z * 1.3]} /><meshStandardMaterial color="#0f1c3f" /></mesh>
-      <mesh position={[0, -1.8, h.z * 0.7]}><boxGeometry args={[h.x * 1.85, 0.25, 0.2]} /><meshBasicMaterial color="#3b82f6" /></mesh>
+      <StageBasePedestal stage={stage} color="#0f1c3f" trimColor="#3b82f6" />
       <group ref={ghosts}>
         {gColors.map((col, i) => (
           <group key={i} position={[-9 + i * 6, 4, -12]}>
@@ -444,17 +561,16 @@ function PacmanDecor({ stage }: { stage: StageDef }) {
 
 /** 5. 水管工主場：蘑菇王國 1-1（綠色傳送水管 ＋ 旋轉金幣 ＋ 問號磚） */
 function MarioDecor({ stage }: { stage: StageDef }) {
-  const h = stage.half
   const coins = useRef<THREE.Group>(null)
   useFrame((_, dt) => {
     coins.current?.children.forEach((c) => { c.rotation.y += dt * 3.2 })
   })
   return (
     <>
-      <mesh position={[0, -2.2, 0]}><boxGeometry args={[h.x * 1.85, 3.0, h.z * 1.4]} /><meshStandardMaterial color="#7c2d12" roughness={0.85} /></mesh>
-      {/* 雙側經典綠色水管 */}
-      {[-7.8, 7.8].map((px, i) => (
-        <group key={i} position={[px, -0.4, -3.6]}>
+      <StageBasePedestal stage={stage} color="#7c2d12" subColor="#451a03" shape="rock" />
+      {/* 外側雙島後景經典綠色水管 */}
+      {[-12.0, 12.0].map((px, i) => (
+        <group key={i} position={[px, -0.4, -4.4]}>
           <mesh><cylinderGeometry args={[0.9, 0.9, 3.6, 16]} /><meshStandardMaterial color="#16a34a" /></mesh>
           <mesh position={[0, 1.9, 0]}><cylinderGeometry args={[1.12, 1.12, 0.65, 16]} /><meshStandardMaterial color="#22c55e" /></mesh>
         </group>
@@ -473,14 +589,13 @@ function MarioDecor({ stage }: { stage: StageDef }) {
 
 /** 6. 太空侵略者主場：太空防線（空中遊走的像素艦隊 ＋ 紅飛碟） */
 function InvaderDecor({ stage }: { stage: StageDef }) {
-  const h = stage.half
   const fleet = useRef<THREE.Group>(null)
   useFrame(({ clock }) => {
     if (fleet.current) fleet.current.position.x = Math.sin(clock.elapsedTime * 0.9) * 5.5
   })
   return (
     <>
-      <mesh position={[0, -1.8, 0]}><boxGeometry args={[h.x * 1.7, 2.4, h.z * 1.3]} /><meshStandardMaterial color="#0b2012" /></mesh>
+      <StageBasePedestal stage={stage} color="#0b2012" />
       <group ref={fleet} position={[0, 7.5, -14]}>
         {[-8, -4, 0, 4, 8].map((ix, i) => (
           <group key={i} position={[ix, (i % 2) * 1.8, 0]}>
@@ -496,10 +611,9 @@ function InvaderDecor({ stage }: { stage: StageDef }) {
 
 /** 7. 炸彈人主場：爆風競技場（鋼磚棋盤座 ＋ 巨大炸彈裝飾） */
 function BomberDecor({ stage }: { stage: StageDef }) {
-  const h = stage.half
   return (
     <>
-      <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.75, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#334155" /></mesh>
+      <StageBasePedestal stage={stage} color="#334155" />
       {[-11, 11].map((bx, i) => (
         <group key={i} position={[bx, 2.5, -9]}>
           <mesh><sphereGeometry args={[2.2, 16, 16]} /><meshStandardMaterial color="#0f172a" roughness={0.35} /></mesh>
@@ -512,7 +626,6 @@ function BomberDecor({ stage }: { stage: StageDef }) {
 
 /** 8. 貪食蛇主場：Nokia LCD 螢幕（巨型像素綠蛇盤繞 ＋ 大紅蘋果） */
 function SnakeDecor({ stage }: { stage: StageDef }) {
-  const h = stage.half
   const segs = useRef<THREE.Group>(null)
   useFrame(({ clock }) => {
     segs.current?.children.forEach((s, i) => {
@@ -521,7 +634,7 @@ function SnakeDecor({ stage }: { stage: StageDef }) {
   })
   return (
     <>
-      <mesh position={[0, -1.9, 0]}><boxGeometry args={[h.x * 1.8, 2.6, h.z * 1.3]} /><meshStandardMaterial color="#14301d" /></mesh>
+      <StageBasePedestal stage={stage} color="#14301d" />
       <group ref={segs} position={[0, 0, -14]}>
         {Array.from({ length: 10 }, (_, i) => (
           <mesh key={i} position={[-11 + i * 2.4, 4.5, 0]}>
@@ -578,17 +691,16 @@ function SnakeApples() {
 
 /** 9. 青蛙過河主場：湍流大河（移動玩具車流 ＋ 大蓮葉） */
 function FroggerDecor({ stage }: { stage: StageDef }) {
-  const h = stage.half
   const cars = useRef<THREE.Group>(null)
   useFrame(({ clock }) => {
     cars.current?.children.forEach((c, idx) => {
-      const span = 28
-      c.position.x = (((clock.elapsedTime * (idx % 2 === 0 ? 5 : -6) + idx * 8) % span) + span) % span - 14
+      const span = 42
+      c.position.x = (((clock.elapsedTime * (idx % 2 === 0 ? 5 : -6) + idx * 10) % span) + span) % span - 21
     })
   })
   return (
     <>
-      <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.75, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#1e293b" /></mesh>
+      <StageBasePedestal stage={stage} color="#1e293b" trimColor="#38bdf8" />
       <group ref={cars} position={[0, -0.2, -5.5]}>
         {['#ef4444', '#facc15', '#38bdf8'].map((col, i) => (
           <mesh key={i} position={[0, 0, -i * 2.2]}>
@@ -609,10 +721,9 @@ function FroggerDecor({ stage }: { stage: StageDef }) {
 
 /** 10. 大金剛主場：25m 鋼樑工地（藍油桶群 ＋ 桃紅鋼架背景） */
 function KongDecor({ stage }: { stage: StageDef }) {
-  const h = stage.half
   return (
     <>
-      <mesh position={[0, -2.1, 0]}><boxGeometry args={[h.x * 1.75, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#701a3c" /></mesh>
+      <StageBasePedestal stage={stage} color="#701a3c" />
       {[-9.5, 9.5].map((x, i) => (
         <group key={i} position={[x, 0.5, -7]}>
           <mesh position={[0, 0, 0]}><cylinderGeometry args={[1.1, 1.1, 2.4, 14]} /><meshStandardMaterial color="#2563eb" /></mesh>
@@ -630,7 +741,6 @@ function KongDecor({ stage }: { stage: StageDef }) {
 
 /** 11. 打磚塊主場：雅達利球場（背景超大雙球拍互相對打的發光向量球） */
 function PongDecor({ stage }: { stage: StageDef }) {
-  const h = stage.half
   const ball = useRef<THREE.Mesh>(null)
   const lp = useRef<THREE.Mesh>(null)
   const rp = useRef<THREE.Mesh>(null)
@@ -644,7 +754,7 @@ function PongDecor({ stage }: { stage: StageDef }) {
   })
   return (
     <>
-      <mesh position={[0, -1.8, 0]}><boxGeometry args={[h.x * 1.85, 2.4, h.z * 1.3]} /><meshStandardMaterial color="#0f172a" /></mesh>
+      <StageBasePedestal stage={stage} color="#0f172a" />
       <mesh ref={lp} position={[-12, 6, -14]}><boxGeometry args={[0.8, 4.4, 0.8]} /><meshBasicMaterial color="#f8fafc" /></mesh>
       <mesh ref={rp} position={[12, 6, -14]}><boxGeometry args={[0.8, 4.4, 0.8]} /><meshBasicMaterial color="#f8fafc" /></mesh>
       <mesh ref={ball} position={[0, 6, -14]}><boxGeometry args={[0.9, 0.9, 0.9]} /><meshBasicMaterial color="#38bdf8" /></mesh>
@@ -654,10 +764,9 @@ function PongDecor({ stage }: { stage: StageDef }) {
 
 /** 12. 隆主場：朱雀城道場（夕陽紅日 ＋ 天守閣層簷 ＋ 木燈籠） */
 function RyuDecor({ stage }: { stage: StageDef }) {
-  const h = stage.half
   return (
     <>
-      <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.75, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#451a03" /></mesh>
+      <StageBasePedestal stage={stage} color="#451a03" />
       <mesh position={[0, 7.5, -24]}><circleGeometry args={[6.2, 32]} /><meshBasicMaterial color="#dc2626" transparent opacity={0.45} /></mesh>
       <group position={[0, 1.5, -11]}>
         <mesh><boxGeometry args={[12, 5.5, 2.5]} /><meshStandardMaterial color="#27170e" /></mesh>
@@ -670,14 +779,13 @@ function RyuDecor({ stage }: { stage: StageDef }) {
 
 /** 13. 春麗主場：香港霓虹街市（懸掛紅燈籠 ＋ 閃亮霓虹招牌樓房） */
 function ChunliDecor({ stage }: { stage: StageDef }) {
-  const h = stage.half
   const lanterns = useRef<THREE.Group>(null)
   useFrame(({ clock }) => {
     lanterns.current?.children.forEach((l, i) => { l.rotation.z = Math.sin(clock.elapsedTime * 2 + i) * 0.12 })
   })
   return (
     <>
-      <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.75, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#1e293b" /></mesh>
+      <StageBasePedestal stage={stage} color="#1e293b" />
       <group ref={lanterns} position={[0, 7.5, -9]}>
         {[-7.5, -2.5, 2.5, 7.5].map((lx, i) => (
           <group key={i} position={[lx, 0, 0]}>
@@ -698,7 +806,6 @@ function ChunliDecor({ stage }: { stage: StageDef }) {
 
 /** 14. 武藤遊戲主場：決鬥者王國擂台（懸浮巨型千年積木金字塔 ＋ 魔導法陣） */
 function YugiDecor({ stage }: { stage: StageDef }) {
-  const h = stage.half
   const puzzle = useRef<THREE.Mesh>(null)
   useFrame(({ clock }, dt) => {
     if (puzzle.current) {
@@ -708,7 +815,7 @@ function YugiDecor({ stage }: { stage: StageDef }) {
   })
   return (
     <>
-      <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.75, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#2e1065" /></mesh>
+      <StageBasePedestal stage={stage} color="#2e1065" />
       <mesh ref={puzzle} position={[0, 7.2, -14]} rotation={[Math.PI, 0, 0]}>
         <coneGeometry args={[3.2, 4.4, 4]} />
         <meshStandardMaterial color="#facc15" emissive="#ca8a04" emissiveIntensity={0.5} metalness={0.6} roughness={0.25} />
@@ -725,12 +832,11 @@ function YugiDecor({ stage }: { stage: StageDef }) {
 
 /** 15. 海馬瀨人主場：海馬巨蛋決鬥塔（巨型全息 KC 雙塔 ＋ 盤旋光環） */
 function KaibaDecor({ stage }: { stage: StageDef }) {
-  const h = stage.half
   const halo = useRef<THREE.Mesh>(null)
   useFrame((_, dt) => { if (halo.current) halo.current.rotation.z -= dt * 0.5 })
   return (
     <>
-      <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.8, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#0f172a" metalness={0.55} /></mesh>
+      <StageBasePedestal stage={stage} color="#0f172a" />
       {[-12, 12].map((kx, i) => (
         <mesh key={i} position={[kx, 3.5, -15]}>
           <boxGeometry args={[3.0, 14, 2.4]} />
@@ -747,10 +853,9 @@ function KaibaDecor({ stage }: { stage: StageDef }) {
 
 /** 16. Cut the Rope / Talking Tom & Ben / Crossy / Angry Birds / Minecraft / Shadowverse 裝飾 */
 function OmnomDecor({ stage }: { stage: StageDef }) {
-  const h = stage.half
   return (
     <>
-      <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.75, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#78350f" /></mesh>
+      <StageBasePedestal stage={stage} color="#78350f" />
       {[-8, 8].map((x, i) => (
         <group key={i} position={[x, 6.5, -10]}>
           <mesh position={[0, 3, 0]}><cylinderGeometry args={[0.1, 0.1, 7, 6]} /><meshStandardMaterial color="#fde68a" /></mesh>
@@ -761,10 +866,9 @@ function OmnomDecor({ stage }: { stage: StageDef }) {
   )
 }
 function TomBenDecor({ stage, lab }: { stage: StageDef; lab?: boolean }) {
-  const h = stage.half
   return (
     <>
-      <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.75, 2.8, h.z * 1.4]} /><meshStandardMaterial color={lab ? '#451a03' : '#334155'} /></mesh>
+      <StageBasePedestal stage={stage} color={lab ? '#451a03' : '#334155'} />
       {[-10, 10].map((x, i) => (
         <mesh key={i} position={[x, 3.2, -11]}>
           <cylinderGeometry args={[1.2, 1.4, 4.5, 12]} />
@@ -775,10 +879,9 @@ function TomBenDecor({ stage, lab }: { stage: StageDef; lab?: boolean }) {
   )
 }
 function CrossyDecor({ stage }: { stage: StageDef }) {
-  const h = stage.half
   return (
     <>
-      <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.8, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#1e293b" /></mesh>
+      <StageBasePedestal stage={stage} color="#1e293b" />
       {[-9, 0, 9].map((x, i) => (
         <mesh key={i} position={[x, 4.5 + (i % 2) * 2, -13]}>
           <boxGeometry args={[3.2, 1.8, 1.8]} />
@@ -789,10 +892,9 @@ function CrossyDecor({ stage }: { stage: StageDef }) {
   )
 }
 function RedDecor({ stage }: { stage: StageDef }) {
-  const h = stage.half
   return (
     <>
-      <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.75, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#15803d" /></mesh>
+      <StageBasePedestal stage={stage} color="#15803d" />
       {[-10, 10].map((x, i) => (
         <group key={i} position={[x, 2.5, -11]}>
           <mesh><boxGeometry args={[2.6, 5.0, 2.2]} /><meshStandardMaterial color="#b45309" /></mesh>
@@ -802,456 +904,98 @@ function RedDecor({ stage }: { stage: StageDef }) {
     </>
   )
 }
-function SteveDecor({ stage }: { stage: StageDef }) {
+
+/** 各場地獨特風格、3D 紋理立體底座與遠景建築 */
+
+/** 千鳥高校（左）＆桔梗女學院（右）：依實際地形區段繪製兩棟校舍屋頂，中間深淵絕不相連 */
+function SchoolsDecor({ stage }: { stage: StageDef }) {
   const h = stage.half
+  const segs = groundSegments(stage)
+  const left = segs.length > 1 ? segs[0]! : { x0: -h.x, x1: 0 }
+  const right = segs.length > 1 ? segs[segs.length - 1]! : { x0: 0, x1: h.x }
+  const lw = left.x1 - left.x0, lcx = (left.x0 + left.x1) / 2
+  const rw = right.x1 - right.x0, rcx = (right.x0 + right.x1) / 2
+  const sign = (text: string, bg: string, fg: string) => useMemo(() => makeCanvasTex(512, 96, (g, w, hh) => {
+    g.fillStyle = bg; g.fillRect(0, 0, w, hh)
+    g.strokeStyle = fg; g.lineWidth = 6; g.strokeRect(5, 5, w - 10, hh - 10)
+    g.fillStyle = fg; g.font = 'bold 56px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'
+    g.fillText(text, w / 2, hh / 2 + 3)
+  }), [text, bg, fg])
+  const chidoriSign = sign('千鳥高校', '#1e3a5f', '#e0f2fe')
+  const kikyoSign = sign('桔梗女學院', '#7f1d3f', '#fde7f0')
+  const clockHand = useRef<THREE.Mesh>(null)
+  useFrame(({ clock }) => { if (clockHand.current) clockHand.current.rotation.z = -clock.elapsedTime * 0.5 })
+  const DEPTH = h.z * 2 - 0.15, BOT = -30
+  const windows = (cx: number, bw: number, color: string, glow: string) => {
+    const cols = Math.max(4, Math.floor(bw / 1.5))
+    const step = (bw - 1.4) / Math.max(1, cols - 1)
+    return (
+      <>
+        {Array.from({ length: 7 }, (_, r) => Array.from({ length: cols }, (_, c) => (
+          <mesh key={`${r}-${c}`} position={[cx - bw / 2 + 0.7 + c * step, -2.4 - r * 1.9, h.z - 0.06]}>
+            <boxGeometry args={[0.92, 1.05, 0.06]} />
+            <meshStandardMaterial color={color} emissive={glow} emissiveIntensity={(r * 3 + c * 7) % 5 === 0 ? 0.0 : 0.55} />
+          </mesh>
+        )))}
+      </>
+    )
+  }
+  const lfCount = Math.max(10, Math.floor(lw * 1.4))
+  const rfCount = Math.max(10, Math.floor(rw * 1.4))
   return (
     <>
-      <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.8, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#78350f" /></mesh>
-      {[-10, 10].map((x, i) => (
-        <group key={i} position={[x, 2.0, -11]}>
-          <mesh><boxGeometry args={[1.4, 5.2, 1.4]} /><meshStandardMaterial color="#78350f" /></mesh>
-          <mesh position={[0, 3.4, 0]}><boxGeometry args={[3.8, 3.0, 3.8]} /><meshStandardMaterial color="#16a34a" /></mesh>
-        </group>
+      {/* 左：千鳥高校（現代混凝土校舍） */}
+      <mesh position={[lcx, BOT / 2 - 0.6, -0.07]}><boxGeometry args={[lw, -BOT, DEPTH]} /><meshStandardMaterial color="#cbd5e1" roughness={0.8} /></mesh>
+      <mesh position={[lcx, -1.0, h.z - 0.02]}><boxGeometry args={[lw + 0.16, 0.28, 0.2]} /><meshStandardMaterial color="#64748b" /></mesh>
+      {windows(lcx, lw, '#7dd3fc', '#bae6fd')}
+      <mesh position={[lcx, -1.75, h.z - 0.1]}><planeGeometry args={[Math.min(5.2, lw * 0.65), 0.9]} /><meshBasicMaterial map={chidoriSign} /></mesh>
+      {/* 千鳥：頂樓圍網、水塔、樓梯間、旗桿 */}
+      {Array.from({ length: lfCount }, (_, i) => (
+        <mesh key={`fp${i}`} position={[left.x0 + 0.35 + (i * (lw - 0.7)) / (lfCount - 1), 0.8, -h.z + 0.25]}>
+          <boxGeometry args={[0.07, 1.6, 0.07]} /><meshStandardMaterial color="#94a3b8" />
+        </mesh>
+      ))}
+      <mesh position={[lcx, 1.55, -h.z + 0.25]}><boxGeometry args={[lw - 0.2, 0.06, 0.06]} /><meshStandardMaterial color="#94a3b8" /></mesh>
+      <mesh position={[lcx, 0.8, -h.z + 0.25]}><boxGeometry args={[lw - 0.2, 1.6, 0.02]} /><meshStandardMaterial color="#cbd5e1" transparent opacity={0.22} /></mesh>
+      <mesh position={[lcx - lw * 0.14, 1.95, 0]}><cylinderGeometry args={[0.58, 0.58, 1.9, 14]} /><meshStandardMaterial color="#e2e8f0" metalness={0.4} roughness={0.4} /></mesh>
+      <mesh position={[lcx - lw * 0.14, 3.0, 0]}><coneGeometry args={[0.66, 0.4, 14]} /><meshStandardMaterial color="#94a3b8" /></mesh>
+      <mesh position={[lcx - lw * 0.26, 2.2, -1.5]}><boxGeometry args={[1.9, 2.4, 1.8]} /><meshStandardMaterial color="#b6c2d1" /></mesh>
+      <mesh position={[lcx - lw * 0.26, 1.55, -0.58]}><boxGeometry args={[0.7, 1.2, 0.06]} /><meshStandardMaterial color="#475569" /></mesh>
+      <mesh position={[left.x1 - 1.1, 3.2, -1.6]}><cylinderGeometry args={[0.04, 0.04, 6.4, 6]} /><meshStandardMaterial color="#e2e8f0" /></mesh>
+      <mesh position={[left.x1 - 0.55, 5.6, -1.6]}><boxGeometry args={[1.1, 0.7, 0.03]} /><meshStandardMaterial color="#38bdf8" emissive="#0ea5e9" emissiveIntensity={0.3} /></mesh>
+
+      {/* 右：桔梗女學院（紅磚歐式校舍＋鐘塔） */}
+      <mesh position={[rcx, BOT / 2 - 0.6, -0.07]}><boxGeometry args={[rw, -BOT, DEPTH]} /><meshStandardMaterial color="#9f4a58" roughness={0.85} /></mesh>
+      <mesh position={[rcx, -1.0, h.z - 0.02]}><boxGeometry args={[rw + 0.16, 0.28, 0.2]} /><meshStandardMaterial color="#fbcfe8" /></mesh>
+      {windows(rcx, rw, '#fde68a', '#fcd34d')}
+      <mesh position={[rcx, -1.75, h.z - 0.1]}><planeGeometry args={[Math.min(5.2, rw * 0.65), 0.9]} /><meshBasicMaterial map={kikyoSign} /></mesh>
+      {/* 桔梗：石欄杆、鐘塔、花拱 */}
+      {Array.from({ length: rfCount }, (_, i) => (
+        <mesh key={`bp${i}`} position={[right.x0 + 0.35 + (i * (rw - 0.7)) / (rfCount - 1), 0.42, -h.z + 0.3]}>
+          <cylinderGeometry args={[0.1, 0.13, 0.84, 8]} /><meshStandardMaterial color="#fde7f0" />
+        </mesh>
+      ))}
+      <mesh position={[rcx, 0.9, -h.z + 0.3]}><boxGeometry args={[rw - 0.2, 0.14, 0.26]} /><meshStandardMaterial color="#fbcfe8" /></mesh>
+      <mesh position={[rcx + rw * 0.14, 2.2, 0]}><boxGeometry args={[1.5, 2.4, 1.6]} /><meshStandardMaterial color="#f9a8d4" /></mesh>
+      <mesh position={[rcx + rw * 0.24, 4.6, -1.6]}><boxGeometry args={[2.0, 7.4, 1.8]} /><meshStandardMaterial color="#a8445a" /></mesh>
+      <mesh position={[rcx + rw * 0.24, 8.9, -1.6]}><coneGeometry args={[1.5, 2.2, 4]} /><meshStandardMaterial color="#f472b6" /></mesh>
+      <mesh position={[rcx + rw * 0.24, 6.0, -0.68]}><circleGeometry args={[0.7, 28]} /><meshBasicMaterial color="#fff7ed" /></mesh>
+      <mesh ref={clockHand} position={[rcx + rw * 0.24, 6.0, -0.66]}><boxGeometry args={[0.07, 0.55, 0.02]} /><meshBasicMaterial color="#7f1d3f" /></mesh>
+      <mesh position={[rcx + rw * 0.1, 3.4, -1.0]}><torusGeometry args={[0.55, 0.12, 8, 18, Math.PI]} /><meshStandardMaterial color="#fb7185" /></mesh>
+
+      {/* 兩校之間的深淵：遠處延伸至視野外的城鎮剪影 */}
+      {[-52, -38, -26, -16, 16, 26, 38, 52].map((x, i) => (
+        <mesh key={`far${i}`} position={[x, -20 + (i % 3) * 2.5, -34 - (i % 2) * 5]}><boxGeometry args={[7 + (i % 3), 48 + (i % 4) * 5, 3]} /><meshStandardMaterial color={i % 2 ? '#3b1d36' : '#2a1530'} /></mesh>
       ))}
     </>
   )
 }
-function ArisaDecor({ stage }: { stage: StageDef }) {
-  const h = stage.half
-  const ring = useRef<THREE.Mesh>(null)
-  useFrame((_, dt) => { if (ring.current) ring.current.rotation.z += dt * 0.45 })
-  return (
-    <>
-      <mesh position={[0, -2.0, 0]}><cylinderGeometry args={[h.x * 0.9, h.x * 0.35, 3.0, 10]} /><meshStandardMaterial color="#064e3b" /></mesh>
-      <mesh ref={ring} position={[0, 6.2, -14]}>
-        <torusGeometry args={[5.2, 0.16, 12, 32]} />
-        <meshBasicMaterial color="#34d399" transparent opacity={0.55} />
-      </mesh>
-    </>
-  )
-}
 
-function AnimeGameDecor({ stage }: { stage: StageDef }) {
-  const h = stage.half
-  const spin = useRef<THREE.Group>(null)
-  const spin2 = useRef<THREE.Mesh>(null)
-  useFrame((_, dt) => {
-    if (spin.current) spin.current.rotation.z += dt * 0.45
-    if (spin2.current) spin2.current.rotation.y += dt * 0.65
-  })
-
-  switch (stage.id) {
-    case 'chihiro': // 鍛刀工坊：雙鍛造爐柱＋巨型紅黑妖刀剪影
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.85, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#271216" /></mesh>
-          {[-7, 7].map((x, i) => (
-            <group key={i} position={[x, 2.0, -11]}>
-              <mesh><boxGeometry args={[2.4, 7.5, 2.0]} /><meshStandardMaterial color="#18181b" /></mesh>
-              <mesh position={[0, -1.2, 1.1]}><boxGeometry args={[1.4, 1.8, 0.3]} /><meshBasicMaterial color="#ef4444" /></mesh>
-            </group>
-          ))}
-          <group ref={spin} position={[0, 6.2, -14]}>
-            <mesh rotation={[0, 0, -0.45]}><boxGeometry args={[11, 0.45, 0.3]} /><meshStandardMaterial color="#18181b" emissive="#ef4444" emissiveIntensity={0.45} /></mesh>
-            <mesh rotation={[0, 0, 0.45]}><boxGeometry args={[11, 0.45, 0.3]} /><meshStandardMaterial color="#7f1d1d" emissive="#f87171" emissiveIntensity={0.45} /></mesh>
-          </group>
-        </>
-      )
-    case 'ichi': // 魔法荒野：斜插冰晶＋懸浮旋轉八面體魔石
-      return (
-        <>
-          <mesh position={[0, -2.1, 0]}><cylinderGeometry args={[h.x * 0.9, h.x * 0.5, 3.0, 6]} /><meshStandardMaterial color="#0f172a" /></mesh>
-          {[-9, -4.5, 4.5, 9].map((x, i) => (
-            <mesh key={i} position={[x, 2.5 + (i % 2) * 1.5, -12]} rotation={[0.1, 0, (i - 1.5) * 0.18]}>
-              <coneGeometry args={[1.4, 7.5, 5]} />
-              <meshStandardMaterial color="#0c4a6e" emissive="#38bdf8" emissiveIntensity={0.4} transparent opacity={0.85} />
-            </mesh>
-          ))}
-          <mesh ref={spin2} position={[0, 6.8, -14]}>
-            <octahedronGeometry args={[2.8, 0]} />
-            <meshStandardMaterial color="#38bdf8" emissive="#818cf8" emissiveIntensity={0.7} wireframe />
-          </mesh>
-        </>
-      )
-    case 'ruri': // 教室天台：校舍屋頂護欄＋水塔＋積雨雲
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.9, 2.8, h.z * 1.5]} /><meshStandardMaterial color="#334155" /></mesh>
-          <mesh position={[7.5, 3.8, -11]}><cylinderGeometry args={[1.8, 1.8, 4.2, 12]} /><meshStandardMaterial color="#475569" /></mesh>
-          <mesh position={[7.5, 6.2, -11]}><coneGeometry args={[2.0, 1.4, 12]} /><meshStandardMaterial color="#0f766e" /></mesh>
-          {[-6, -2, 3].map((x, i) => (
-            <mesh key={i} position={[x, 7.2 + (i % 2) * 0.9, -15]}>
-              <sphereGeometry args={[2.1, 12, 10]} />
-              <meshStandardMaterial color="#e2e8f0" emissive="#34d399" emissiveIntensity={0.2} />
-            </mesh>
-          ))}
-        </>
-      )
-    case 'nona': // 魔法監察局：巨型交叉魔針與旋轉齒輪環
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.8, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#2e1065" /></mesh>
-          <mesh position={[-7.5, 4.2, -12]} rotation={[0, 0, -0.32]}><cylinderGeometry args={[0.25, 0.08, 12, 8]} /><meshStandardMaterial color="#e2e8f0" emissive="#e879f9" emissiveIntensity={0.4} /></mesh>
-          <mesh position={[7.5, 4.2, -12]} rotation={[0, 0, 0.32]}><cylinderGeometry args={[0.25, 0.08, 12, 8]} /><meshStandardMaterial color="#e2e8f0" emissive="#e879f9" emissiveIntensity={0.4} /></mesh>
-          <group ref={spin} position={[0, 6.2, -15]}>
-            <mesh><torusGeometry args={[4.4, 0.14, 10, 24]} /><meshBasicMaterial color="#f0abfc" transparent opacity={0.6} /></mesh>
-            <mesh rotation={[0, 0, 0.78]}><boxGeometry args={[8.4, 0.12, 0.12]} /><meshBasicMaterial color="#e879f9" /></mesh>
-          </group>
-        </>
-      )
-    case 'gojo': // 涉谷地下鐵：拱形隧道穹頂＋無量空處虛式「茈」球體
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.9, 2.8, h.z * 1.5]} /><meshStandardMaterial color="#1e1b4b" /></mesh>
-          {[-9, -3, 3, 9].map((x, i) => (
-            <mesh key={i} position={[x, 3.0, -11]}>
-              <cylinderGeometry args={[0.55, 0.55, 10, 10]} />
-              <meshStandardMaterial color="#312e81" emissive="#818cf8" emissiveIntensity={0.25} />
-            </mesh>
-          ))}
-          <group ref={spin} position={[0, 6.5, -14]}>
-            <mesh><sphereGeometry args={[2.2, 20, 20]} /><meshBasicMaterial color="#a855f7" transparent opacity={0.65} /></mesh>
-            <mesh><torusGeometry args={[3.4, 0.14, 12, 32]} /><meshBasicMaterial color="#38bdf8" /></mesh>
-            <mesh rotation={[0.5, 0.4, 0]}><torusGeometry args={[4.2, 0.1, 12, 32]} /><meshBasicMaterial color="#f43f5e" /></mesh>
-          </group>
-        </>
-      )
-    case 'deku': // 雄英訓練場 γ：工業鋼桁架塔與煙囪管線
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.85, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#1e293b" /></mesh>
-          {[-8.5, -2.5, 4.5, 9.5].map((x, i) => (
-            <group key={i} position={[x, 1.5 + i * 0.9, -12 - (i % 2) * 2]}>
-              <mesh><boxGeometry args={[2.8, 7 + i * 1.8, 2.4]} /><meshStandardMaterial color="#334155" /></mesh>
-              <mesh position={[0, 2.5, 1.25]}><boxGeometry args={[1.8, 0.35, 0.2]} /><meshBasicMaterial color="#22c55e" /></mesh>
-            </group>
-          ))}
-        </>
-      )
-    case 'yodaka': // 忍事暗夜屋簷：和風天守閣瓦頂＋巨大滿月
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.85, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#0f172a" /></mesh>
-          <mesh position={[0, 7.2, -18]}><circleGeometry args={[4.6, 32]} /><meshBasicMaterial color="#e2e8f0" /></mesh>
-          {[-7.5, 7.5].map((x, i) => (
-            <group key={i} position={[x, 2.2, -11]}>
-              <mesh><boxGeometry args={[3.8, 5.2, 2.2]} /><meshStandardMaterial color="#1e293b" /></mesh>
-              <mesh position={[0, 3.3, 0]} rotation={[0, Math.PI / 4, 0]}><coneGeometry args={[3.4, 2.2, 4]} /><meshStandardMaterial color="#020617" /></mesh>
-            </group>
-          ))}
-        </>
-      )
-    case 'saki': // 初星學園 LIVE：舞台燈光桁架＋雙巨型音響＋聚光燈柱
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.9, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#4c0519" /></mesh>
-          {[-9, 9].map((x, i) => (
-            <group key={i} position={[x, 3.2, -11]}>
-              <mesh><boxGeometry args={[3.2, 7.0, 2.0]} /><meshStandardMaterial color="#1e1b4b" /></mesh>
-              <mesh position={[0, 1.2, 1.05]}><torusGeometry args={[0.9, 0.18, 10, 24]} /><meshBasicMaterial color="#f43f5e" /></mesh>
-              <mesh position={[0, -1.4, 1.05]}><torusGeometry args={[1.1, 0.18, 10, 24]} /><meshBasicMaterial color="#fde047" /></mesh>
-            </group>
-          ))}
-          {[-4, 0, 4].map((x, i) => (
-            <mesh key={i} position={[x, 6.5, -14]} rotation={[0, 0, (i - 1) * 0.25]}>
-              <coneGeometry args={[2.2, 11, 12, 1, true]} />
-              <meshBasicMaterial color={i === 1 ? '#fde047' : '#fb7185'} transparent opacity={0.18} side={THREE.DoubleSide} />
-            </mesh>
-          ))}
-        </>
-      )
-    case 'spe': // 東京競馬場：草地圍欄＋終點大拱門
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.95, 2.8, h.z * 1.5]} /><meshStandardMaterial color="#14532d" /></mesh>
-          {[-9, -4.5, 0, 4.5, 9].map((x, i) => (
-            <mesh key={i} position={[x, 0.4, -7.5]}><boxGeometry args={[0.3, 1.8, 0.3]} /><meshStandardMaterial color="#ffffff" /></mesh>
-          ))}
-          <mesh position={[0, 0.9, -7.5]}><boxGeometry args={[22, 0.25, 0.25]} /><meshStandardMaterial color="#ffffff" /></mesh>
-          <mesh position={[0, 6.4, -13]}><torusGeometry args={[6.2, 0.35, 10, 32, Math.PI]} /><meshStandardMaterial color="#c084fc" emissive="#c084fc" emissiveIntensity={0.4} /></mesh>
-        </>
-      )
-    case 'kaoruko': // 甜點街角：歐風咖啡遮雨棚與粉色花拱門
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.85, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#500724" /></mesh>
-          {[-7, 7].map((x, i) => (
-            <group key={i} position={[x, 3.2, -12]}>
-              <mesh><boxGeometry args={[4.0, 6.5, 2.0]} /><meshStandardMaterial color="#831843" /></mesh>
-              <mesh position={[0, 1.5, 1.4]} rotation={[0.45, 0, 0]}><boxGeometry args={[4.2, 0.3, 1.6]} /><meshStandardMaterial color="#fbcfe8" /></mesh>
-            </group>
-          ))}
-          <mesh position={[0, 5.5, -14]}><torusGeometry args={[4.8, 0.45, 12, 24, Math.PI]} /><meshStandardMaterial color="#f9a8d4" /></mesh>
-        </>
-      )
-    case 'stelle': // 星穹列車：流線型星海列車頭剪影＋金色行星環
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.9, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#1e293b" /></mesh>
-          <mesh position={[-3, 3.2, -13]} rotation={[0, 0, Math.PI / 2]}><capsuleGeometry args={[1.6, 10, 8, 16]} /><meshStandardMaterial color="#334155" emissive="#38bdf8" emissiveIntensity={0.25} /></mesh>
-          <mesh position={[7, 7.2, -17]}><sphereGeometry args={[2.6, 20, 20]} /><meshStandardMaterial color="#facc15" emissive="#ca8a04" emissiveIntensity={0.35} /></mesh>
-          <mesh position={[7, 7.2, -17]} rotation={[1.1, 0.3, 0]}><torusGeometry args={[4.4, 0.16, 10, 32]} /><meshBasicMaterial color="#fde68a" /></mesh>
-        </>
-      )
-    case 'lumine': // 風起地七天神像：巨型翡翠樹冠＋風元素共鳴環
-      return (
-        <>
-          <mesh position={[0, -2.1, 0]}><cylinderGeometry args={[h.x * 0.92, h.x * 0.45, 3.0, 12]} /><meshStandardMaterial color="#134e4a" /></mesh>
-          <mesh position={[0, 3.2, -14]}><cylinderGeometry args={[1.3, 2.1, 9.0, 10]} /><meshStandardMaterial color="#78350f" /></mesh>
-          {[-3.2, 0, 3.2].map((x, i) => (
-            <mesh key={i} position={[x, 8.2 + (i === 1 ? 1.2 : 0), -14]}>
-              <sphereGeometry args={[3.4, 14, 12]} />
-              <meshStandardMaterial color="#16a34a" emissive="#5eead4" emissiveIntensity={0.2} />
-            </mesh>
-          ))}
-          <mesh ref={spin2} position={[0, 4.5, -11]}><torusGeometry args={[2.8, 0.12, 10, 32]} /><meshBasicMaterial color="#fde047" transparent opacity={0.7} /></mesh>
-        </>
-      )
-    case 'miyabi': // 新艾利都空洞：懸浮六角形以太晶體陣列與裂隙球
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><cylinderGeometry args={[h.x * 0.9, h.x * 0.3, 3.0, 6]} /><meshStandardMaterial color="#0f172a" /></mesh>
-          {[-8, -3.5, 3.5, 8].map((x, i) => (
-            <mesh key={i} position={[x, 2.5 + i * 0.8, -11]} rotation={[0.2, 0.4, 0.2]}>
-              <boxGeometry args={[1.8, 5.5, 1.8]} />
-              <meshStandardMaterial color="#164e63" emissive="#22d3ee" emissiveIntensity={0.5} />
-            </mesh>
-          ))}
-          <mesh ref={spin2} position={[0, 6.2, -14]}>
-            <icosahedronGeometry args={[3.0, 0]} />
-            <meshBasicMaterial color="#22d3ee" wireframe />
-          </mesh>
-        </>
-      )
-    case 'rover': // 瑝瓏今州城：雙側飛簷牌樓柱＋旋轉聲骸金色星環
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.9, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#1e293b" /></mesh>
-          {[-8.5, 8.5].map((x, i) => (
-            <group key={i} position={[x, 3.2, -12]}>
-              <mesh><cylinderGeometry args={[0.6, 0.7, 7.5, 8]} /><meshStandardMaterial color="#334155" /></mesh>
-              <mesh position={[0, 3.9, 0]}><boxGeometry args={[4.4, 0.6, 1.8]} /><meshStandardMaterial color="#ca8a04" /></mesh>
-            </group>
-          ))}
-          <group ref={spin} position={[0, 6.4, -14]}>
-            <mesh><torusGeometry args={[3.8, 0.14, 10, 32]} /><meshBasicMaterial color="#facc15" /></mesh>
-            <mesh rotation={[0, 0, Math.PI / 4]}><boxGeometry args={[5.4, 0.14, 0.14]} /><meshBasicMaterial color="#fde047" /></mesh>
-          </group>
-        </>
-      )
-    case 'rapi': // 地面奪回戰壕：鋼鐵碉堡與雙重砲塔剪影
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.9, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#27272a" /></mesh>
-          {[-8, 8].map((x, i) => (
-            <group key={i} position={[x, 2.4, -11]}>
-              <mesh><boxGeometry args={[4.2, 5.2, 2.8]} /><meshStandardMaterial color="#3f3f46" /></mesh>
-              <mesh position={[x > 0 ? -1.8 : 1.8, 1.4, 0]} rotation={[0, 0, x > 0 ? 0.35 : -0.35]}>
-                <cylinderGeometry args={[0.28, 0.35, 3.8, 8]} />
-                <meshStandardMaterial color="#18181b" emissive="#ef4444" emissiveIntensity={0.4} />
-              </mesh>
-            </group>
-          ))}
-        </>
-      )
-    case 'kotone': // 初星黃金街頭舞台：巨大五角星霓虹燈牌＋雙側聚光燈柱
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.9, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#422006" /></mesh>
-          <group ref={spin} position={[0, 6.2, -14]}>
-            <mesh><torusGeometry args={[3.8, 0.2, 10, 5]} /><meshBasicMaterial color="#facc15" /></mesh>
-            <mesh><octahedronGeometry args={[1.4, 0]} /><meshStandardMaterial color="#fde047" emissive="#facc15" emissiveIntensity={0.7} /></mesh>
-          </group>
-          {[-8.5, 8.5].map((x, i) => (
-            <mesh key={i} position={[x, 3.5, -12]}><boxGeometry args={[1.8, 7.5, 1.8]} /><meshStandardMaterial color="#713f12" emissive="#facc15" emissiveIntensity={0.25} /></mesh>
-          ))}
-        </>
-      )
-    case 'hutao': // 往生堂無妄坡：朱紅燈籠柱＋幽冥鬼火環
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.85, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#271216" /></mesh>
-          {[-7.5, 7.5].map((x, i) => (
-            <group key={i} position={[x, 3.2, -11]}>
-              <mesh><cylinderGeometry args={[0.35, 0.45, 7.5, 8]} /><meshStandardMaterial color="#18181b" /></mesh>
-              <mesh position={[0, 2.6, 0.8]}><sphereGeometry args={[0.9, 12, 12]} /><meshStandardMaterial color="#ef4444" emissive="#f97316" emissiveIntensity={0.75} /></mesh>
-            </group>
-          ))}
-          <mesh ref={spin2} position={[0, 6.5, -14]}>
-            <torusGeometry args={[3.2, 0.14, 10, 24]} />
-            <meshBasicMaterial color="#ef4444" transparent opacity={0.7} />
-          </mesh>
-        </>
-      )
-    case 'seija': // 輝針城・逆轉天守：倒懸城樓屋簷與緋紅圓月
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.85, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#4c0519" /></mesh>
-          <mesh position={[0, 7.5, -18]}><circleGeometry args={[4.5, 24]} /><meshBasicMaterial color="#e11d48" transparent opacity={0.45} /></mesh>
-          <mesh position={[0, 8.2, -13]} rotation={[Math.PI, 0, 0]}><coneGeometry args={[7.5, 3.6, 4]} /><meshStandardMaterial color="#881337" emissive="#f43f5e" emissiveIntensity={0.2} /></mesh>
-        </>
-      )
-    case 'youmu': // 白玉樓・西行妖櫻：巨大幽冥櫻花樹＋石燈籠
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.85, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#064e3b" /></mesh>
-          <mesh position={[0, 6.5, -18]}><circleGeometry args={[3.6, 24]} /><meshBasicMaterial color="#d1fae5" transparent opacity={0.45} /></mesh>
-          {[-8.5, 8.5].map((x, i) => (
-            <group key={i} position={[x, 3.2, -12]}>
-              <mesh position={[0, -1, 0]}><cylinderGeometry args={[0.5, 0.7, 4.5, 8]} /><meshStandardMaterial color="#451a03" /></mesh>
-              <mesh position={[0, 2.4, 0]}><sphereGeometry args={[3.1, 12, 10]} /><meshStandardMaterial color="#f9a8d4" emissive="#fbcfe8" emissiveIntensity={0.25} /></mesh>
-            </group>
-          ))}
-        </>
-      )
-    case 'luigi': // 路易吉鬼屋大廳：暗紫石柱＋幽靈彎月＋綠光吊燈
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.85, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#2e1065" /></mesh>
-          {[-8, 8].map((x, i) => (
-            <mesh key={i} position={[x, 3.5, -12]}><boxGeometry args={[1.8, 8.5, 1.8]} /><meshStandardMaterial color="#3b0764" emissive="#a855f7" emissiveIntensity={0.2} /></mesh>
-          ))}
-          <mesh position={[6, 8, -18]}><circleGeometry args={[3.2, 24]} /><meshBasicMaterial color="#fef08a" transparent opacity={0.5} /></mesh>
-        </>
-      )
-    case 'blinky': // 幽靈重生中樞：霓虹藍迷宮圍牆與能量豆
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.85, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#0f172a" /></mesh>
-          {[-7, 0, 7].map((x, i) => (
-            <mesh key={i} position={[x, 3.5, -13]}><boxGeometry args={[4.2, 0.6, 0.6]} /><meshStandardMaterial color="#2563eb" emissive="#3b82f6" emissiveIntensity={0.75} /></mesh>
-          ))}
-        </>
-      )
-    case 'diddy': // 叢林礦車軌道：木橋支架＋熱帶棕櫚
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.85, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#451a03" /></mesh>
-          {[-7, 7].map((x, i) => (
-            <group key={i} position={[x, 2.5, -12]}>
-              <mesh><cylinderGeometry args={[0.45, 0.6, 6.5, 8]} /><meshStandardMaterial color="#78350f" /></mesh>
-              <mesh position={[0, 3.2, 0]}><sphereGeometry args={[2.4, 10, 8]} /><meshStandardMaterial color="#15803d" /></mesh>
-            </group>
-          ))}
-        </>
-      )
-    case 'creeper': // Minecraft 地底礦坑：方塊礦脈與橡木礦道支架
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.85, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#14532d" /></mesh>
-          {[-8, 8].map((x, i) => (
-            <mesh key={i} position={[x, 3.5, -12]}><boxGeometry args={[1.4, 8, 1.4]} /><meshStandardMaterial color="#78350f" /></mesh>
-          ))}
-          <mesh position={[0, 7.2, -12]}><boxGeometry args={[17.5, 1.2, 1.2]} /><meshStandardMaterial color="#92400e" /></mesh>
-        </>
-      )
-    case 'chuck': // 豬豬木頭堡壘：雙側木石高塔
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.85, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#713f12" /></mesh>
-          {[-7.5, 7.5].map((x, i) => (
-            <group key={i} position={[x, 3.2, -12]}>
-              <mesh><boxGeometry args={[2.2, 6.5, 2.2]} /><meshStandardMaterial color="#92400e" /></mesh>
-              <mesh position={[0, 4.2, 0]}><coneGeometry args={[1.8, 2.0, 4]} /><meshStandardMaterial color="#b45309" /></mesh>
-            </group>
-          ))}
-        </>
-      )
-    case 'suzuka': // 阪神競馬場彎道：綠草柵欄與夜賽探照燈塔
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.85, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#14532d" /></mesh>
-          {[-8.5, 8.5].map((x, i) => (
-            <group key={i} position={[x, 4, -13]}>
-              <mesh><cylinderGeometry args={[0.25, 0.35, 8.5, 8]} /><meshStandardMaterial color="#334155" /></mesh>
-              <mesh position={[0, 4.4, 0.4]}><boxGeometry args={[1.8, 0.9, 0.6]} /><meshStandardMaterial color="#fef08a" emissive="#fde047" emissiveIntensity={0.85} /></mesh>
-            </group>
-          ))}
-        </>
-      )
-    case 'firefly': // 匹諾康尼流夢礁：金色巨型齒輪與霓虹建築
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.85, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#0f172a" /></mesh>
-          <mesh ref={spin2} position={[0, 6.2, -15]}>
-            <torusGeometry args={[3.8, 0.25, 8, 16]} />
-            <meshStandardMaterial color="#f59e0b" emissive="#fb923c" emissiveIntensity={0.45} />
-          </mesh>
-        </>
-      )
-    case 'ellen': // 光映廣場・維多利亞家政：都會霓虹招牌與拱門
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.85, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#1e293b" /></mesh>
-          {[-8, 8].map((x, i) => (
-            <mesh key={i} position={[x, 4, -12]}><boxGeometry args={[2.2, 8, 2]} /><meshStandardMaterial color="#0f172a" emissive={i === 0 ? '#ef4444' : '#38bdf8'} emissiveIntensity={0.35} /></mesh>
-          ))}
-        </>
-      )
-    case 'jinhsi': // 乘霄山・盤龍崖：蒼茫山巒與金龍光環
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.85, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#1e293b" /></mesh>
-          {[-8, 8].map((x, i) => (
-            <mesh key={i} position={[x, 2.8, -14]}><coneGeometry args={[4.2, 8.5, 5]} /><meshStandardMaterial color="#334155" /></mesh>
-          ))}
-          <mesh ref={spin2} position={[0, 6.6, -15]}>
-            <torusGeometry args={[3.4, 0.16, 10, 28]} />
-            <meshBasicMaterial color="#fde047" transparent opacity={0.7} />
-          </mesh>
-        </>
-      )
-    case 'anis': // 方舟指揮官前哨站：鋼鐵堡壘壁壘與戰術燈塔
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.85, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#27272a" /></mesh>
-          {[-8, 8].map((x, i) => (
-            <mesh key={i} position={[x, 3.6, -12]}><boxGeometry args={[2.8, 7.6, 2.4]} /><meshStandardMaterial color="#3f3f46" emissive="#f59e0b" emissiveIntensity={0.2} /></mesh>
-          ))}
-        </>
-      )
-    case 'erika': // 亞雷斯達王城大殿：皇家金框柱與藍紫旗幟
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.85, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#1e1b4b" /></mesh>
-          {[-7.5, 7.5].map((x, i) => (
-            <mesh key={i} position={[x, 3.8, -12]}><boxGeometry args={[1.6, 8, 1.6]} /><meshStandardMaterial color="#312e81" emissive="#818cf8" emissiveIntensity={0.25} /></mesh>
-          ))}
-        </>
-      )
-    case 'vaus': // 打磚塊霓虹矩陣：浮空七彩能量磚塊陣列
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.85, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#020617" /></mesh>
-          {[-6, -3, 0, 3, 6].map((x, i) => (
-            <mesh key={i} position={[x, 6.8, -12]}><boxGeometry args={[2.3, 0.9, 0.9]} /><meshStandardMaterial color={['#ef4444', '#facc15', '#22c55e', '#38bdf8', '#a855f7'][i]} emissive={['#ef4444', '#facc15', '#22c55e', '#38bdf8', '#a855f7'][i]} emissiveIntensity={0.5} /></mesh>
-          ))}
-        </>
-      )
-    case 'akira': // 鄉間通學小路：校門磚柱與兩側盛開櫻花樹
-    default:
-      return (
-        <>
-          <mesh position={[0, -2.0, 0]}><boxGeometry args={[h.x * 1.85, 2.8, h.z * 1.4]} /><meshStandardMaterial color="#334155" /></mesh>
-          {[-5.5, 5.5].map((x, i) => (
-            <mesh key={i} position={[x, 2.4, -11]}><boxGeometry args={[1.6, 5.6, 1.6]} /><meshStandardMaterial color="#9f1239" /></mesh>
-          ))}
-          {[-9.5, 9.5].map((x, i) => (
-            <group key={i} position={[x, 3.0, -13]}>
-              <mesh position={[0, -1.2, 0]}><cylinderGeometry args={[0.5, 0.7, 4.5, 8]} /><meshStandardMaterial color="#78350f" /></mesh>
-              <mesh position={[0, 2.2, 0]}><sphereGeometry args={[2.9, 12, 10]} /><meshStandardMaterial color="#f472b6" emissive="#fbcfe8" emissiveIntensity={0.25} /></mesh>
-            </group>
-          ))}
-        </>
-      )
-  }
-}
-
-/** 各場地獨特風格、3D 紋理立體底座與遠景建築 */
 export function StageDecor({ stage }: { stage: StageDef }) {
   const { theme } = stage
   return (
     <>
+      <StageBackdrop stage={stage} />
       {stage.id === 'reimu' ? <ReimuDecor stage={stage} />
         : stage.id === 'marisa' ? <MarisaDecor stage={stage} />
         : stage.id === 'tetro' ? <TetroDecor stage={stage} />
@@ -1272,10 +1016,9 @@ export function StageDecor({ stage }: { stage: StageDef }) {
         : stage.id === 'ben' ? <TomBenDecor stage={stage} lab />
         : stage.id === 'crossy' ? <CrossyDecor stage={stage} />
         : stage.id === 'red' ? <RedDecor stage={stage} />
-        : stage.id === 'steve' ? <SteveDecor stage={stage} />
-        : stage.id === 'arisa' ? <ArisaDecor stage={stage} />
-        : <AnimeGameDecor stage={stage} />}
-      <gridHelper args={[80, 40, theme.gridColor1, theme.gridColor2]} position={[0, -14, 0]} />
+        : stage.id === 'kaoruko' ? <SchoolsDecor stage={stage} />
+        : <UpgradedAnimeDecor stage={stage} />}
+      {biomeOf(stage.id) === 'cyber' && <gridHelper args={[280, 110, theme.gridColor1, theme.gridColor2]} position={[0, -16, 0]} />}
     </>
   )
 }

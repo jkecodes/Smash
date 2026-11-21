@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { resolveStage, type StageForm, type StageId } from '../game/stages'
+import { groundSegments, resolveStage, type StageForm, type StageId } from '../game/stages'
 
 /**
  * 每個對戰場地的專屬 16:9 預覽縮圖（含實際層板配置 ＋ 場地主題插畫）。
@@ -16,8 +16,7 @@ export function StagePreview({ id, form = 'normal', className = '' }: { id: Stag
           </radialGradient>
         </defs>
         <rect width="160" height="80" fill={`url(#rbg-${uid})`} />
-        <rect x="26" y="62" width="108" height="8" rx="2" fill="#1e293b" stroke="#fde047" strokeWidth="1.2" opacity="0.5" />
-        <text x="80" y="54" textAnchor="middle" fontSize="48" fontWeight="900" fontFamily="sans-serif" fill="#fde047" stroke="#000000" strokeWidth="2.5">
+        <text x="80" y="58" textAnchor="middle" fontSize="48" fontWeight="900" fontFamily="sans-serif" fill="#fde047" stroke="#000000" strokeWidth="2.5">
           ?
         </text>
       </svg>
@@ -26,8 +25,10 @@ export function StagePreview({ id, form = 'normal', className = '' }: { id: Stag
   const st = resolveStage(id, form)
   const { theme } = st
 
-  // 將世界座標 X (-12..12) / Y (-2..8) 映設到 160x80 SVG 畫布
-  const toX = (wx: number) => 80 + wx * 5.2
+  // 依場地實際寬度自適應水平映射至 160x80 SVG 畫布，支援廣闊與多島地圖
+  const maxX = Math.max(12.5, st.walkOff ? 17.5 : st.half.x + 1.8)
+  const sx = 72 / maxX
+  const toX = (wx: number) => 80 + wx * sx
   const toY = (wy: number) => 63 - wy * 6.5
 
   return (
@@ -277,10 +278,13 @@ export function StagePreview({ id, form = 'normal', className = '' }: { id: Stag
         </g>
       )}
       {id === 'kaoruko' && (
-        <g opacity="0.85">
-          <path d="M 48 62 A 32 28 0 0 1 112 62" fill="none" stroke="#f9a8d4" strokeWidth="3" />
-          <rect x="22" y="34" width="18" height="28" fill="#831843" stroke="#fbcfe8" strokeWidth="1" />
-          <rect x="120" y="34" width="18" height="28" fill="#831843" stroke="#fbcfe8" strokeWidth="1" />
+        <g opacity="0.92">
+          <rect x="10" y="62" width="58" height="40" fill="#cbd5e1" stroke="#e0f2fe" strokeWidth="1" />
+          <rect x="92" y="62" width="58" height="40" fill="#9f4a58" stroke="#fbcfe8" strokeWidth="1" />
+          <rect x="22" y="48" width="9" height="14" fill="#e2e8f0" />
+          <rect x="128" y="30" width="12" height="32" fill="#a8445a" stroke="#fbcfe8" strokeWidth="0.8" />
+          <path d="M 126 30 L 134 20 L 142 30 Z" fill="#f472b6" />
+          <rect x="70" y="52" width="20" height="3" fill="#f9a8d4" />
         </g>
       )}
       {id === 'stelle' && (
@@ -476,10 +480,14 @@ export function StagePreview({ id, form = 'normal', className = '' }: { id: Stag
       {st.platforms.map((p, i) => {
         const px = toX(p.x - p.w / 2)
         const py = toY(p.y)
-        const pw = p.w * 5.2
+        const pw = p.w * sx
         return (
           <g key={i}>
-            <rect x={px} y={py} width={pw} height="3.5" rx="1.5" fill={p.edgeColor ?? theme.platEdgeColor} />
+            {p.tilt ? (
+              <line x1={toX(p.x - p.w / 2)} y1={toY(p.y - p.tilt * p.w / 2)} x2={toX(p.x + p.w / 2)} y2={toY(p.y + p.tilt * p.w / 2)} stroke={p.edgeColor ?? theme.platEdgeColor} strokeWidth="3.5" strokeLinecap="round" />
+            ) : (
+              <rect x={px} y={py} width={pw} height="3.5" rx="1.5" fill={p.edgeColor ?? theme.platEdgeColor} />
+            )}
             {p.move && (
               <circle cx={toX(p.x)} cy={py - 3.5} r="1.8" fill="#fde047" />
             )}
@@ -487,24 +495,79 @@ export function StagePreview({ id, form = 'normal', className = '' }: { id: Stag
         )
       })}
 
-      {/* 主舞台地面 */}
-      <rect
-        x={toX(-st.half.x)}
-        y={63}
-        width={st.half.x * 2 * 5.2}
-        height="11"
-        rx="2"
-        fill={theme.mainColor}
-        stroke={theme.edgeColor}
-        strokeWidth="1.5"
-      />
-      <rect
-        x={toX(-st.half.x)}
-        y={63}
-        width={st.half.x * 2 * 5.2}
-        height="3"
-        fill={theme.surfaceColor}
-      />
+      {/* 地面斜坡地形 */}
+      {(st.slopes ?? []).map((sl, i) => (
+        <g key={`sl-${i}`}>
+          <polygon
+            points={`${toX(sl.x0)},63 ${toX(sl.x1)},63 ${toX(sl.x1)},${toY(sl.y1)} ${toX(sl.x0)},${toY(sl.y0)}`}
+            fill={theme.mainColor}
+          />
+          <line
+            x1={toX(sl.x0)}
+            y1={toY(sl.y0)}
+            x2={toX(sl.x1)}
+            y2={toY(sl.y1)}
+            stroke={theme.surfaceColor}
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+          <line
+            x1={toX(sl.x0)}
+            y1={toY(sl.y0) + 1}
+            x2={toX(sl.x1)}
+            y2={toY(sl.y1) + 1}
+            stroke={theme.edgeColor}
+            strokeWidth="0.9"
+            opacity="0.7"
+          />
+        </g>
+      ))}
+
+      {/* 實心方塊地形 */}
+      {(st.solids ?? []).map((s, i) => (
+        <g key={`so-${i}`}>
+          <rect
+            x={toX(s.x - s.w / 2)}
+            y={toY(s.y + s.h)}
+            width={s.w * sx}
+            height={s.h * 6.5}
+            rx="1"
+            fill={s.color ?? theme.mainColor}
+            stroke={s.edgeColor ?? theme.edgeColor}
+            strokeWidth="0.9"
+          />
+          <rect
+            x={toX(s.x - s.w / 2)}
+            y={toY(s.y + s.h)}
+            width={s.w * sx}
+            height="2"
+            fill={theme.surfaceColor}
+          />
+        </g>
+      ))}
+
+      {/* 主舞台地面（支援含缺口之雙島／三島分段） */}
+      {groundSegments(st).map((sg, i) => (
+        <g key={`sg-${i}`}>
+          <rect
+            x={toX(sg.x0)}
+            y={63}
+            width={(sg.x1 - sg.x0) * sx}
+            height="11"
+            rx="2"
+            fill={theme.mainColor}
+            stroke={theme.edgeColor}
+            strokeWidth="1.5"
+          />
+          <rect
+            x={toX(sg.x0)}
+            y={63}
+            width={(sg.x1 - sg.x0) * sx}
+            height="3"
+            fill={theme.surfaceColor}
+          />
+        </g>
+      ))}
     </svg>
   )
 }

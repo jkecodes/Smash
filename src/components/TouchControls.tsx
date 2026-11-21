@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { touchInput } from '../game/input'
 import { useGameStore } from '../game/store'
+import { useNetStore } from '../game/net'
 import type { Btn } from '../game/types'
 
 function ActionBtn({
@@ -75,7 +76,7 @@ export function TouchControls() {
       {/* 左上角暫停鈕 */}
       <button
         type="button"
-        onPointerDown={(e) => { e.preventDefault(); setPaused(true) }}
+        onPointerDown={(e) => { e.preventDefault(); if (useNetStore.getState().role !== 'guest') setPaused(true) }}
         className="pointer-events-auto absolute top-3 left-3 rounded-full bg-black/60 border border-white/25 px-3 py-1.5 text-xs font-black text-white shadow backdrop-blur"
       >
         ⏸ 暫停
@@ -128,12 +129,6 @@ export function TouchControls() {
           btn="jump"
           label="跳躍"
           className="absolute top-12 left-0 h-14 w-14 text-sm border-cyan-300/70 bg-slate-800/80 text-cyan-100"
-        />
-        <ActionBtn
-          btn="skill2"
-          label="技2"
-          sub="L"
-          className="absolute top-13 right-0 h-13 w-13 h-[3.25rem] w-[3.25rem] text-xs border-blue-300/70 bg-blue-700/80 text-white"
         />
         <ActionBtn
           btn="attack"

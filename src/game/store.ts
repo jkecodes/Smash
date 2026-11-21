@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { startUltScene } from './ultScene'
 import { sfx } from './audio'
 import { CHARACTERS, CHARACTER_IDS } from './characters'
 import { ENERGY_MAX, SHIELD_MAX, SPAWN_X, START_STOCKS } from './constants'
@@ -19,7 +20,7 @@ const DEFAULT_SELECTION: Record<FighterId, CharacterId> = {
 }
 
 const DEFAULT_CPU: Record<FighterId, number> = {
-  p1: 0, p2: 5, p3: 5, p4: 5, p5: 5, p6: 5, p7: 5, p8: 5,
+  p1: 0, p2: 9, p3: 9, p4: 9, p5: 9, p6: 9, p7: 9, p8: 9,
 }
 
 export function createFighter(id: FighterId, character: CharacterId, stocks = START_STOCKS, startDamage = 0): FighterState {
@@ -30,16 +31,16 @@ export function createFighter(id: FighterId, character: CharacterId, stocks = ST
     fsm: 'IDLE', stateMs: 0, pos: [sx, 1, 0], vel: [0, 0, 0],
     facing: [faceRight ? 1 : -1, 0], grounded: false, jumpsLeft: 2, skill: null, cooldowns: {},
     comboBufferMs: 0, hitstunMs: 0, invulnMs: 0, respawnMs: 0, slowFactor: 1, flashMs: 0,
-    alive: false, firstSpawn: true, ultReady: false, dodgeMs: 0, dodgeKind: null, dodgeDir: [0, 0], airDodgeUsed: false, upSpecialUsed: false, dropMs: 0, downMs: 0, ledgeSide: 0, ledgeMs: 0, ledgeCd: 0,
+    alive: false, firstSpawn: true, ultReady: false, dodgeMs: 0, dodgeKind: null, dodgeDir: [0, 0], airDodgeUsed: false, caged: false, upSpecialUsed: 0, diveStartY: null, dropMs: 0, downMs: 0, ledgeSide: 0, ledgeMs: 0, ledgeCd: 0,
     comboCount: 0, comboTimerMs: 0, lastHitBy: null, jumpBufferMs: 0, coyoteMs: 0,
-    stats: { kos: 0, damageDealt: 0, damageTaken: 0, maxCombo: 0, perfectShields: 0 },
+    stats: { kos: 0, koList: [], damageDealt: 0, damageTaken: 0, maxCombo: 0, perfectShields: 0 },
   }
 }
 
 const emptyUi = (c: CharacterId): UiFighter => ({
   name: CHARACTERS[c].name, color: CHARACTERS[c].color, damage: 0, stocks: START_STOCKS,
   energy: ENERGY_MAX, shield: SHIELD_MAX, fsm: 'IDLE', charge: 0, ultReady: false,
-  combo: 0, stats: { kos: 0, damageDealt: 0, damageTaken: 0, maxCombo: 0, perfectShields: 0 },
+  combo: 0, stats: { kos: 0, koList: [], damageDealt: 0, damageTaken: 0, maxCombo: 0, perfectShields: 0 },
   slots: [],
 })
 
@@ -73,6 +74,27 @@ interface GameStore {
   randomizeTeams(): void
   suddenDeath: boolean
   setSuddenDeath(v: boolean): void
+  /** 擊墜競賽：不限命數（隨時復活），先達到目標擊墜數的玩家／隊伍獲勝（團體戰算全隊總和） */
+  killMode: boolean
+  setKillMode(v: boolean): void
+  killTarget: number
+  setKillTarget(n: number): void
+  /** 計時賽：時間到時依「擊墜數－被擊墜數」判勝負（團體戰算全隊總和）；平手就進入 Sudden Death */
+  timedMode: boolean
+  setTimedMode(v: boolean): void
+  timeLimitSec: number
+  setTimeLimitSec(n: number): void
+  /** 大招球設定：off＝完全不出現；on＝照原本規則（開局 15 秒後隨機出現）；start＝開局就在場中央出現一顆，之後照原本規則 */
+  ballMode: 'off' | 'on' | 'start'
+  setBallMode(v: 'off' | 'on' | 'start'): void
+  /** 預設電腦難度（1~9）：新開 CPU 的初始等級；在遊戲設定調整時，現有的電腦也一起套用 */
+  cpuDefault: number
+  setCpuDefault(n: number): void
+  matchTimeLeft: number | null
+  setMatchTimeLeft(n: number | null): void
+  /** 計時賽平手後進入的 Sudden Death（所有參戰者 300%、只剩 1 命） */
+  timeoutSD: boolean
+  setTimeoutSD(v: boolean): void
   selection: Record<FighterId, CharacterId>
   randomSlots: Record<FighterId, boolean>
   stageId: StageId
@@ -101,6 +123,8 @@ interface GameStore {
   fatalFlash: { until: number; x: number; y: number } | null
   countdown: '3' | '2' | '1' | 'SMASH!!!' | null
   gameFinish: { winner: FighterId; until: number; x: number; y: number } | null
+  /** 慢動作演出中（最後一擊／GAME 結束）：物理也要放慢，由 SimLoop 手動以縮小的時間步長推進 */
+  slowMo: number
   triggerUltCutin(data: { charId: CharacterId; name: string; skillName: string; color: string }): void
   triggerFatalFlash(x: number, y: number): void
   triggerGameFinish(winner: FighterId, x?: number, y?: number): void
@@ -118,7 +142,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   playerCount: 2,
   setPlayerCount: (n) => set({ playerCount: Math.max(2, Math.min(8, Math.round(n))) }),
   stockCount: START_STOCKS,
-  setStockCount: (n) => set({ stockCount: Math.max(1, Math.min(9, Math.round(n))) }),
+  setStockCount: (n) => set({ stockCount: Math.max(1, Math.min(8, Math.round(n))) }),
   teamMode: false,
   setTeamMode: (teamMode) => set({ teamMode }),
   teamCount: 2,
@@ -126,7 +150,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const tc = Math.max(2, Math.min(4, Math.round(n)))
     set((s) => {
       const next = { ...s.teams }
-      for (const id of ALL_FIGHTER_IDS) next[id] = next[id] % tc
+      // 依新的隊伍數重新平均分配（以前只是把舊編號取餘數，所以預設的 A/B 交錯永遠只有兩隊）
+      ALL_FIGHTER_IDS.forEach((id, i) => { next[id] = i % tc })
       return { teamCount: tc, teams: next }
     })
   },
@@ -143,18 +168,40 @@ export const useGameStore = create<GameStore>((set, get) => ({
   }),
   suddenDeath: false,
   setSuddenDeath: (suddenDeath) => set({ suddenDeath }),
+  timedMode: false,
+  setTimedMode: (timedMode) => set({ timedMode }),
+  killMode: false,
+  setKillMode: (v) => set({ killMode: v }),
+  killTarget: 5,
+  setKillTarget: (n) => set({ killTarget: Math.max(1, Math.min(30, Math.round(n))) }),
+  timeLimitSec: 180,
+  setTimeLimitSec: (n) => set({ timeLimitSec: Math.max(30, Math.min(900, Math.round(n / 30) * 30)) }),
+  ballMode: 'on',
+  setBallMode: (ballMode) => set({ ballMode }),
+  cpuDefault: 9,
+  setCpuDefault: (n) => set((s) => {
+    const lv = Math.max(1, Math.min(8, Math.round(n)))
+    const cpu = { ...s.cpu }
+    for (const id of Object.keys(cpu) as FighterId[]) if (cpu[id] > 0) cpu[id] = lv
+    return { cpuDefault: lv, cpu }
+  }),
+  matchTimeLeft: null,
+  setMatchTimeLeft: (matchTimeLeft) => set({ matchTimeLeft }),
+  timeoutSD: false,
+  setTimeoutSD: (timeoutSD) => set({ timeoutSD }),
   stageId: 'reimu',
   randomStage: false,
   selectStage: (stageId, isRandom = false) => set({ stageId, randomStage: isRandom }),
   stageForm: 'normal',
   setStageForm: (stageForm) => set({ stageForm }),
   selection: { ...DEFAULT_SELECTION },
-  randomSlots: { p1: false, p2: false, p3: false, p4: false, p5: false, p6: false, p7: false, p8: false },
+  randomSlots: { p1: true, p2: true, p3: true, p4: true, p5: true, p6: true, p7: true, p8: true },
   fighters: buildFighters(DEFAULT_SELECTION),
   ui: buildUi(DEFAULT_SELECTION),
   showDebug: false,
   paused: false,
-  setPaused: (p) => set({ paused: p }),
+  // 勝負已定（gameFinish 收尾演出中）或不在對戰中時不能暫停；取消暫停永遠允許
+  setPaused: (p) => set((s) => (p && (s.gameFinish || s.phase !== 'playing') ? {} : { paused: p })),
   cpu: { ...DEFAULT_CPU },
   setCpu: (id, lv) => set((s) => ({ cpu: { ...s.cpu, [id]: Math.max(0, Math.min(9, Math.round(lv))) } })),
   playerModel: { p1: null, p2: null, p3: null, p4: null, p5: null, p6: null, p7: null, p8: null },
@@ -168,8 +215,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
   fatalFlash: null,
   countdown: null,
   gameFinish: null,
+  slowMo: 1,
   triggerUltCutin: (data) => {
     const until = performance.now() + 950
+    startUltScene(data.charId, data.color, 3400)
     set({ ultCutin: { ...data, until } })
     setTimeout(() => {
       if ((get().ultCutin?.until ?? 0) <= performance.now()) set({ ultCutin: null })
@@ -188,7 +237,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     randomSlots: { ...s.randomSlots, [id]: isRandom },
   })),
   startMatch: () => {
-    const { selection, randomSlots, randomStage, stageId, stockCount, teamMode, randomTeams, teamCount, playerCount, suddenDeath } = get()
+    const { selection, randomSlots, randomStage, stageId, stockCount, teamMode, randomTeams, teamCount, playerCount, suddenDeath, killMode } = get()
     let nextTeams = get().teams
     if (teamMode && randomTeams) {
       const active = ALL_FIGHTER_IDS.slice(0, playerCount)
@@ -209,11 +258,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
       ; (useGameStore as any)._matchSeq = matchSeq
     const initDmg = suddenDeath ? 300 : 0
     const nextFighters = Object.fromEntries(
-      ALL_FIGHTER_IDS.map((id) => [id, createFighter(id, nextSel[id], stockCount, initDmg)]),
+      ALL_FIGHTER_IDS.map((id) => [id, createFighter(id, nextSel[id], killMode ? 1 : stockCount, initDmg)]),
     ) as Record<FighterId, FighterState>
     set({
       phase: 'playing', winner: null, paused: false,
       ultCutin: null, fatalFlash: null, countdown: '3', gameFinish: null,
+      matchTimeLeft: get().timedMode ? get().timeLimitSec : null, timeoutSD: false,
       stageId: nextStage,
       selection: nextSel,
       teams: nextTeams,
@@ -221,10 +271,24 @@ export const useGameStore = create<GameStore>((set, get) => ({
       ui: buildUi(nextSel),
     })
     sfx('ui')
-    setTimeout(() => { if ((useGameStore as any)._matchSeq === matchSeq && get().phase === 'playing') { set({ countdown: '2' }); sfx('ui') } }, 700)
-    setTimeout(() => { if ((useGameStore as any)._matchSeq === matchSeq && get().phase === 'playing') { set({ countdown: '1' }); sfx('ui') } }, 1400)
-    setTimeout(() => { if ((useGameStore as any)._matchSeq === matchSeq && get().phase === 'playing') { set({ countdown: 'SMASH!!!' }); sfx('perfect') } }, 2100)
-    setTimeout(() => { if ((useGameStore as any)._matchSeq === matchSeq && get().phase === 'playing') { set({ countdown: null }) } }, 2750)
+    // 倒數計時：只在沒暫停時累積時間（暫停就停住，繼續遊戲才接著倒數）
+    let elapsed = 0, last = performance.now(), step = 0
+    const steps: [number, '2' | '1' | 'SMASH!!!' | null, 'ui' | 'perfect' | null][] = [[700, '2', 'ui'], [1400, '1', 'ui'], [2100, 'SMASH!!!', 'perfect'], [2750, null, null]]
+    const timer = setInterval(() => {
+      const now = performance.now()
+      const dt = now - last
+      last = now
+      const st = get()
+      if ((useGameStore as any)._matchSeq !== matchSeq || st.phase !== 'playing' || st.countdown === null) { clearInterval(timer); return }
+      if (st.paused) return
+      elapsed += dt
+      while (step < steps.length && elapsed >= steps[step][0]) {
+        const [, cd, snd] = steps[step++]
+        set({ countdown: cd })
+        if (snd) sfx(snd)
+      }
+      if (step >= steps.length) clearInterval(timer)
+    }, 40)
   },
   endMatch: (w) => set({ phase: 'ended', winner: w, paused: false, ultCutin: null, fatalFlash: null, countdown: null, gameFinish: null }),
   toMenu: () => set({ phase: 'menu', winner: null, paused: false, ultCutin: null, fatalFlash: null, countdown: null, gameFinish: null }),

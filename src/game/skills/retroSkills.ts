@@ -2,7 +2,8 @@ import { registerSkill } from './registry'
 import { registerSmashes, registerTilts } from './directionalSkills'
 import { STAGES, resolveStage } from '../stages'
 import { useGameStore } from '../store'
-import { mineSteveStep, tryPlaceSteveBlock } from './steveBlocks'
+import { BEN_POTIONS, benPotion, nextBenPotion } from '../benPotion'
+import { mineSteveStep, setSteveMining, tryPlaceSteveBlock } from './steveBlocks'
 import type { SkillContext, SkillDef, Vec3 } from '../types'
 
 const reg = (d: SkillDef) => registerSkill(d)
@@ -1493,7 +1494,7 @@ reg({
 })
 registerSmashes('tom', { color: TOM, names: ['湯姆重巴掌', '貓抓板突刺', '沙發彈壓'] })
 reg({
-  id: 'tom.megaphone', name: '擴音器「學你講話」大暴走！', energyCost: 0, requiresUlt: true,
+  id: 'tom.megaphone', name: '學舌擴音器「F-U-N」大暴走！', energyCost: 0, requiresUlt: true,
   startupMs: 500, activeMs: 950, recoveryMs: 400,
   hitbox: { offset: [0, 0.15, 0], radius: 5.5, manual: true }, damage: 7,
   knockback: { dir: [0, 0.72, 1], base: 20, scaling: 17, radial: true },
@@ -1535,12 +1536,14 @@ reg({
 })
 registerTilts('ben', { color: BEN, names: ['報紙橫掃', '燒杯上擊', '老狗甩尾'] })
 reg({
-  id: 'ben.flask', name: '混合化學試管', energyCost: 0, cooldownMs: 1400, startupMs: 140, activeMs: 50, recoveryMs: 230,
+  id: 'ben.flask', name: '輪替藥劑（爆炸／毒圈／緩速／吸引）', energyCost: 0, cooldownMs: 1400, startupMs: 140, activeMs: 50, recoveryMs: 230,
   damage: 9.5, knockback: { dir: [0, 0.55, 1], base: 11.5, scaling: 12, radial: true },
   hooks: {
     onActive(c) {
-      const col = Math.random() > 0.5 ? '#22c55e' : '#a855f7'
-      c.spawnProjectile({ pos: at(c, 0.25, 0.85), vel: [c.forward[0] * 14.5, 5, 0], radius: 0.46, ttlMs: 1450, color: col, gravity: -22, explodeRadius: 2.2 })
+      // 藥劑輪流丟：紅＝爆炸、綠＝毒圈、藍＝緩速、黃＝吸引（玩家框顯示下一瓶）
+      const pot = nextBenPotion(c.caster.id)
+      benPotion[c.caster.id] = ((benPotion[c.caster.id] ?? 0) + 1) % BEN_POTIONS.length
+      c.spawnProjectile({ pos: at(c, 0.25, 0.85), vel: [c.forward[0] * 14.5, 5, 0], radius: 0.46, ttlMs: 1450, color: pot.color, gravity: -22, explodeRadius: pot.explode, landZone: pot.zone, dmgMult: pot.dmgMult, kbMult: pot.kbMult })
     },
   },
 })
@@ -1560,7 +1563,7 @@ reg({
 })
 registerSmashes('ben', { color: '#22c55e', names: ['實驗大暴走', '氮氣筒沖天', '報紙拍桌震'] })
 reg({
-  id: 'ben.boomLab', name: '化學實驗室大爆炸！', energyCost: 0, requiresUlt: true,
+  id: 'ben.boomLab', name: '「Ho ho ho!」化學實驗室大爆炸！', energyCost: 0, requiresUlt: true,
   startupMs: 560, activeMs: 1200, recoveryMs: 420,
   damage: 14, knockback: { dir: [0, 0.85, 1], base: 20, scaling: 17, radial: true },
   hooks: {
@@ -1723,26 +1726,28 @@ reg({
 // ================================================================ 20. MINECRAFT 史蒂夫 STEVE
 const STV = '#38bdf8'
 reg({
-  id: 'steve.a1', name: '鑽石劍橫斬', energyCost: 0, chain: 'steve.a2',
+  id: 'steve.a1', name: '劍・橫斬', energyCost: 0, chain: 'steve.a2',
   startupMs: 55, activeMs: 85, recoveryMs: 135,
   hitbox: { offset: [0, 0.1, 1.0], radius: 0.92 }, damage: 4,
   knockback: { dir: [0, 0.22, 1], base: 5.5, scaling: 5.5 },
   hooks: { onActive(c) { slash(c, STV, { r: 1.45 }) } },
 })
 reg({
-  id: 'steve.a2', name: '鑽石劍連斬', energyCost: 0,
+  id: 'steve.a2', name: '劍・連斬', energyCost: 0,
   startupMs: 75, activeMs: 100, recoveryMs: 195,
   hitbox: { offset: [0, 0.1, 1.15], radius: 1.05 }, damage: 6.5,
   knockback: { dir: [0, 0.45, 1], base: 10, scaling: 10.5 },
   hooks: { onActive(c) { slash(c, '#22d3ee', { r: 1.65, flip: true }) } },
 })
-registerTilts('steve', { color: STV, names: ['石鎬橫揮', '鑽石斧上劈', '方塊下挖掃'] })
+registerTilts('steve', { color: STV, names: ['鎬子橫揮', '斧頭上劈', '方塊下挖掃'] })
 reg({
   id: 'steve.bow', name: '採礦 / 造方塊', energyCost: 0, cooldownMs: 260, startupMs: 40, activeMs: 50, recoveryMs: 80,
-  charge: { maxMs: 2600, damageMult: [1, 1], knockbackMult: [1, 1] },
+  charge: { hidden: true, maxMs: 2600, damageMult: [1, 1], knockbackMult: [1, 1] },
   damage: 0, knockback: { dir: [0, 0, 0], base: 0, scaling: 0 },
   hooks: {
+    onEnd(c) { setSteveMining(c.caster.id, false) },
     onStart(c) {
+      setSteveMining(c.caster.id, false)
       if (!c.caster.grounded && c.caster.skill) {
         c.caster.skill.released = true
       }
