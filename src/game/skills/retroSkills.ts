@@ -4,7 +4,7 @@ import { STAGES, resolveStage } from '../stages'
 import { useGameStore } from '../store'
 import { BEN_POTIONS, benPotion, nextBenPotion } from '../benPotion'
 import { mineSteveStep, setSteveMining, tryPlaceSteveBlock } from './steveBlocks'
-import type { SkillContext, SkillDef, Vec3 } from '../types'
+import type { FighterId, FighterState, SkillContext, SkillDef, Vec3 } from '../types'
 
 const reg = (d: SkillDef) => registerSkill(d)
 const yawOf = (c: SkillContext) => Math.atan2(c.forward[0], c.forward[2])
@@ -1152,24 +1152,112 @@ reg({
 })
 registerSmashes('chunli', { color: CHN, names: ['發勁雙掌破', '天穹鶴翼腳', '雙龍旋風掃'] })
 reg({
-  id: 'chunli.kikosho', name: '奧義「氣功掌」', energyCost: 0, requiresUlt: true,
-  startupMs: 520, activeMs: 1350, recoveryMs: 400,
-  hitbox: { offset: [0, 0.15, 0.2], radius: 4.4, manual: true }, damage: 6.5,
-  knockback: { dir: [0, 0.78, 1], base: 19, scaling: 17, radial: true },
+  id: 'chunli.kikosho', name: '奧義「氣功掌」', energyCost: 0, requiresUlt: true, ultStyle: 'catch',
+  startupMs: 170, activeMs: 1350, recoveryMs: 360,
+  hitbox: { offset: [0, 0.2, 1.0], radius: 2.4, manual: true }, damage: 6,
+  knockback: { dir: [0, 0.2, 0.15], base: 2.0, scaling: 0.3, hitstunMs: 580 },
   hooks: {
-    onStart(c) { c.setGravityScale(0.1); c.setVelocity(0, 1.5, 0) },
+    onStart(c) {
+      c.setGravityScale(0.15)
+      c.setVelocity(0, 1.5, 0)
+      c.scratch.caught = [] as FighterId[]
+      c.scratch.stage = 'catch'
+    },
+    onActive(c) {
+      c.setLocalVelocity(0, 0.8, 21)
+      c.fx({ kind: 'ring', pos: at(c, 0.2, 0.9), color: CHN, ttl: 240, radius: 2.0, plane: 'vertical' })
+    },
+    onHit(c, tgt) {
+      if (c.scratch.stage !== 'catch') return
+      const caught = c.scratch.caught as FighterId[]
+      if (!caught.includes(tgt.id)) {
+        caught.push(tgt.id)
+        c.fx({ kind: 'ring', pos: [tgt.pos[0], tgt.pos[1] + 0.2, 0], color: '#fde047', ttl: 340, radius: 2.0, plane: 'vertical' })
+        c.fx({ kind: 'burst', pos: [tgt.pos[0], tgt.pos[1] + 0.2, 0], color: CHN, ttl: 300, count: 14, speed: 6, size: 0.16 })
+        c.holdTarget(tgt, [clampStageX(c.caster.pos[0] + c.forward[0] * (1.8 + (caught.length - 1) * 0.6)), Math.max(1.5, c.caster.pos[1] + 0.35), 0], 500)
+      }
+    },
     onTick(c) {
       if (c.phase === 'recovery') return
       c.setInvulnerable(140)
-      if (c.phase === 'active') {
-        c.scratch.kk = (c.scratch.kk ?? 0) - c.dt * 1000
-        if (c.scratch.kk <= 0) {
-          c.scratch.kk = 240
-          c.strike()
-          c.fx({ kind: 'ring', pos: [...c.caster.pos], color: CHN, ttl: 340, radius: 4.4, plane: 'vertical' })
-          c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#fde047', ttl: 320, radius: 4.2 })
-          c.fx({ kind: 'burst', pos: [...c.caster.pos], color: '#ffffff', ttl: 340, count: 22, speed: 9, size: 0.18 })
-          c.shake(0.55)
+      if (c.phase !== 'active') return
+
+      const caughtIds = (c.scratch.caught ?? []) as FighterId[]
+      if (c.scratch.stage === 'catch') {
+        if (c.phaseMs < 250) {
+          c.setLocalVelocity(0, 0.2, 21)
+          trail(c, 32, CHN, 220)
+          c.strike({ offset: [0, 0.2, 0.9], radius: 2.4 })
+          const living = c.enemies()
+          caughtIds.forEach((id, idx) => {
+            const t = living.find((e) => e.id === id)
+            if (t) c.holdTarget(t, [clampStageX(c.caster.pos[0] + c.forward[0] * (1.8 + idx * 0.6)), Math.max(1.5, c.caster.pos[1] + 0.35), 0], 500)
+          })
+          return
+        }
+
+        const living = c.enemies()
+        const caughtTargets = caughtIds.map((id) => living.find((e) => e.id === id)).filter((e): e is FighterState => !!e)
+        if (caughtTargets.length === 0) {
+          c.setVelocity(c.forward[0] * 4, 0, 0)
+          c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#94a3b8', ttl: 260, radius: 1.8, plane: 'vertical' })
+          c.fx({ kind: 'text', pos: [c.caster.pos[0], c.caster.pos[1] + 1.4, 0], color: '#cbd5e1', ttl: 600, text: 'MISS' })
+          c.endActive()
+          return
+        }
+
+        const ax = clampStageX(c.caster.pos[0] + c.forward[0] * 1.6)
+        const ay = Math.max(1.8, c.caster.pos[1] + 0.3)
+        c.setVelocity(0, 0, 0)
+        c.scratch.anchor = [ax, ay, 0]
+        c.scratch.stage = 'combo'
+        c.scratch.comboMs = 0
+        c.scratch.hitTimer = 0
+        caughtTargets.forEach((t, idx) => {
+          const tx = clampStageX(ax + (idx - (caughtTargets.length - 1) / 2) * 0.8)
+          c.holdTarget(t, [tx, ay, 0], 520)
+        })
+        c.triggerUltCutin(caughtTargets.length)
+        return
+      }
+
+      if (c.scratch.stage === 'combo') {
+        c.setVelocity(0, 0, 0)
+        c.scratch.comboMs = (c.scratch.comboMs ?? 0) + c.dt * 1000
+        const living = c.enemies()
+        const targets = caughtIds.map((id) => living.find((e) => e.id === id)).filter((e): e is FighterState => !!e)
+        if (targets.length === 0) { c.endActive(); return }
+
+        const [ax, ay] = c.scratch.anchor as Vec3
+        const slotPos = (idx: number): Vec3 => [clampStageX(ax + (idx - (targets.length - 1) / 2) * 0.8), ay, 0]
+
+        if (c.scratch.comboMs < 760) {
+          targets.forEach((t, idx) => c.holdTarget(t, slotPos(idx), 420))
+          c.scratch.hitTimer = (c.scratch.hitTimer ?? 0) - c.dt * 1000
+          if (c.scratch.hitTimer <= 0) {
+            c.scratch.hitTimer = 150
+            c.fx({ kind: 'ring', pos: [ax, ay, 0], color: CHN, ttl: 260, radius: 3.4, plane: 'vertical' })
+            c.fx({ kind: 'ring', pos: [ax, ay, 0], color: '#fde047', ttl: 240, radius: 3.0 })
+            targets.forEach((t, idx) => {
+              c.fx({ kind: 'burst', pos: [t.pos[0], t.pos[1] + 0.15, 0], color: '#ffffff', ttl: 220, count: 16, speed: 7, size: 0.18 })
+              c.hitTarget(t, { damage: 5.8, kb: { dir: [0, 0.2, 0.15], base: 0.8, scaling: 0.1, hitstunMs: 420 } })
+              c.holdTarget(t, slotPos(idx), 420)
+            })
+            c.shake(0.42)
+          }
+          return
+        }
+
+        if (!c.scratch.finished) {
+          c.scratch.finished = true
+          c.fx({ kind: 'ring', pos: [ax, ay, 0], color: '#ffffff', ttl: 540, radius: 5.0, plane: 'vertical' })
+          c.fx({ kind: 'ring', pos: [ax, ay, 0], color: '#fde047', ttl: 580, radius: 5.4 })
+          for (const t of targets) {
+            c.fx({ kind: 'burst', pos: [t.pos[0], t.pos[1] + 0.2, 0], color: CHN, ttl: 680, count: 44, speed: 14, size: 0.24 })
+            c.hitTarget(t, { damage: 17, kb: { dir: [0, 0.72, 1], base: 26, scaling: 18, hitstunMs: 1350 } })
+          }
+          c.shake(1.25)
+          c.endActive()
         }
       }
     },
@@ -1205,31 +1293,41 @@ reg({
   damage: 11, knockback: { dir: [0, 0.45, 1], base: 12, scaling: 12.5 },
   hooks: {
     onActive(c) {
+      c.fx({ kind: 'summon', model: 'darkMagician', pos: at(c, 0.2, 0.7), color: YUG, ttl: 700, size: 1.05, dir: c.forward[0] })
       c.fx({ kind: 'ring', pos: at(c, 0.15, 0.95), color: '#fde047', ttl: 260, radius: 1.4, plane: 'vertical' })
     },
   },
 })
 reg({
   id: 'yugi.gaia', name: '暗黑騎士蓋亞・螺旋槍殺', energyCost: 0, cooldownMs: 1700, startupMs: 130, activeMs: 320, recoveryMs: 240,
-  hitbox: { offset: [0, 0.1, 0.75], radius: 1.2 }, damage: 11.5,
-  knockback: { dir: [0, 0.4, 1], base: 14, scaling: 13.5 },
+  hitbox: { offset: [0, 0.1, 0.85], radius: 1.55 }, damage: 14.5,
+  knockback: { dir: [0, 0.45, 1], base: 15.5, scaling: 15 },
   hooks: {
-    onActive(c) { c.setLocalVelocity(0, 1.5, 15.5) },
+    onActive(c) {
+      c.setLocalVelocity(0, 1.8, 19.5)
+      c.fx({ kind: 'summon', model: 'gaiaKnight', pos: at(c, 0.15, -0.3), color: '#fde047', ttl: 560, size: 1.15, dir: c.forward[0] })
+      c.spawnProjectile({ pos: at(c, 0.18, 1.1), vel: [c.forward[0] * 22, 0, 0], radius: 0.48, ttlMs: 850, pierce: true, color: '#fde047' })
+      c.fx({ kind: 'ring', pos: at(c, 0.15, 0.8), color: '#fde047', ttl: 280, radius: 1.5, plane: 'vertical' })
+    },
     onTick(c) { if (c.phase === 'active') trail(c, 35, YUG, 240) },
   },
 })
 reg({
-  id: 'yugi.swords', name: '光之護封劍・傳送', energyCost: 0, cooldownMs: 1500, startupMs: 130, activeMs: 120, recoveryMs: 280,
-  hitbox: { offset: [0, 0.1, 0], radius: 1.9 }, damage: 7,
+  id: 'yugi.swords', name: '光之護封劍・聖域傳送', energyCost: 0, cooldownMs: 1500, startupMs: 130, activeMs: 120, recoveryMs: 280,
+  hitbox: { offset: [0, 0.1, 0], radius: 2.4 }, damage: 11,
   knockback: { dir: [0, 0.85, 0.5], base: 12, scaling: 11, radial: true },
   hooks: {
-    onStart(c) { c.setInvulnerable(240) },
+    onStart(c) { c.setInvulnerable(340) },
     onActive(c) {
-      const ny = c.caster.pos[1] + 4.8
-      c.teleport([c.caster.pos[0], ny, 0])
-      c.setVelocity(c.forward[0] * 3, 10.5, 0)
-      c.fx({ kind: 'pillar', pos: [c.caster.pos[0], ny - 1, 0], color: '#fde047', ttl: 420, radius: 1.5 })
-      c.fx({ kind: 'ring', pos: [c.caster.pos[0], ny, 0], color: '#ffffff', ttl: 340, radius: 1.9 })
+      const dx = (c.aimX && Math.abs(c.aimX) > 0.25 ? Math.sign(c.aimX) : c.forward[0]) * 3.8
+      const nx = c.caster.pos[0] + dx
+      const ny = c.caster.pos[1] + 6.4
+      c.teleport([nx, ny, 0])
+      c.setVelocity(dx * 1.4, 13.5, 0)
+      c.fx({ kind: 'summon', model: 'swordsOfLight', pos: [nx, Math.max(0.2, ny - 0.6), 0], color: '#fde047', ttl: 950, size: 1.2, dir: c.forward[0] })
+      c.spawnZone([nx, Math.max(0, ny - 0.8), 0], { radius: 2.8, durationMs: 2600, slowFactor: 0.45, color: '#fde047', damagePerSec: 5.5 })
+      c.fx({ kind: 'pillar', pos: [nx, ny - 1, 0], color: '#fde047', ttl: 460, radius: 1.7 })
+      c.fx({ kind: 'ring', pos: [nx, ny, 0], color: '#ffffff', ttl: 360, radius: 2.2 })
     },
   },
 })
@@ -1241,6 +1339,7 @@ reg({
     onStart(c) { c.setInvulnerable(280) },
     onActive(c) {
       const p: Vec3 = [...c.caster.pos]
+      c.fx({ kind: 'summon', model: 'mirrorForceCard', pos: at(c, 0.35, 0.8), color: '#f472b6', ttl: 780, size: 1.15, dir: c.forward[0] })
       c.fx({ kind: 'ring', pos: p, color: '#fde047', ttl: 420, radius: 2.9, plane: 'vertical' })
       c.fx({ kind: 'ring', pos: p, color: '#ffffff', ttl: 380, radius: 2.9 })
       for (const s of [-1, 1]) {
@@ -1255,6 +1354,7 @@ reg({
   damage: 15.5, knockback: { dir: [0, 0.62, 1], base: 16, scaling: 16.5 },
   hooks: {
     onActive(c) {
+      c.fx({ kind: 'summon', model: 'sliferDragon', pos: at(c, 0.85, -0.35), color: '#ef4444', ttl: 950, size: 1.25, dir: c.forward[0] })
       c.spawnProjectile({ pos: at(c, 0.25, 0.9), vel: [c.forward[0] * 19, -0.5, 0], radius: 0.6, ttlMs: 1400, color: '#ef4444', explodeRadius: 2.4 })
       c.fx({ kind: 'burst', pos: at(c, 0.25, 0.9), color: '#fde047', ttl: 340, count: 16, speed: 6, size: 0.16 })
       c.shake(0.35)
@@ -1263,7 +1363,7 @@ reg({
 })
 registerSmashes('yugi', { color: '#fde047', names: ['混沌黑魔導斬', '超魔導劍士破', '魔法筒次元震'] })
 reg({
-  id: 'yugi.exodia', name: '艾克佐迪亞・黑暗大法師潰滅！', energyCost: 0, requiresUlt: true,
+  id: 'yugi.exodia', name: '艾克佐迪亞・黑暗大法師潰滅！', energyCost: 0, requiresUlt: true, ultStyle: 'barrage',
   startupMs: 650, activeMs: 700, recoveryMs: 480,
   hitbox: { offset: [0, 0.2, 0.8], radius: 2.4, length: 28 }, damage: 24,
   knockback: { dir: [0, 0.55, 1], base: 27, scaling: 19, hitstunMs: 1400 },
@@ -1313,6 +1413,7 @@ reg({
   damage: 11.5, knockback: { dir: [0, 0.42, 1], base: 12.5, scaling: 13 },
   hooks: {
     onActive(c) {
+      c.fx({ kind: 'summon', model: 'blueEyes', pos: at(c, 0.5, 0.25), color: '#e0f2fe', ttl: 760, size: 1.05, dir: c.forward[0] })
       c.fx({ kind: 'beam', pos: at(c, 0.15, 0.95), yaw: yawOf(c), length: 12, radius: 0.5, color: KIB, ttl: 240 })
       c.shake(0.25)
     },
@@ -1323,8 +1424,15 @@ reg({
   hitbox: { offset: [0, 0.1, 0.7], radius: 1.25 }, damage: 10.5,
   knockback: { dir: [0, 0.45, 1], base: 13.5, scaling: 13 },
   hooks: {
-    onActive(c) { c.setLocalVelocity(0, 1.8, 16) },
-    onTick(c) { if (c.phase === 'active') trail(c, 32, '#e0f2fe', 240) },
+    onActive(c) {
+      c.setLocalVelocity(0, 1.8, 18)
+      c.fx({ kind: 'summon', model: 'blueEyes', pos: at(c, 0.4, -0.2), color: '#e0f2fe', ttl: 520, size: 0.95, dir: c.forward[0] })
+    },
+    onTick(c) {
+      if (c.phase !== 'active') return
+      c.setLocalVelocity(0, c.phaseMs < 100 ? 1.6 : 0, 18)
+      trail(c, 32, '#e0f2fe', 240)
+    },
   },
 })
 reg({
@@ -1334,6 +1442,7 @@ reg({
   hooks: {
     onActive(c) {
       c.setVelocity(c.forward[0] * 4.5, 18.2, 0)
+      c.fx({ kind: 'summon', model: 'blueEyesJet', pos: at(c, 0.3, -0.1), color: KIB, ttl: 680, size: 1.15, dir: c.forward[0] })
       c.fx({ kind: 'pillar', pos: [...c.caster.pos], color: '#e0f2fe', ttl: 340, radius: 1.3 })
       c.fx({ kind: 'burst', pos: [...c.caster.pos], color: KIB, ttl: 320, count: 16, speed: 6, size: 0.15 })
     },
@@ -1346,6 +1455,7 @@ reg({
   hooks: {
     onActive(c) {
       const p: Vec3 = [c.caster.pos[0], Math.max(0, c.caster.pos[1] - 0.3), 0]
+      c.fx({ kind: 'summon', model: 'crushCardTrap', pos: [p[0], p[1] + 0.9, 0], color: '#a855f7', ttl: 900, size: 1.15, dir: c.forward[0] })
       c.spawnZone(p, { radius: 3.1, durationMs: 3400, slowFactor: 0.55, color: '#9333ea', damagePerSec: 7.5 })
       c.fx({ kind: 'ring', pos: p, color: '#9333ea', ttl: 460, radius: 3.1 })
     },
@@ -1356,6 +1466,7 @@ reg({
   damage: 11, knockback: { dir: [0, 0.72, 1], base: 13, scaling: 14, hitstunMs: 950 },
   hooks: {
     onActive(c) {
+      c.fx({ kind: 'summon', model: 'enemyControllerCard', pos: at(c, 0.45, 0.75), color: '#10b981', ttl: 780, size: 1.15, dir: c.forward[0] })
       c.spawnProjectile({ pos: at(c, 0.2, 0.9), vel: [c.forward[0] * 21, 0, 0], radius: 0.5, ttlMs: 1200, color: '#22d3ee', explodeRadius: 2.2 })
       c.fx({ kind: 'ring', pos: at(c, 0.2, 0.9), color: '#e0f2fe', ttl: 260, radius: 1.3, plane: 'vertical' })
     },
@@ -1363,7 +1474,7 @@ reg({
 })
 registerSmashes('kaiba', { color: '#67e8f9', names: ['歐貝利斯克神拳', '亞白龍強襲咆哮', '粉碎卡片暴風'] })
 reg({
-  id: 'kaiba.ultimateDragon', name: '青眼究極龍・究極爆風彈！', energyCost: 0, requiresUlt: true,
+  id: 'kaiba.ultimateDragon', name: '青眼究極龍・究極爆風彈！', energyCost: 0, requiresUlt: true, ultStyle: 'barrage',
   startupMs: 580, activeMs: 900, recoveryMs: 450,
   hitbox: { offset: [0, 0.2, 1.0], radius: 2.3, length: 26 }, damage: 22,
   knockback: { dir: [0, 0.5, 1], base: 27, scaling: 18, hitstunMs: 1350 },
@@ -1374,7 +1485,7 @@ reg({
       for (const vy of [-3.5, 0, 3.5]) {
         c.spawnProjectile({ pos: at(c, 0.2, 0.9), vel: [c.forward[0] * 25, vy, 0], radius: 0.8, ttlMs: 1250, color: '#e0f2fe', explodeRadius: 2.5 })
       }
-      c.fx({ kind: 'summon', model: 'blueEyes', pos: at(c, 1.2, 1.5), color: '#e0f2fe', ttl: 1100, size: 1.5, dir: c.forward[0] })
+      c.fx({ kind: 'summon', model: 'blueEyesUltimate', pos: at(c, 1.2, 1.5), color: '#e0f2fe', ttl: 1200, size: 1.35, dir: c.forward[0] })
       c.fx({ kind: 'beam', pos: at(c, 0.2, 0.9), yaw: yawOf(c), length: 26, radius: 2.1, color: '#e0f2fe', ttl: 550 })
       c.fx({ kind: 'burst', pos: [...c.caster.pos], color: KIB, ttl: 700, count: 60, speed: 12, size: 0.24 })
       c.shake(1.3)
@@ -1647,77 +1758,152 @@ const RED = '#dc2626'
 reg({
   id: 'red.a1', name: '憤怒頭槌', energyCost: 0, chain: 'red.a2',
   startupMs: 55, activeMs: 85, recoveryMs: 135,
-  hitbox: { offset: [0, 0.1, 0.9], radius: 0.9 }, damage: 4,
-  knockback: { dir: [0, 0.25, 1], base: 6, scaling: 5.5 },
-  hooks: { onActive(c) { slash(c, RED, { r: 1.3 }) } },
+  hitbox: { offset: [0, 0.1, 0.9], radius: 1.15 }, damage: 5.5,
+  knockback: { dir: [0, 0.25, 1], base: 7, scaling: 6.5 },
+  hooks: { onActive(c) { slash(c, RED, { r: 1.45 }) } },
 })
 reg({
   id: 'red.a2', name: '鋼鐵羽翼撞', energyCost: 0,
   startupMs: 75, activeMs: 100, recoveryMs: 205,
-  hitbox: { offset: [0, 0.1, 1.05], radius: 1.0 }, damage: 6.5,
-  knockback: { dir: [0, 0.5, 1], base: 10.5, scaling: 10.5 },
-  hooks: { onActive(c) { slash(c, '#fde047', { r: 1.55, flip: true }) } },
+  hitbox: { offset: [0, 0.1, 1.05], radius: 1.3 }, damage: 8.5,
+  knockback: { dir: [0, 0.5, 1], base: 12, scaling: 12 },
+  hooks: { onActive(c) { slash(c, '#fde047', { r: 1.7, flip: true }) } },
 })
 registerTilts('red', { color: RED, names: ['怒眉橫撞', '朝天鳥喙頂', '重羽下墜擊'] })
 reg({
-  id: 'red.slingshot', name: '彈弓自體投射！', energyCost: 0, cooldownMs: 1450, startupMs: 220, activeMs: 280, recoveryMs: 200,
-  hitbox: { offset: [0, 0.1, 0.25], radius: 0.95 },
-  damage: 12, knockback: { dir: [0, 0.55, 1], base: 14, scaling: 13.5 },
+  id: 'red.slingshot', name: '彈弓自體投射！', energyCost: 0, cooldownMs: 1150, startupMs: 160, activeMs: 300, recoveryMs: 180,
+  hitbox: { offset: [0, 0.1, 0.35], radius: 1.45 },
+  damage: 14.5, knockback: { dir: [0, 0.55, 1], base: 16, scaling: 15.5 },
   hooks: {
     onStart(c) {
-      c.fx({ kind: 'slingshot', pos: [...c.caster.pos], color: '#78350f', ttl: 700, yaw: c.forward[0] > 0 ? Math.PI / 2 : -Math.PI / 2 })
+      c.fx({ kind: 'slingshot', pos: [...c.caster.pos], color: '#92400e', ttl: 1150, yaw: c.forward[0] > 0 ? Math.PI / 2 : -Math.PI / 2 })
       c.setVelocity(-c.forward[0] * 3.5, 1.5, 0)
     },
     onActive(c) {
-      c.setVelocity(c.forward[0] * 24, 7.5, 0)
-      c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#fde047', ttl: 300, radius: 1.4, plane: 'vertical' })
-      c.fx({ kind: 'burst', pos: [...c.caster.pos], color: RED, ttl: 280, count: 10, speed: 5, size: 0.14 })
+      c.setVelocity(c.forward[0] * 26, 7.5, 0)
+      c.spawnProjectile({ pos: at(c, 0.15, 0.8), vel: [c.forward[0] * 48, 2, 0], radius: 0.55, ttlMs: 950, color: RED, explodeRadius: 2.5, maxRange: 18 })
+      c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#fde047', ttl: 300, radius: 1.6, plane: 'vertical' })
+      c.fx({ kind: 'burst', pos: [...c.caster.pos], color: RED, ttl: 280, count: 14, speed: 6, size: 0.16 })
+      c.shake(0.35)
     },
     onTick(c) {
-      if (c.phase === 'active') c.fx({ kind: 'afterimage', pos: [...c.caster.pos], color: RED, ttl: 160, size: 0.45 })
-    },
-  },
-})
-reg(dashMove('red.dash', '彈弓全力暴衝', RED, { speed: 25, dmg: 9.5, base: 12, scaling: 13.5, cd: 1650 }))
-reg(upRise('red.launchUp', '彈弓朝天發射', '#f97316', { dmg: 8.5, base: 11.5, scaling: 13, rise: 18.5 }))
-reg({
-  id: 'red.eggBomb', name: '白鳥炸藥蛋空襲', energyCost: 0, cooldownMs: 1950, startupMs: 130, activeMs: 80, recoveryMs: 240,
-  damage: 11.5, knockback: { dir: [0, 0.7, 1], base: 14, scaling: 14, radial: true },
-  hooks: {
-    onActive(c) {
-      c.setVelocity(c.forward[0] * 4, 11, 0)
-      c.spawnProjectile({ pos: at(c, -0.3, 0), vel: [0, -14, 0], radius: 0.52, ttlMs: 1100, color: '#ffffff', gravity: -20, explodeRadius: 2.5 })
+      if (c.phase !== 'active') return
+      c.setVelocity(c.forward[0] * 24, Math.max(-2, 6.5 - c.phaseMs * 0.028), 0)
+      trail(c, 35, RED, 180)
     },
   },
 })
 reg({
-  id: 'red.battleCry', name: '怒鳥戰吼震波', energyCost: 20, cooldownMs: 2200, startupMs: 140, activeMs: 120, recoveryMs: 240,
-  hitbox: { offset: [0, 0.1, 0], radius: 3.1 }, damage: 9.5,
-  knockback: { dir: [0, 0.65, 1], base: 14, scaling: 14, radial: true },
+  id: 'red.dash', name: '彈弓全力暴衝', energyCost: 0, cooldownMs: 1250, startupMs: 100, activeMs: 290, recoveryMs: 260,
+  hitbox: { offset: [0, 0.05, 0.9], radius: 1.05 }, damage: 13,
+  knockback: { dir: [0, 0.35, 1], base: 15, scaling: 15.5 },
+  hooks: {
+    onStart(c) {
+      c.fx({ kind: 'slingshot', pos: [...c.caster.pos], color: '#92400e', ttl: 950, yaw: c.forward[0] > 0 ? Math.PI / 2 : -Math.PI / 2 })
+    },
+    onActive(c) {
+      c.shake(0.16)
+      c.spawnProjectile({ pos: at(c, 0.15, 0.8), vel: [c.forward[0] * 48, 1.5, 0], radius: 0.48, ttlMs: 800, color: RED, explodeRadius: 2.2, maxRange: 18 })
+    },
+    onTick(c) {
+      if (c.phase !== 'active') return
+      c.setLocalVelocity(0, 0, 28)
+      trail(c, 40, RED)
+    },
+  },
+})
+{
+  const launchUpDef = upRise('red.launchUp', '彈弓朝天發射', '#f97316', { dmg: 11.5, base: 14, scaling: 15, rise: 20.5 })
+  reg({
+    ...launchUpDef,
+    hooks: {
+      ...launchUpDef.hooks,
+      onStart(c) {
+        c.fx({ kind: 'slingshot', pos: [...c.caster.pos], color: '#92400e', ttl: 950, yaw: c.forward[0] > 0 ? Math.PI / 2 : -Math.PI / 2 })
+      },
+    },
+  })
+}
+reg({
+  id: 'red.eggBomb', name: '白鳥炸藥蛋空襲', energyCost: 0, cooldownMs: 1400, startupMs: 95, activeMs: 90, recoveryMs: 200,
+  damage: 14.5, knockback: { dir: [0, 0.72, 1], base: 16, scaling: 16, radial: true },
   hooks: {
     onActive(c) {
-      c.fx({ kind: 'ring', pos: [...c.caster.pos], color: RED, ttl: 380, radius: 3.1, plane: 'vertical' })
-      c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#fde047', ttl: 340, radius: 2.8 })
-      c.shake(0.4)
+      c.setVelocity(c.forward[0] * 5, 12.5, 0)
+      c.spawnProjectile({ pos: at(c, -0.3, 0), vel: [0, -16, 0], radius: 0.6, ttlMs: 1100, color: '#ffffff', gravity: -20, explodeRadius: 3.4 })
+      for (const vx of [-5.5, 5.5]) {
+        c.spawnProjectile({ pos: at(c, -0.25, 0), vel: [vx, -13, 0], radius: 0.45, ttlMs: 1100, color: '#fde047', gravity: -20, explodeRadius: 2.3, dmgMult: 0.75, kbMult: 0.8 })
+      }
+      c.fx({ kind: 'burst', pos: at(c, -0.2, 0), color: '#ffffff', ttl: 260, count: 14, speed: 6, size: 0.16 })
+    },
+  },
+})
+reg({
+  id: 'red.battleCry', name: '怒鳥戰吼震波', energyCost: 0, cooldownMs: 1600, startupMs: 100, activeMs: 160, recoveryMs: 200,
+  hitbox: { offset: [0, 0.1, 0], radius: 4.4 }, damage: 14,
+  knockback: { dir: [0, 0.65, 1], base: 17, scaling: 17, radial: true },
+  hooks: {
+    onActive(c) {
+      c.fx({ kind: 'ring', pos: [...c.caster.pos], color: RED, ttl: 400, radius: 4.4, plane: 'vertical' })
+      c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#fde047', ttl: 360, radius: 3.8 })
+      c.fx({ kind: 'burst', pos: [...c.caster.pos], color: '#fde047', ttl: 340, count: 20, speed: 8, size: 0.18 })
+      for (const dir of [-1, 1]) {
+        c.spawnProjectile({ pos: [c.caster.pos[0] + dir * 0.8, c.caster.pos[1] + 0.1, 0], vel: [dir * 22, 0, 0], radius: 0.75, ttlMs: 650, pierce: true, color: '#fde047', maxRange: 13, dmgMult: 0.85, kbMult: 0.9 })
+      }
+      c.shake(0.55)
     },
   },
 })
 registerSmashes('red', { color: RED, names: ['木箱粉碎撞', '石塊突破頂', '重鳥震波'] })
 reg({
-  id: 'red.mightyEagle', name: '神鷹降臨！Mighty Eagle', energyCost: 0, requiresUlt: true,
-  startupMs: 580, activeMs: 650, recoveryMs: 440,
-  hitbox: { offset: [0, 0.2, 0.8], radius: 4.5 }, damage: 23,
-  knockback: { dir: [0, 0.65, 1], base: 27, scaling: 18, radial: true, hitstunMs: 1350 },
+  id: 'red.mightyEagle', name: '神鷹降臨！Mighty Eagle', energyCost: 0, requiresUlt: true, ultStyle: 'barrage',
+  startupMs: 480, activeMs: 920, recoveryMs: 360,
+  hitbox: { offset: [0, 0.2, 0], radius: 5.8, manual: true }, damage: 12,
+  knockback: { dir: [0, 0.68, 1], base: 26, scaling: 19, radial: true, hitstunMs: 1350 },
   hooks: {
-    onStart(c) { c.setGravityScale(0.15); c.setVelocity(0, 6, 0) },
-    onTick(c) { if (c.phase !== 'recovery') c.setInvulnerable(140) },
+    onStart(c) {
+      c.setGravityScale(0.1)
+      c.setVelocity(0, 4.5, 0)
+      c.scratch.step = 0
+      c.scratch.t = 0
+      c.scratch.final = false
+      c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#facc15', ttl: 480, radius: 2.2, plane: 'vertical' })
+    },
+    onTick(c) {
+      if (c.phase !== 'recovery') c.setInvulnerable(140)
+      if (c.phase !== 'active') return
+      c.setVelocity(c.forward[0] * 3, 0.5, 0)
+      c.scratch.t = (c.scratch.t ?? 0) - c.dt * 1000
+      if ((c.scratch.step ?? 0) < 4 && c.scratch.t <= 0) {
+        c.scratch.t = 170
+        const step = c.scratch.step++
+        const dz = -4 + step * 4
+        c.resetHits()
+        c.strike({ offset: [0, 0.2, dz], radius: 4.6 })
+        const fxPos = at(c, 0.2, dz)
+        c.fx({ kind: 'pillar', pos: fxPos, color: '#fde047', ttl: 420, radius: 2.2 })
+        c.fx({ kind: 'ring', pos: fxPos, color: RED, ttl: 380, radius: 4.6, plane: 'vertical' })
+        c.fx({ kind: 'burst', pos: fxPos, color: '#ffffff', ttl: 360, count: 16, speed: 9, size: 0.18 })
+      }
+      if (c.phaseMs >= 720 && !c.scratch.final) {
+        c.scratch.final = true
+        c.resetHits()
+        c.strike({ offset: [0, 0.2, 2], radius: 7.5 })
+        const finPos = at(c, 0.2, 2)
+        c.fx({ kind: 'pillar', pos: finPos, color: '#fde047', ttl: 650, radius: 4.2 })
+        c.fx({ kind: 'ring', pos: finPos, color: '#ffffff', ttl: 580, radius: 7.5, plane: 'vertical' })
+        c.fx({ kind: 'ring', pos: finPos, color: RED, ttl: 620, radius: 7.5 })
+        c.fx({ kind: 'burst', pos: finPos, color: '#fde047', ttl: 700, count: 55, speed: 14, size: 0.24 })
+        c.shake(1.5)
+      }
+    },
     onActive(c) {
-      c.setVelocity(c.forward[0] * 18, -14, 0)
-      c.fx({ kind: 'summon', model: 'eagle', pos: [...c.caster.pos], color: '#78350f', ttl: 1100, size: 1.4, dir: c.forward[0] })
-      c.fx({ kind: 'pillar', pos: [...c.caster.pos], color: '#fde047', ttl: 550, radius: 3.0 })
-      c.fx({ kind: 'ring', pos: [...c.caster.pos], color: RED, ttl: 500, radius: 4.5, plane: 'vertical' })
-      c.fx({ kind: 'burst', pos: [...c.caster.pos], color: '#ffffff', ttl: 600, count: 55, speed: 12, size: 0.22 })
-      c.shake(1.3)
+      c.fx({ kind: 'summon', model: 'eagle', pos: [...c.caster.pos], color: '#78350f', ttl: 1400, size: 2.2, dir: c.forward[0] })
+      c.strike({ offset: [0, 0.2, 0], radius: 5.5 })
+      c.fx({ kind: 'pillar', pos: [...c.caster.pos], color: '#fde047', ttl: 550, radius: 3.2 })
+      c.fx({ kind: 'ring', pos: [...c.caster.pos], color: RED, ttl: 520, radius: 5.5, plane: 'vertical' })
+      c.fx({ kind: 'burst', pos: [...c.caster.pos], color: '#ffffff', ttl: 600, count: 40, speed: 12, size: 0.22 })
+      c.shake(1.1)
     },
     onEnd(c) { c.setGravityScale(1) },
   },
@@ -1748,21 +1934,49 @@ reg({
     onEnd(c) { setSteveMining(c.caster.id, false) },
     onStart(c) {
       setSteveMining(c.caster.id, false)
-      if (!c.caster.grounded && c.caster.skill) {
-        c.caster.skill.released = true
-      }
       c.scratch.mineMs = 0
+      c.scratch.placedAir = false
+      if (!c.caster.grounded) {
+        const s = useGameStore.getState()
+        const stage = resolveStage(s.stageId, s.stageForm)
+        const gridY = Math.round((c.caster.pos[1] - 0.95) * 2) / 2
+        c.scratch.bridgeY = gridY
+        c.scratch.bridgeMs = 0
+        c.scratch.lastGridX = Math.round(c.caster.pos[0])
+        if (tryPlaceSteveBlock(c.caster.id, c.caster.pos[0], c.caster.pos[1], stage.half.x, gridY)) {
+          c.scratch.placedAir = true
+          c.setVelocity(c.caster.vel[0], 4.5, 0)
+        }
+      }
     },
     onTick(c) {
-      if (c.phase === 'startup' && !c.caster.skill?.released && c.caster.grounded) {
-        c.scratch.mineMs = (c.scratch.mineMs ?? 0) + c.dt * 1000
-        mineSteveStep(c.caster.id, c.dt * 1000, c.caster.pos)
-        c.setVelocity(0, null, 0)
+      if (c.phase === 'startup' && !c.caster.skill?.released) {
+        if (c.caster.grounded && c.scratch.bridgeY === undefined) {
+          c.scratch.mineMs = (c.scratch.mineMs ?? 0) + c.dt * 1000
+          mineSteveStep(c.caster.id, c.dt * 1000, c.caster.pos)
+          c.setVelocity(0, null, 0)
+        } else if (c.scratch.bridgeY !== undefined) {
+          // 空中按住 B 鍵左右移動：沿鎖定網格高度 Y_grid 橫向連鋪方塊（Bridge Building）
+          c.scratch.bridgeMs = (c.scratch.bridgeMs ?? 0) + c.dt * 1000
+          const gx = Math.round(c.caster.pos[0])
+          if (gx !== c.scratch.lastGridX) {
+            const s = useGameStore.getState()
+            const stage = resolveStage(s.stageId, s.stageForm)
+            if (tryPlaceSteveBlock(c.caster.id, gx, c.scratch.bridgeY + 0.95, stage.half.x, c.scratch.bridgeY)) {
+              c.scratch.lastGridX = gx
+              c.scratch.placedAir = true
+              c.setVelocity(c.caster.vel[0], Math.max(c.caster.vel[1], 2.2), 0)
+            }
+          }
+          if (c.scratch.bridgeMs >= 680 && c.caster.skill) {
+            c.caster.skill.released = true
+          }
+        }
       }
     },
     onActive(c) {
-      // 若剛才已在地面持續挖礦超過 240ms，則不額外消耗方塊放置
-      if ((c.scratch.mineMs ?? 0) >= 240) return
+      // 若剛才已在地面持續挖礦超過 240ms 或空中已成功鋪設方塊，則不重複放置
+      if ((c.scratch.mineMs ?? 0) >= 240 || c.scratch.placedAir) return
       const s = useGameStore.getState()
       const stage = resolveStage(s.stageId, s.stageForm)
       const px = c.caster.grounded ? c.caster.pos[0] + c.forward[0] * 1.15 : c.caster.pos[0]
@@ -1840,9 +2054,39 @@ reg({
 })
 registerTilts('arisa', { color: ARS, names: ['森之連矢', '自然之導上擊', '樹藤絆腿'] })
 reg({
-  id: 'arisa.fairyArrow', name: '妖精引導箭', energyCost: 0, cooldownMs: 1100, startupMs: 120, activeMs: 40, recoveryMs: 200,
-  projectile: { speed: 22, radius: 0.36, lifetimeMs: 1100, pierce: false, offset: [0, 0.15, 0.9], color: '#34d399' },
-  damage: 8.5, knockback: { dir: [0, 0.4, 1], base: 10.5, scaling: 11 },
+  id: 'arisa.fairyArrow', name: '妖精引導箭（按住拉弓蓄力！）', energyCost: 0, cooldownMs: 950, startupMs: 90, activeMs: 50, recoveryMs: 185,
+  charge: { maxMs: 950, damageMult: [1, 2.25], knockbackMult: [1, 1.85] },
+  damage: 8.5, knockback: { dir: [0, 0.4, 1], base: 10.5, scaling: 11.5 },
+  hooks: {
+    onTick(c) {
+      if (c.phase !== 'startup') return
+      c.scratch.cf = (c.scratch.cf ?? 0) - c.dt * 1000
+      if (c.scratch.cf <= 0) {
+        c.scratch.cf = 120
+        c.fx({ kind: 'burst', pos: at(c, 0.2, 0.8), color: c.chargeRatio >= 0.85 ? '#fde047' : '#34d399', ttl: 220, count: 4 + Math.round(c.chargeRatio * 6), speed: 3.5, size: 0.12 })
+      }
+    },
+    onActive(c) {
+      const r = c.chargeRatio
+      const spd = 19 + r * 17
+      const full = r >= 0.85
+      c.spawnProjectile({
+        pos: at(c, 0.18, 0.9),
+        vel: [c.forward[0] * spd, 0, 0],
+        radius: 0.34 + r * 0.24,
+        ttlMs: 1150 + Math.round(r * 400),
+        pierce: r >= 0.6,
+        color: full ? '#fde047' : '#34d399',
+        explodeRadius: full ? 2.0 : 0,
+        maxRange: 14 + r * 14,
+      })
+      c.fx({ kind: 'ring', pos: at(c, 0.18, 0.95), color: full ? '#fde047' : '#6ee7b7', ttl: 260, radius: 1.0 + r * 1.1, plane: 'vertical' })
+      if (full) {
+        c.fx({ kind: 'burst', pos: at(c, 0.18, 0.95), color: '#6ee7b7', ttl: 280, count: 14, speed: 7, size: 0.15 })
+        c.shake(0.32)
+      }
+    },
+  },
 })
 reg(dashMove('arisa.windStep', '妖精疾風步', ARS, { speed: 23, dmg: 8, base: 10.5, scaling: 12, cd: 1550 }))
 reg(upRise('arisa.fairyWings', '妖精之翼飛翔', '#6ee7b7', { dmg: 7.5, base: 11, scaling: 12, rise: 18 }))

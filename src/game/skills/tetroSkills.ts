@@ -135,10 +135,35 @@ function applyPieceBonus(c: SkillContext, kind: TetroKind) {
   }
 }
 
+/** 非 I 型方塊堆在左 3 欄時一律是灰色；只有 I 型會用自己的青色填進右邊井道 */
+const STACK_GRAY = '#6b7280'
+
+/** I 型：直立填進右側第 4 欄（井道），整列 4 欄都滿就立刻消行並觸發對應攻擊 */
+function placeI(c: SkillContext, b: TetroBoard, color: string) {
+  let n = 0
+  for (let r = 0; r < 6 && n < 4; r++) {
+    if (!b.grid[r][3]) { b.grid[r][3] = color; n++ }
+  }
+  let cleared = 0
+  const kept: (string | null)[][] = []
+  for (let r = 0; r < 6; r++) {
+    if (b.grid[r][0] && b.grid[r][1] && b.grid[r][2] && b.grid[r][3]) cleared++
+    else kept.push(b.grid[r])
+  }
+  while (kept.length < 6) kept.push([null, null, null, null])
+  b.grid = kept
+  if (cleared > 0) triggerLineClearAttack(c, b, Math.min(4, cleared), color)
+}
+
 function stackBlocks(c: SkillContext, _count: number) {
   const b = boards[c.caster.id]
   const piece = advancePiece(b)
   applyPieceBonus(c, piece.kind)
+  if (piece.kind === 'I') {
+    placeI(c, b, piece.color)
+    c.fx({ kind: 'burst', pos: [c.caster.pos[0], c.caster.pos[1] + 1.1, 0], color: piece.color, ttl: 260, count: 6, speed: 3.5, size: 0.16 })
+    return
+  }
 
   // 將 piece.blocks 正規化為整數局部座標 (dx >= 0, dy >= 0)
   const minX = Math.min(...piece.blocks.map(([x]) => x))
@@ -174,7 +199,7 @@ function stackBlocks(c: SkillContext, _count: number) {
       const r = bestRow + dy
       const col = bestOx + dx
       if (r >= 0 && r < 6 && col >= 0 && col < 3 && !b.grid[r][col]) {
-        b.grid[r][col] = piece.color
+        b.grid[r][col] = STACK_GRAY
         placed = true
       }
     }
@@ -182,9 +207,9 @@ function stackBlocks(c: SkillContext, _count: number) {
   // 確保每次出招至少穩定補齊最底層未滿列中的 1 個完整待消行（不會因形狀卡洞）
   for (let r = 0; r < 6; r++) {
     if (!(b.grid[r][0] && b.grid[r][1] && b.grid[r][2])) {
-      b.grid[r][0] = b.grid[r][0] ?? piece.color
-      b.grid[r][1] = b.grid[r][1] ?? piece.color
-      b.grid[r][2] = b.grid[r][2] ?? piece.color
+      b.grid[r][0] = b.grid[r][0] ?? STACK_GRAY
+      b.grid[r][1] = b.grid[r][1] ?? STACK_GRAY
+      b.grid[r][2] = b.grid[r][2] ?? STACK_GRAY
       placed = true
       break
     }

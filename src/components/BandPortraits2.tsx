@@ -67,7 +67,6 @@ export function BandPortrait2({ id, uid = 'b2' }: { id: string; uid?: string }) 
       <path d="M33,58 Q36,28 60,25 Q84,28 87,58 Q74,44 60,50 Q46,44 33,58 Z" fill="#9790a4" />
       <Eyes l="#ec4899" brow="#6b6478" />
       <rect x="65" y="67" width="8" height="3.5" rx="1" fill="#f8fafc" stroke="#cbd5e1" strokeWidth="0.6" transform="rotate(-12 69 68)" />
-      <circle cx="96" cy="24" r="3.5" fill="#77bbdd" opacity="0.85" />
     </>
   )
   if (id === 'anon') return (
@@ -96,7 +95,6 @@ export function BandPortrait2({ id, uid = 'b2' }: { id: string; uid?: string }) 
       <Face mouth="M53,74 Q56.5,78 60,74 Q63.5,78 67,74" />
       <path d="M32,56 L42,32 L52,46 L60,30 L70,46 L82,32 L88,56 Q60,40 32,56 Z" fill="#d4d4d8" />
       <Eyes l="#facc15" r="#38bdf8" brow="#71717a" />
-      <circle cx="96" cy="26" r="4" fill="#77dd77" opacity="0.85" />
     </>
   )
   if (id === 'soyo') return (

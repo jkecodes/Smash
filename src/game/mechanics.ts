@@ -14,39 +14,39 @@ export interface MechanicState {
   gauge: number
   /** 覺醒剩餘秒數（僅 awaken 使用） */
   activeMs: number
-  /** 笛絲卡菈絲：魔力滿時施放特招 → 這一招要召喚 Iskandar */
+  /** 黛絲卡菈思：魔力滿時施放特招 → 這一招要召喚 Iskandar */
   callReady?: boolean
 }
 
 const CHAR_MECHANIC: Partial<Record<CharacterId, { kind: MechanicKind; label: string; color: string }>> = {
   chihiro: { kind: 'limit', label: '錦', color: '#ef4444' },
-  deku: { kind: 'limit', label: '⚡ OFA 100%', color: '#22c55e' },
-  gojo: { kind: 'awaken', label: '👁️ 六眼覺醒', color: '#a855f7' },
-  miyabi: { kind: 'limit', label: '❄️ 霜月落霜極限', color: '#22d3ee' },
-  ryu: { kind: 'aura', label: '🔥 波導背水', color: '#38bdf8' },
-  rover: { kind: 'aura', label: '✨ 共鳴波導', color: '#facc15' },
-  kong: { kind: 'ko', label: '💥 K.O. 重拳', color: '#f97316' },
-  spe: { kind: 'ko', label: '🐎 末腳爆衝', color: '#c084fc' },
-  ichi: { kind: 'mana', label: '🔮 魔力共鳴', color: '#38bdf8' },
-  nona: { kind: 'mana', label: '🪡 魔絲充盈', color: '#e879f9' },
-  marisa: { kind: 'mana', label: '⭐ 八卦爐魔力', color: '#fde047' },
-  seija: { kind: 'limit', label: '🔄 逆轉極限', color: '#e11d48' },
-  youmu: { kind: 'limit', label: '👻 半靈人鬼極限', color: '#34d399' },
-  firefly: { kind: 'awaken', label: '🔥 薩姆', color: '#f97316' },
-  ellen: { kind: 'limit', label: '🦈 急凍剪刃充能', color: '#38bdf8' },
-  jinhsi: { kind: 'limit', label: '🐉 韶光歲主共鳴', color: '#fde047' },
-  suzuka: { kind: 'ko', label: '💨 異次元大逃げ', color: '#22c55e' },
-  creeper: { kind: 'ko', label: '💥 高壓苦力怕', color: '#4ade80' },
-  josuke: { kind: 'ko', label: '💢 髮型暴怒重拳', color: '#ec4899' },
-  samura: { kind: 'awaken', label: '🪶 飛宗「雀」覺醒', color: '#f59e0b' },
-  reimu: { kind: 'mana', label: '☯️ 靈力夢想封印', color: '#ef4444' },
+  deku: { kind: 'limit', label: 'OFA 100%', color: '#22c55e' },
+  gojo: { kind: 'awaken', label: '六眼覺醒', color: '#a855f7' },
+  miyabi: { kind: 'limit', label: '落霜', color: '#22d3ee' },
+  ryu: { kind: 'aura', label: '波導背水', color: '#38bdf8' },
+  rover: { kind: 'aura', label: '共鳴波導', color: '#facc15' },
+  kong: { kind: 'ko', label: 'K.O. 重拳', color: '#f97316' },
+  spe: { kind: 'ko', label: '末腳爆衝', color: '#c084fc' },
+  ichi: { kind: 'mana', label: '魔力共鳴', color: '#38bdf8' },
+  nona: { kind: 'mana', label: '魔絲充盈', color: '#e879f9' },
+  marisa: { kind: 'mana', label: '八卦爐魔力', color: '#fde047' },
+  seija: { kind: 'limit', label: '逆轉極限', color: '#e11d48' },
+  youmu: { kind: 'limit', label: '半靈人鬼極限', color: '#34d399' },
+  firefly: { kind: 'awaken', label: '薩姆', color: '#f97316' },
+  ellen: { kind: 'limit', label: '急凍剪刃充能', color: '#38bdf8' },
+  jinhsi: { kind: 'limit', label: '韶光歲主共鳴', color: '#fde047' },
+  suzuka: { kind: 'ko', label: '異次元大逃げ', color: '#22c55e' },
+  creeper: { kind: 'ko', label: '高壓苦力怕', color: '#4ade80' },
+  josuke: { kind: 'ko', label: '髮型暴怒重拳', color: '#ec4899' },
+  samura: { kind: 'awaken', label: '飛宗「雀」覺醒', color: '#f59e0b' },
+  reimu: { kind: 'mana', label: '靈力夢想封印', color: '#ef4444' },
   hakuri: { kind: 'limit', label: '藏', color: '#38bdf8' },
-  sukuna: { kind: 'awaken', label: '👹 伏魔御廚子覺醒', color: '#ef4444' },
-  bakugo: { kind: 'ko', label: '💥 爆破汗液臨界', color: '#fb923c' },
-  desscaras: { kind: 'mana', label: '🪶 深淵魔女魔力', color: '#a855f7' },
-  sojo: { kind: 'limit', label: '⚡ 刳雲「鳴」過載', color: '#38bdf8' },
-  duo: { kind: 'ko', label: '🔥 連勝中斷狂怒', color: '#58cc02' },
-  acheron: { kind: 'limit', label: '🌸 殘夢', color: '#e11d48' },
+  sukuna: { kind: 'awaken', label: '伏魔御廚子覺醒', color: '#ef4444' },
+  bakugo: { kind: 'ko', label: '爆破汗液臨界', color: '#fb923c' },
+  desscaras: { kind: 'mana', label: '深淵魔女魔力', color: '#a855f7' },
+  sojo: { kind: 'limit', label: '刳雲「鳴」過載', color: '#38bdf8' },
+  duo: { kind: 'ko', label: '連勝中斷狂怒', color: '#58cc02' },
+  acheron: { kind: 'limit', label: '殘夢', color: '#e11d48' },
 }
 
 export function getMechanicDef(charId: CharacterId) {
@@ -100,8 +100,8 @@ export function getMechanic(id: FighterId): MechanicState | null {
 }
 
 export const ISKANDAR_MIN = 20
-/** Iskandar 魔力累積：時間自然回復（每秒）與命中累積倍率，刻意放慢，要打很久才會滿 */
-const ISK_REGEN = 1
+/** Iskandar 魔力累積：時間自然回復（每秒）與命中累積倍率，符合深淵魔女全知全能設定 */
+const ISK_REGEN = 3.2
 /** Iskandar 出手消耗魔力 */
 export function drainIskandar(id: FighterId, amt: number) {
   const m = states[id]
@@ -137,7 +137,7 @@ export function stepMechanics(dt: number, fighters: Record<FighterId, FighterSta
         prevSam[id] = on
         addFx({ kind: 'ring', pos: [...f.pos], color: on ? '#f97316' : '#4ade80', ttl: 520, radius: 2.8, plane: 'vertical' })
         addFx({ kind: 'burst', pos: [...f.pos], color: on ? '#fdba74' : '#bbf7d0', ttl: 600, count: 26, speed: 8, size: 0.18 })
-        addFx({ kind: 'text', pos: [f.pos[0], f.pos[1] + 1.5, 0], color: on ? '#fb923c' : '#86efac', ttl: 1100, text: on ? '🤖 薩姆' : '🌟 流螢' })
+        addFx({ kind: 'text', pos: [f.pos[0], f.pos[1] + 1.5, 0], color: on ? '#fb923c' : '#86efac', ttl: 1100, text: on ? '薩姆' : '流螢' })
       }
     }
     if (m.kind === 'aura') {
@@ -175,7 +175,7 @@ export function onMechanicHit(att: FighterState, tgt: FighterState, dmg: number)
   const ma = states[att.id]
   if (ma) {
     if (ma.kind === 'limit' || ma.kind === 'ko') {
-      ma.gauge = Math.min(100, ma.gauge + dmg * 2.2)
+      ma.gauge = Math.min(100, ma.gauge + dmg * 2.2 * (att.character === 'kong' ? 1 / 3 : 1)) // 大金剛 K.O. 重拳：充能速度 1/3
     } else if (ma.kind === 'awaken' && ma.activeMs <= 0) {
       ma.gauge = Math.min(100, ma.gauge + dmg * AWAKEN_GAIN_DEAL)
       if (ma.gauge >= 100) {
@@ -184,13 +184,13 @@ export function onMechanicHit(att: FighterState, tgt: FighterState, dmg: number)
         addFx({ kind: 'ring', pos: [...att.pos], color: ma.color, ttl: 420, radius: 2.2, plane: 'vertical' })
       }
     } else if (ma.kind === 'mana') {
-      ma.gauge = Math.min(100, ma.gauge + (att.character === 'desscaras' ? dmg * 0.6 + 1.5 : dmg * 2.0 + 8))
+      ma.gauge = Math.min(100, ma.gauge + (att.character === 'desscaras' ? dmg * 1.5 + 4.5 : dmg * 2.0 + 8))
     }
   }
   const mt = states[tgt.id]
   if (mt) {
     if (mt.kind === 'limit' || mt.kind === 'ko') {
-      mt.gauge = Math.min(100, mt.gauge + dmg * 2.6)
+      mt.gauge = Math.min(100, mt.gauge + dmg * 2.6 * (tgt.character === 'kong' ? 1 / 3 : 1))
     } else if (mt.kind === 'awaken' && mt.activeMs <= 0) {
       mt.gauge = Math.min(100, mt.gauge + dmg * AWAKEN_GAIN_TAKEN)
       if (mt.gauge >= 100) {
@@ -198,6 +198,8 @@ export function onMechanicHit(att: FighterState, tgt: FighterState, dmg: number)
         mt.activeMs = awakenMs(tgt.character)
         addFx({ kind: 'ring', pos: [...tgt.pos], color: mt.color, ttl: 420, radius: 2.2, plane: 'vertical' })
       }
+    } else if (mt.kind === 'mana' && tgt.character === 'desscaras' && mt.activeMs <= 0) {
+      mt.gauge = Math.min(100, mt.gauge + dmg * 0.9 + 2.5)
     }
   }
 }
@@ -214,8 +216,8 @@ export function consumeSkillMechanic(f: FighterState, slot: string): { dmgMult: 
   if (m.kind === 'awaken' && m.activeMs > 0) {
     return { dmgMult: 1.32, kbMult: 1.25 }
   }
-  // 笛絲卡菈絲「Iskandar 模式」：魔力滿 100 後（魔力 > 20 期間），所有招式（含普攻）都變成特化版
-  if (f.character === 'desscaras') return m.activeMs > 0 ? { dmgMult: 1.4, kbMult: 1.3 } : { dmgMult: 1, kbMult: 1 } // 魔力是為了累積到 100 叫出 Iskandar，平常出招不扣魔力（否則 75% 以上每放一招就掉 50）
+  // 黛絲卡菈思「Iskandar 模式」：魔力滿 100 後（魔力 > 20 期間），所有招式（含普攻）都變成特化版；平常也享有深淵魔女基礎加成
+  if (f.character === 'desscaras') return m.activeMs > 0 ? { dmgMult: 1.48, kbMult: 1.35 } : { dmgMult: 1.2, kbMult: 1.15 } // 魔力是為了累積到 100 叫出 Iskandar，平常出招不扣魔力（否則 75% 以上每放一招就掉 50）
   if (m.kind === 'mana' && m.gauge >= 75 && (slot === 'skill1' || slot === 'skill2')) {
     m.gauge = Math.max(0, m.gauge - 50)
     addFx({ kind: 'ring', pos: [...f.pos], color: m.color, ttl: 320, radius: 1.9, plane: 'vertical' })

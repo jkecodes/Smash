@@ -1,4 +1,4 @@
-﻿import { registerSkill } from './registry'
+import { registerSkill } from './registry'
 import type { SkillContext, SkillDef } from '../types'
 
 /**
@@ -43,10 +43,10 @@ export function registerTilts(p: string, o: TiltOpts) {
     reg({ // 前：依流派區分突進斬／重拳／魔力波／重砸
       id: `${p}.fTilt`, name: nf, energyCost: 0,
       startupMs: isMartial ? 85 : isHeavy ? 145 : 115, activeMs: 110, recoveryMs: isMartial ? 210 : 270,
-      charge: { maxMs: 700, damageMult: [1, 2.1], knockbackMult: [1, 1.85] },
+      charge: { maxMs: 650, damageMult: [1, 1.45], knockbackMult: [1, 1.32] },
       hitbox: { offset: [0, 0.1, isMartial ? 1.15 : 1.4], radius: isHeavy ? 1.28 : 1.1 },
-      damage: dmg * (isHeavy ? 1.55 : 1.3),
-      knockback: { dir: [0, 0.25, 1], base: isHeavy ? 10 : 8, scaling: isHeavy ? 12 : 10 },
+      damage: dmg * (isHeavy ? 1.25 : 1.08),
+      knockback: { dir: [0, 0.25, 1], base: isHeavy ? 7.5 : 6.2, scaling: isHeavy ? 9.5 : 8.2 },
       hooks: {
         onStart(c) { if (!c.caster.grounded && c.caster.skill) c.caster.skill.released = true },
         onActive(c) {

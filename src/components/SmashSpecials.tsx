@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { padButtonLabel } from '../game/input'
+import { useT } from '../game/i18n'
+import { punct, tc } from '../game/content'
+import { getKeyBinds, keyLabel, padButtonLabel, type KeyAction } from '../game/input'
 import { getSkill } from '../game/skills'
 import type { CharacterDef, SkillDef } from '../game/types'
 
@@ -9,9 +11,10 @@ import type { CharacterDef, SkillDef } from '../game/types'
  */
 
 /** 把招式名稱拆成「標題」與括號裡的簡述（例如「德拉瓦爆碎風（彈指氣彈・連發）」） */
-function splitName(name: string): { title: string; hint: string } {
+export function splitName(rawName: string): { title: string; hint: string } {
+  const name = tc(rawName)
   const m = name.match(/^(.*?)[（(](.+)[）)]\s*$/)
-  return m ? { title: m[1].trim(), hint: m[2].replace(/・/g, '，') } : { title: name, hint: '' }
+  return m ? { title: m[1].trim(), hint: m[2].replace(/・/g, punct().comma) } : { title: name, hint: '' }
 }
 
 const STATUS_TEXT: Record<string, string> = { freeze: '凍結無法行動', burn: '持續灼傷', shock: '感電麻痺', poison: '中毒持續扣血' }
@@ -43,7 +46,8 @@ const KEYWORDS: [RegExp, string][] = [
 export function extractSkillTags(sk: SkillDef, slotKey?: string): SkillTag[] {
   const tags: SkillTag[] = []
   const push = (label: string, color: string) => {
-    if (tags.length < 4 && !tags.some((t) => t.label === label)) tags.push({ label, color })
+    const text = tc(label)
+    if (tags.length < 4 && !tags.some((t) => t.label === text)) tags.push({ label: text, color })
   }
   if (sk.requiresUlt) push('最終奧義', '#c084fc')
   if (slotKey?.endsWith(':up')) push('↑ 回場技', '#fb923c')
@@ -62,10 +66,10 @@ export function extractSkillTags(sk: SkillDef, slotKey?: string): SkillTag[] {
   if (sk.heavyMs) push('強制下墜', '#f87171')
   if (sk.applyStatus) {
     const map: Record<string, SkillTag> = {
-      freeze: { label: '❄️ 凍結', color: '#67e8f9' },
-      burn: { label: '🔥 燃燒', color: '#fb923c' },
-      shock: { label: '⚡ 感電', color: '#fde047' },
-      poison: { label: '☠️ 中毒', color: '#4ade80' },
+      freeze: { label: '凍結', color: '#67e8f9' },
+      burn: { label: '燃燒', color: '#fb923c' },
+      shock: { label: '感電', color: '#fde047' },
+      poison: { label: '中毒', color: '#4ade80' },
     }
     const tg = map[sk.applyStatus.kind]
     if (tg) push(tg.label, tg.color)
@@ -79,10 +83,11 @@ export function extractSkillTags(sk: SkillDef, slotKey?: string): SkillTag[] {
 /** 依招式真實數據與原作詞彙產生自然、清楚的繁體中文說明 */
 export function describeSkill(sk: SkillDef, slotKey?: string): string {
   const { hint } = splitName(sk.name)
+  const P = punct()
   const parts: string[] = []
-  if (hint) parts.push(`${hint}。`)
+  if (hint) parts.push(`${hint}${P.stop}`)
   const kw = KEYWORDS.filter(([re]) => re.test(sk.name)).slice(0, 2).map(([, t]) => t)
-  if (kw.length) parts.push(kw.join('；') + '。')
+  if (kw.length) parts.push(kw.map((x) => tc(x)).join(P.sp ? '; ' : '；') + P.stop)
   const how: string[] = []
   if (sk.projectile) {
     const pr = sk.projectile
@@ -98,7 +103,7 @@ export function describeSkill(sk: SkillDef, slotKey?: string): string {
   if (sk.chain) how.push('連續點擊攻擊鍵即可銜接下一段攻勢')
   if (slotKey?.endsWith(':up')) how.push('被打出場外時按下即可往高空搶救回場')
   if (sk.applyStatus && !kw.some((t) => /凍結|感電|燃燒|劇毒/.test(t))) {
-    how.push(`命中目標將附帶${STATUS_TEXT[sk.applyStatus.kind] ?? '異常狀態'}`)
+    how.push(tc('命中目標將附帶{s}', { s: tc(STATUS_TEXT[sk.applyStatus.kind] ?? '異常狀態') }))
   }
   if (sk.pinMs) how.push('命中後可短暫將對手定在原地')
   if (sk.heavyMs) how.push('被打中的對手重力倍增、在場外會急速下墜')
@@ -106,11 +111,12 @@ export function describeSkill(sk: SkillDef, slotKey?: string): string {
     how.push('擁有優秀的終結擊飛力')
   }
   if (how.length) {
-    const joined = how.slice(0, hint && kw.length ? 2 : 3).join('，') + '。'
+    const sel = how.slice(0, hint && kw.length ? 2 : 3).map((x) => tc(x))
+    const joined = P.sp ? sel.map((x, i) => (i === 0 ? x.charAt(0).toUpperCase() + x.slice(1) : x)).join(P.comma) + P.stop : sel.join(P.comma) + P.stop
     if (!parts.includes(joined)) parts.push(joined)
   }
-  if (!parts.length) parts.push('近身發動俐落攻勢打亂對手節奏。')
-  return parts.join('\n')
+  if (!parts.length) parts.push(tc('近身發動俐落攻勢打亂對手節奏。'))
+  return parts.join(P.sp ? ' ' : '\n')
 }
 
 /** 搖桿圖示：白色橢圓＋方向箭頭（紅色） */
@@ -152,11 +158,27 @@ const ROWS: RowCfg[] = [
   { key: 'skill1:down', title: '下＋特招', dir: 'down', main: '#38a169', dark: '#1f5c3a', glyph: '↓' },
 ]
 
-/** 特招鍵的顯示名稱：鍵盤是 K，用手把就顯示手把上對應的按鍵 */
+const DEFAULT_CODES: Record<'attack' | 'skill1' | 'shield' | 'grab', string> = {
+  attack: 'ArrowLeft',
+  skill1: 'ArrowDown',
+  shield: 'ShiftLeft',
+  grab: 'ArrowRight',
+}
+
+/** 動作按鍵目前的顯示名稱：用手把就顯示手把按鍵，否則讀取 P1 實際鍵盤綁定 */
+export function getActionKeyLabel(action: 'attack' | 'skill1' | 'shield' | 'grab'): string {
+  const pad = padButtonLabel(action)
+  if (pad) return pad
+  const code = getKeyBinds()[action as KeyAction]?.[0] ?? DEFAULT_CODES[action]
+  return keyLabel(code)
+}
+
+/** 特招鍵的顯示名稱：依目前手把或 P1 鍵盤綁定動態更新 */
 function useSkillKeyLabel(): string {
-  const [label, setLabel] = useState('K')
+  const [label, setLabel] = useState(() => getActionKeyLabel('skill1'))
   useEffect(() => {
-    const t = setInterval(() => setLabel(padButtonLabel('skill1') ?? 'K'), 250)
+    setLabel(getActionKeyLabel('skill1'))
+    const t = setInterval(() => setLabel(getActionKeyLabel('skill1')), 250)
     return () => clearInterval(t)
   }, [])
   return label
@@ -169,7 +191,10 @@ export function SmashSpecials({
   c: CharacterDef
   Diagram: (p: { kind: string; color: string; accent?: string; small?: boolean }) => ReactNode
 }) {
+  const t = useT()
   const keyLabel = useSkillKeyLabel()
+  const rowTitle = (key: string) =>
+    key === 'skill1' ? t('guide.row.nb') : key === 'skill1:side' ? t('guide.row.sb') : key === 'skill1:up' ? t('guide.row.ub') : t('guide.row.db')
   const kindOf = (key: string, sk: SkillDef) =>
     key.endsWith(':up') ? 'up' : key.endsWith(':down') ? 'down' : sk.projectile?.pierce ? 'beam' : sk.projectile || key === 'skill1' ? 'proj' : 'melee'
 
@@ -181,7 +206,7 @@ export function SmashSpecials({
     <div className="space-y-3">
       <div className="flex items-center gap-2 text-lg font-black tracking-wider text-white/95">
         <span className="rounded bg-yellow-300 px-2 py-0.5 text-[11px] font-black tracking-widest text-black uppercase">SPECIALS</span>
-        <span>🎮 必殺技與最終奧義</span>
+        <span>{t('guide.specialsHeader')}</span>
       </div>
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
         {/* 左：四個方向的特招 */}
@@ -211,7 +236,7 @@ export function SmashSpecials({
                 <div className="flex min-w-0 flex-1 flex-col">
                   <div className="flex flex-wrap items-center gap-2 border-b border-white/10 px-3 py-1 text-white" style={{ backgroundColor: `${r.dark}cc` }}>
                     <span className="text-sm font-black leading-none">{r.glyph}</span>
-                    <span className="text-[11px] font-bold text-white/75">{r.title}</span>
+                    <span className="text-[11px] font-bold text-white/75">{rowTitle(r.key)}</span>
                     <span className="text-base font-black text-white">{title}</span>
                     {tags.length > 0 && (
                       <div className="ml-auto flex flex-wrap gap-1">
@@ -236,10 +261,10 @@ export function SmashSpecials({
               </div>
             )
           })}
-          {sk2 && (
-            <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-white/15 bg-black/65 backdrop-blur-md px-3.5 py-2.5 text-sm shadow-lg">
-              <span className="shrink-0 whitespace-nowrap rounded-md border border-cyan-400/40 bg-cyan-400/15 px-2.5 py-0.5 text-xs font-black text-cyan-200">
-                原地長按 {keyLabel}
+          {sk2?.charge && (
+            <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-yellow-400/35 bg-black/65 backdrop-blur-md px-3.5 py-2.5 text-sm shadow-lg">
+              <span className="shrink-0 whitespace-nowrap rounded-md border border-yellow-400/50 bg-yellow-400/15 px-2.5 py-0.5 text-xs font-black text-yellow-200">
+                {t('guide.holdKey', { key: keyLabel })}
               </span>
               <span className="text-base font-black text-white">{splitName(sk2.name).title}</span>
               {extractSkillTags(sk2, 'skill2').map((tg) => (
@@ -263,8 +288,8 @@ export function SmashSpecials({
           <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-purple-400/40 bg-black/70 backdrop-blur-md shadow-xl">
             <div className="flex items-center gap-2 border-b border-purple-300/25 px-3 py-1.5 text-white" style={{ backgroundColor: '#5b2a82cc' }}>
               <span className="flex h-7 w-7 items-center justify-center rounded-full bg-yellow-300 text-sm font-black text-black">✦</span>
-              <span className="shrink-0 whitespace-nowrap text-lg font-black tracking-wide">最終絕招</span>
-              <span className="ml-auto min-w-0 text-right text-[11px] font-bold leading-tight text-purple-200">打破大招球後按 {keyLabel}</span>
+              <span className="shrink-0 whitespace-nowrap text-lg font-black tracking-wide">{t('guide.finalSmash')}</span>
+              <span className="ml-auto min-w-0 text-right text-[11px] font-bold leading-tight text-purple-200">{t('guide.breakBallHint', { key: keyLabel })}</span>
             </div>
             <div className="flex items-center justify-center border-b border-white/10 bg-[#0b0614]/80 p-3">
               <div className="scale-110 py-1">

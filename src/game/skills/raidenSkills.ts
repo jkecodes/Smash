@@ -8,7 +8,7 @@ import type { SkillContext, SkillDef, Vec3 } from '../types'
  *  · 特招  雷光斬：薙刀一揮，紫電斬擊波貫穿前方
  *  · 左右＋特招  雷速突刺：雷光裹身直線突刺
  *  · 技能 2  神變・惡曜開眼：頭上浮出雷眼（光珠環），對最近的敵人連續降下落雷
- *  · 大招  奧義・夢想真說：天空化為紫色雷雲，落雷遍布全場，最後從胸口抽出太刀斬出無想的一刀
+ *  · 大招  奧義・夢想真說（無想之一太刀）：身後浮出惡曜之眼聚氣拔刀，揮出貫穿全場的巨大紫電一刀劈裂空間，隨後進入夢想一心狀態
  */
 const at = (c: SkillContext, y: number, fwd: number): Vec3 => {
   const w = c.toWorld([0, y, fwd])
@@ -96,52 +96,78 @@ rewrite('raiden.s2', {
   },
 })
 
-// 大招：奧義・夢想真說
+// 大招：奧義・夢想真說（無想之一太刀 —— 巨大紫電斬擊劈裂空間，無天空落雷彈幕）
 {
   const d = getSkill('raiden.ult')
   if (d) {
     Object.assign(d, {
-      charge: undefined, projectile: undefined, chain: undefined, noAim: undefined, applyStatus: { kind: 'shock', ms: 1500 },
-      name: '奧義・夢想真說（無想之一太刀）',
-      startupMs: 520, activeMs: 2200, recoveryMs: 520,
-      damage: 7, knockback: { dir: [0, 0.2, 0.8], base: 9, scaling: 10, radial: true, hitstunMs: 280 },
-      hitbox: { offset: [0, 0.1, 0], radius: 7, manual: true },
+      charge: undefined, projectile: undefined, chain: undefined, noAim: undefined, applyStatus: { kind: 'shock', ms: 1800 },
+      name: '奧義・夢想真說（無想之一太刀）', ultStyle: 'barrage',
+      startupMs: 560, activeMs: 460, recoveryMs: 420,
+      damage: 28, knockback: { dir: [0, 0.55, 1], base: 27, scaling: 19, hitstunMs: 1400 },
+      hitbox: { offset: [0, 0.4, 1.2], radius: 3.4, length: 18, manual: true },
       hooks: {
         onStart(c: SkillContext) {
-          d.damage = (raidenEye[c.caster.id] ?? 0) > 0 ? 9.5 : 7 // 惡曜之眼期間：大招更痛
-          text(c, '⚡ 奧義・夢想真說', LIGHT, 1500)
-          eyeFx(c, 1400)
+          d.damage = (raidenEye[c.caster.id] ?? 0) > 0 ? 34 : 28 // 惡曜之眼期間：無想之一太刀威力再強化
+          c.setGravityScale(0.12)
+          c.setVelocity(0, 1.4, 0)
+          c.scratch.slashed = false
+          c.scratch.shatter = false
+          c.scratch.t = 0
+          text(c, '⚡ 無想之一太刀', LIGHT, 1400)
+          eyeFx(c, 1500)
           const p: Vec3 = [...c.caster.pos]
-          c.fx({ kind: 'ring', pos: [p[0], p[1] + 1.2, 0], color: VIO, ttl: 900, radius: 5, plane: 'vertical' })
+          c.fx({ kind: 'ring', pos: [p[0], p[1] + 0.6, 0], color: VIO, ttl: 520, radius: 3.8, plane: 'vertical' })
+          c.fx({ kind: 'ring', pos: [p[0], p[1] + 0.6, 0], color: '#ffffff', ttl: 460, radius: 2.2, plane: 'vertical' })
           c.shake(0.4)
         },
         onTick(c: SkillContext) {
-          if (c.phase === 'startup') { c.setLocalVelocity(0, null, 0); return }
-          if (c.phase !== 'active') return
-          c.setLocalVelocity(0, null, 0)
-          c.scratch.t = (c.scratch.t ?? 0) - c.dt * 1000
-          if (c.scratch.t > 0) return
-          c.scratch.t = 130
-          // 紫色雷雲：落雷遍布全場
-          for (let k = 0; k < 2; k++) {
-            const x = c.caster.pos[0] + (Math.random() * 2 - 1) * 11
-            bolt(c, x, c.caster.pos[1])
+          if (c.phase === 'recovery') return
+          c.setInvulnerable(140)
+          if (c.phase === 'startup') {
+            c.setVelocity(0, 0.2, 0)
+            c.scratch.t = (c.scratch.t ?? 0) - c.dt * 1000
+            if (c.scratch.t <= 0) {
+              c.scratch.t = 110
+              const p: Vec3 = [...c.caster.pos]
+              c.fx({ kind: 'ring', pos: [p[0], p[1] + 0.55, 0], color: LIGHT, ttl: 200, radius: Math.max(0.6, 3.0 - (c.phaseMs / 560) * 2.3), plane: 'vertical' })
+              c.fx({ kind: 'burst', pos: at(c, 0.55, 0.35), color: VIO, ttl: 220, count: 10, speed: 5, size: 0.16 })
+            }
+            return
           }
-          if (Math.random() < 0.4) c.fx({ kind: 'ring', pos: [c.caster.pos[0], c.caster.pos[1] + 2.4, 0], color: LIGHT, ttl: 260, radius: 1.5, plane: 'vertical' })
-          c.shake(0.15)
+          if (c.phase === 'active') {
+            c.setVelocity(0, 0, 0)
+            if (c.phaseMs >= 180 && !c.scratch.shatter) {
+              c.scratch.shatter = true
+              for (const dist of [5, 11, 17]) {
+                c.fx({ kind: 'beam', pos: at(c, 0.55, dist - 2), yaw: yawOf(c) + (Math.random() - 0.5) * 0.45, length: 4.5, radius: 0.22, color: '#ffffff', ttl: 280 })
+                c.fx({ kind: 'burst', pos: at(c, 0.55, dist), color: LIGHT, ttl: 420, count: 16, speed: 8, size: 0.2 })
+              }
+            }
+          }
         },
-        onEnd(c: SkillContext) {
-          // 從胸口抽出太刀，斬出無想的一刀
+        onActive(c: SkillContext) {
+          if (c.scratch.slashed) return
+          c.scratch.slashed = true
           c.resetHits()
           c.strike()
           const p: Vec3 = [...c.caster.pos]
-          c.fx({ kind: 'slash', pos: [p[0], p[1] + 0.8, 0], yaw: yawOf(c), plane: 'vertical', color: '#ffffff', ttl: 520, radius: 6 })
-          c.fx({ kind: 'ring', pos: p, color: LIGHT, ttl: 800, radius: 7 })
-          c.fx({ kind: 'burst', pos: p, color: VIO, ttl: 1000, count: 50, speed: 12, size: 0.22 })
-          c.shake(0.8)
+          const slashPos = at(c, 0.6, 3.2)
+          c.fx({ kind: 'slash', pos: slashPos, yaw: yawOf(c), plane: 'vertical', tilt: 0.22, color: VIO, ttl: 560, radius: 10.5 })
+          c.fx({ kind: 'slash', pos: slashPos, yaw: yawOf(c), plane: 'vertical', tilt: 0.22, color: '#ffffff', ttl: 440, radius: 9.2 })
+          c.fx({ kind: 'slash', pos: at(c, 0.5, 4.0), yaw: yawOf(c), plane: 'horizontal', tilt: -0.18, color: LIGHT, ttl: 480, radius: 8.8 })
+          c.fx({ kind: 'beam', pos: at(c, 0.6, 0.8), yaw: yawOf(c), length: 22, radius: 1.35, color: VIO, ttl: 480 })
+          c.fx({ kind: 'beam', pos: at(c, 0.6, 0.8), yaw: yawOf(c), length: 22, radius: 0.55, color: '#ffffff', ttl: 360 })
+          for (const dist of [4, 10, 16]) {
+            c.fx({ kind: 'ring', pos: at(c, 0.55, dist), color: LIGHT, ttl: 520, radius: 4.2, plane: 'vertical' })
+            c.fx({ kind: 'burst', pos: at(c, 0.55, dist), color: VIO, ttl: 680, count: 24, speed: 12, size: 0.22 })
+          }
+          c.fx({ kind: 'ring', pos: [p[0], p[1] + 0.5, 0], color: LIGHT, ttl: 700, radius: 7.2 })
+          c.shake(1.45)
           raidenBlade[c.caster.id] = 7000 // 拔出夢想一心：進入刀刃狀態
-          c.fx({ kind: 'text', pos: [p[0], p[1] + 1.7, 0], color: GOLD, ttl: 1200, text: '夢想一心' })
+          c.fx({ kind: 'text', pos: [p[0], p[1] + 1.8, 0], color: GOLD, ttl: 1200, text: '無想之一太刀' })
         },
+        onEnd(c: SkillContext) { c.setGravityScale(1) },
       },
     } as Partial<SkillDef>)
   }

@@ -102,37 +102,148 @@ rewrite('kotone.up', {
   },
 })
 
-{
-  const g = getSkill('kotone.down'); if (g) g.name = '金幣重壓・墜地衝'
-}
+rewrite('kotone.down', {
+  name: '小豬存錢筒砸擊・大豐收！',
+  energyCost: 0, cooldownMs: 2200, startupMs: 130, activeMs: 180, recoveryMs: 260,
+  damage: 11, knockback: { dir: [0, 0.85, 0.45], base: 10, scaling: 11, hitstunMs: 320 },
+  hitbox: { offset: [0, -0.1, 0], radius: 2.1 },
+  hooks: {
+    onActive(c: SkillContext) {
+      c.caster.damage = Math.max(0, c.caster.damage - 6)
+      for (let i = -2; i <= 2; i++) {
+        c.spawnProjectile({ pos: at(c, 0.5, i * 0.2), vel: [i * 3.8, 9.5 - Math.abs(i) * 1.1, 0], radius: 0.34, ttlMs: 950, color: '#fde047', gravity: 1 })
+      }
+      const zp: Vec3 = [c.caster.pos[0], Math.max(0, c.caster.pos[1] - 0.25), 0]
+      c.spawnZone(zp, { radius: 2.2, durationMs: 3200, slowFactor: 0.85, color: '#facc15', damagePerSec: 3.5 })
+      c.fx({ kind: 'ring', pos: zp, color: '#fde047', ttl: 420, radius: 2.2 })
+      c.fx({ kind: 'burst', pos: [...c.caster.pos], color: '#4ade80', ttl: 380, count: 14, speed: 6, size: 0.14 })
+      c.shake(0.32)
+    },
+  },
+})
 
-// 大招：黃金鈔票雨——整個舞台下起鈔票暴雨
+rewrite('kotone.fTilt', {
+  name: 'Wink♡心動魅力波',
+  energyCost: 0, cooldownMs: 550, startupMs: 85, activeMs: 80, recoveryMs: 165,
+  damage: 7, knockback: { dir: [0, 0.3, 1], base: 8, scaling: 8, hitstunMs: 260 },
+  applyStatus: { kind: 'shock', ms: 650 },
+  hooks: {
+    onActive(c: SkillContext) {
+      c.spawnProjectile({ pos: at(c, 0.25, 0.8), vel: [c.forward[0] * 17, 0, 0], radius: 0.44, ttlMs: 560, color: '#f472b6', maxRange: 6.5 })
+      c.fx({ kind: 'ring', pos: at(c, 0.25, 0.8), color: '#facc15', ttl: 260, radius: 1.35, plane: 'vertical' })
+      c.fx({ kind: 'text', pos: at(c, 0.7, 0.6), color: '#f472b6', ttl: 550, text: '♡' })
+    },
+  },
+})
+
+rewrite('kotone.fSmash', {
+  name: 'Yellow Big Bang! 巨星爆擊',
+  energyCost: 0, startupMs: 180, activeMs: 140, recoveryMs: 280,
+  charge: { maxMs: 900, damageMult: [1, 1.55], knockbackMult: [1, 1.5] },
+  damage: 15, knockback: { dir: [0, 0.45, 1], base: 14.5, scaling: 15.5, hitstunMs: 360 },
+  hitbox: { offset: [0, 0.15, 1.05], radius: 1.45 },
+  hooks: {
+    onActive(c: SkillContext) {
+      c.spawnProjectile({ pos: at(c, 0.2, 0.95), vel: [c.forward[0] * 18, 0, 0], radius: 0.65, ttlMs: 900, color: '#fde047', explodeRadius: 2.8, maxRange: 9.5 })
+      c.fx({ kind: 'ring', pos: at(c, 0.2, 1.0), color: '#facc15', ttl: 340, radius: 2.2, plane: 'vertical' })
+      c.fx({ kind: 'burst', pos: at(c, 0.2, 1.0), color: '#fef08a', ttl: 380, count: 18, speed: 8, size: 0.16 })
+      c.shake(0.38)
+    },
+  },
+})
+
+rewrite('kotone.uSmash', {
+  name: '世界一可愛い♡聚光燈安可',
+  energyCost: 0, startupMs: 170, activeMs: 160, recoveryMs: 270,
+  charge: { maxMs: 900, damageMult: [1, 1.5], knockbackMult: [1, 1.45] },
+  damage: 14, knockback: { dir: [0, 1, 0.22], base: 14, scaling: 15.5, hitstunMs: 340 },
+  hitbox: { offset: [0, 1.1, 0], radius: 1.75 },
+  hooks: {
+    onActive(c: SkillContext) {
+      c.fx({ kind: 'pillar', pos: [c.caster.pos[0], c.caster.pos[1] - 0.1, 0], color: '#fef08a', ttl: 480, radius: 1.55 })
+      c.fx({ kind: 'ring', pos: at(c, 1.2, 0), color: '#facc15', ttl: 340, radius: 2.0 })
+      c.fx({ kind: 'burst', pos: at(c, 1.3, 0), color: '#f472b6', ttl: 380, count: 16, speed: 7, size: 0.15 })
+      c.shake(0.32)
+    },
+  },
+})
+
+rewrite('kotone.dSmash', {
+  name: '打工托盤旋風・全場買單！',
+  energyCost: 0, startupMs: 150, activeMs: 180, recoveryMs: 280,
+  damage: 12, knockback: { dir: [0, 0.5, 1], base: 13.5, scaling: 14, hitstunMs: 320, radial: true },
+  hitbox: { offset: [0, 0, 0], radius: 2.1 },
+  hooks: {
+    onActive(c: SkillContext) {
+      for (const s of [-1, 1]) {
+        c.spawnProjectile({ pos: [c.caster.pos[0] + s * 0.8, c.caster.pos[1] + 0.15, 0], vel: [s * 15.5, 1.2, 0], radius: 0.42, ttlMs: 650, color: '#fde047', maxRange: 7 })
+      }
+      c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#facc15', ttl: 340, radius: 2.3 })
+      c.fx({ kind: 'burst', pos: [...c.caster.pos], color: '#fef08a', ttl: 320, count: 14, speed: 7, size: 0.14 })
+      c.shake(0.28)
+    },
+  },
+})
+
+// 大招：《自己肯定感爆上げ↑↑しゅきしゅきソング》（自我肯定感爆棚↑↑超愛超愛之歌）
+const KOTONE_LYRICS = ['しゅき♡', 'かわいい！', '爆上げ↑↑', '世界一！', '最高↑↑'] as const
 {
   const d = getSkill('kotone.ult')
   if (d) {
     Object.assign(d, {
       charge: undefined, projectile: undefined, chain: undefined, noAim: undefined,
-      name: '《世界一可愛い私》黃金鈔票雨 LIVE！',
+      name: '《自己肯定感爆上げ↑↑しゅきしゅきソング》（自我肯定感爆棚↑↑超愛超愛之歌）', ultStyle: 'barrage',
       startupMs: 420, activeMs: 2600, recoveryMs: 420,
-      damage: 6, knockback: { dir: [0, -0.2, 0.6], base: 8, scaling: 8, hitstunMs: 260 },
+      damage: 6.5, knockback: { dir: [0, -0.2, 0.6], base: 8.5, scaling: 8.5, hitstunMs: 260 },
       hitbox: undefined,
       hooks: {
-        onStart(c: SkillContext) { text(c, '💰 錢！錢！錢！ 💰', '#fde047') },
+        onStart(c: SkillContext) {
+          c.scratch.finale = false
+          c.caster.damage = Math.max(0, c.caster.damage - 18) // 自我肯定感爆棚：先自我療癒 18%
+          const p: Vec3 = [...c.caster.pos]
+          c.fx({ kind: 'ring', pos: p, color: '#f472b6', ttl: 520, radius: 2.8, plane: 'vertical' })
+          c.fx({ kind: 'burst', pos: p, color: '#fde047', ttl: 480, count: 20, speed: 7, size: 0.16 })
+          c.fx({ kind: 'text', pos: [p[0], p[1] + 1.5, 0], color: '#f472b6', ttl: 1050, text: '自己肯定感爆上げ↑↑ しゅきしゅき！' })
+          text(c, '自己肯定感爆上げ↑↑ しゅきしゅき！', '#f472b6')
+        },
         onTick(c: SkillContext) {
           if (c.phase === 'startup') { c.setLocalVelocity(0, null, 0); return }
           if (c.phase !== 'active') return
           c.setLocalVelocity(0, null, 0)
+          if (!c.scratch.finale && c.phaseMs >= 2100) {
+            c.scratch.finale = true
+            c.resetHits()
+            const p: Vec3 = [...c.caster.pos]
+            c.fx({ kind: 'ring', pos: p, color: '#f472b6', ttl: 680, radius: 6.8, plane: 'vertical' })
+            c.fx({ kind: 'ring', pos: p, color: '#fde047', ttl: 620, radius: 5.8 })
+            c.fx({ kind: 'pillar', pos: [p[0], p[1] - 0.5, 0], color: '#f472b6', ttl: 720, radius: 3.1 })
+            c.fx({ kind: 'text', pos: [p[0], p[1] + 1.8, 0], color: '#fde047', ttl: 1000, text: '自我肯定感 MAX↑↑！' })
+            c.shake(0.9)
+            for (let i = 0; i < 10; i++) {
+              const a = (i / 10) * Math.PI * 2
+              c.spawnProjectile({
+                pos: [p[0], p[1] + 0.4, 0],
+                vel: [Math.cos(a) * 19, Math.sin(a) * 19, 0],
+                radius: 0.65, ttlMs: 950, color: i % 2 ? '#fef08a' : '#f472b6', explodeRadius: 2.5, dmgMult: 2.3, kbMult: 2.0,
+              })
+            }
+          }
           c.scratch.t = (c.scratch.t ?? 0) - c.dt * 1000
           if (c.scratch.t > 0) return
           c.scratch.t = 55
+          const colors = ['#f472b6', '#fde047', '#fb7185']
           for (let k = 0; k < 2; k++) {
             const x = c.caster.pos[0] + (Math.random() * 2 - 1) * 11
+            const col = colors[(k + Math.floor(Math.random() * 3)) % colors.length]
             c.spawnProjectile({
-              pos: [x, c.caster.pos[1] + 8 + Math.random() * 2, 0], vel: [(Math.random() - 0.5) * 2, -(14 + Math.random() * 6), 0],
-              radius: 0.42, ttlMs: 1200, pierce: false, color: Math.random() < 0.5 ? '#fde047' : '#4ade80', maxRange: 16,
+              pos: [x, c.caster.pos[1] + 8 + Math.random() * 2, 0], vel: [(Math.random() - 0.5) * 2.4, -(14 + Math.random() * 6), 0],
+              radius: 0.42, ttlMs: 1200, pierce: false, color: col, maxRange: 16,
             })
           }
-          if (Math.random() < 0.25) c.fx({ kind: 'text', pos: [c.caster.pos[0] + (Math.random() * 2 - 1) * 8, c.caster.pos[1] + 4, 0], color: '#fde047', ttl: 700, text: Math.random() < 0.5 ? '💴' : '🪙' })
+          if (Math.random() < 0.28) {
+            const lyric = KOTONE_LYRICS[Math.floor(Math.random() * KOTONE_LYRICS.length)]
+            c.fx({ kind: 'text', pos: [c.caster.pos[0] + (Math.random() * 2 - 1) * 7.5, c.caster.pos[1] + 2.5 + Math.random() * 2.5, 0], color: Math.random() < 0.5 ? '#f472b6' : '#fde047', ttl: 750, text: lyric })
+          }
         },
       },
     } as Partial<SkillDef>)

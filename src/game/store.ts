@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import { startUltScene } from './ultScene'
+import { finishUltSceneSmooth, startUltScene, ultScreenFxFor, type ScreenFxKind } from './ultScene'
+import { cancelUltSpeech, pickUltQuote, speakQuote } from './ultLines'
 import { sfx } from './audio'
 import { CHARACTERS, CHARACTER_IDS } from './characters'
 import { ENERGY_MAX, SHIELD_MAX, SPAWN_X, START_STOCKS } from './constants'
@@ -7,6 +8,7 @@ import { STAGE_IDS, type StageForm, type StageId } from './stages'
 import { ALL_FIGHTER_IDS, type CharacterId, type FighterId, type FighterState, type UiFighter } from './types'
 
 export type Phase = 'menu' | 'playing' | 'ended'
+export type SpecialZoomKind = 'kill' | 'heavy' | 'shieldBreak'
 
 const DEFAULT_SELECTION: Record<FighterId, CharacterId> = {
   p1: 'reimu',
@@ -37,12 +39,15 @@ export function createFighter(id: FighterId, character: CharacterId, stocks = ST
   }
 }
 
-const emptyUi = (c: CharacterId): UiFighter => ({
-  name: CHARACTERS[c].name, color: CHARACTERS[c].color, damage: 0, stocks: START_STOCKS,
-  energy: ENERGY_MAX, shield: SHIELD_MAX, fsm: 'IDLE', charge: 0, ultReady: false,
-  combo: 0, stats: { kos: 0, koList: [], damageDealt: 0, damageTaken: 0, maxCombo: 0, perfectShields: 0 },
-  slots: [],
-})
+const emptyUi = (c: CharacterId): UiFighter => {
+  const ch = CHARACTERS[c] ?? CHARACTERS.reimu
+  return {
+    name: ch.name, color: ch.color, damage: 0, stocks: START_STOCKS,
+    energy: ENERGY_MAX, shield: SHIELD_MAX, fsm: 'IDLE', charge: 0, ultReady: false,
+    combo: 0, stats: { kos: 0, koList: [], damageDealt: 0, damageTaken: 0, maxCombo: 0, perfectShields: 0 },
+    slots: [],
+  }
+}
 
 function buildFighters(sel: Record<FighterId, CharacterId>, stocks = START_STOCKS): Record<FighterId, FighterState> {
   const out = {} as Record<FighterId, FighterState>
@@ -84,6 +89,9 @@ interface GameStore {
   setTimedMode(v: boolean): void
   timeLimitSec: number
   setTimeLimitSec(n: number): void
+  /** 計時賽時間到平手時是否進入 Sudden Death；關閉則直接以「總輸出傷害」較高者判勝 */
+  timeoutSDEnabled: boolean
+  setTimeoutSDEnabled(v: boolean): void
   /** 大招球設定：off＝完全不出現；on＝照原本規則（開局 15 秒後隨機出現）；start＝開局就在場中央出現一顆，之後照原本規則 */
   ballMode: 'off' | 'on' | 'start'
   setBallMode(v: 'off' | 'on' | 'start'): void
@@ -119,15 +127,20 @@ interface GameStore {
   zoneVersion: number
   summonVersion: number
   fxVersion: number
-  ultCutin: { charId: CharacterId; name: string; skillName: string; color: string; until: number } | null
-  fatalFlash: { until: number; x: number; y: number } | null
-  countdown: '3' | '2' | '1' | 'SMASH!!!' | null
-  gameFinish: { winner: FighterId; until: number; x: number; y: number } | null
+  ultCutin: { charId: CharacterId; casterId?: FighterId; name: string; skillName: string; color: string; ultStyle?: 'catch' | 'barrage'; caughtCount?: number; line: string; origLine?: string; startedAt: number; until: number } | null
+  fatalFlash: { until: number; startedAt: number; freezeMs: number; slowMs: number; x: number; y: number; ax?: number; ay?: number; kind: SpecialZoomKind } | null
+  screenFx: { kind: ScreenFxKind; until: number; startedAt?: number; dissolvingAt?: number; letterbox?: boolean; local?: boolean; charId?: CharacterId; worldPos?: [number, number]; radius?: string } | null
+  countdown: 'VS' | '3' | '2' | '1' | 'SMASH!!!' | 'SUDDEN DEATH' | null
+  startSuddenDeathCountdown(): void
+  gameFinish: { winner: FighterId; until: number; x: number; y: number; attacker?: FighterId; ax?: number; ay?: number } | null
   /** 慢動作演出中（最後一擊／GAME 結束）：物理也要放慢，由 SimLoop 手動以縮小的時間步長推進 */
   slowMo: number
-  triggerUltCutin(data: { charId: CharacterId; name: string; skillName: string; color: string }): void
-  triggerFatalFlash(x: number, y: number): void
-  triggerGameFinish(winner: FighterId, x?: number, y?: number): void
+  triggerUltCutin(data: { charId: CharacterId; casterId?: FighterId; name: string; skillName: string; color: string; ultStyle?: 'catch' | 'barrage'; caughtCount?: number; line?: string; origLine?: string }): void
+  triggerFatalFlash(x: number, y: number, ax?: number, ay?: number, kind?: SpecialZoomKind): void
+  triggerScreenFx(kind: ScreenFxKind, durationMs: number, opts?: boolean | { letterbox?: boolean; local?: boolean; charId?: CharacterId; worldPos?: [number, number]; radius?: string }): void
+  /** 大招結束時的 3 階段濾鏡空間收縮溶解退場（0.45 秒平滑還原舞台原色） */
+  dissolveScreenFx(fadeMs?: number): void
+  triggerGameFinish(winner: FighterId, x?: number, y?: number, attacker?: FighterId, ax?: number, ay?: number): void
   select(id: FighterId, c: CharacterId, isRandom?: boolean): void
   startMatch(): void
   endMatch(w: FighterId): void
@@ -135,6 +148,8 @@ interface GameStore {
   publishUi(ui: Record<FighterId, UiFighter>): void
   toggleDebug(): void
 }
+
+let _matchSeqCounter = 0
 
 export const useGameStore = create<GameStore>((set, get) => ({
   phase: 'menu',
@@ -174,13 +189,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
   setKillMode: (v) => set({ killMode: v }),
   killTarget: 5,
   setKillTarget: (n) => set({ killTarget: Math.max(1, Math.min(30, Math.round(n))) }),
+  timeoutSDEnabled: true,
+  setTimeoutSDEnabled: (timeoutSDEnabled) => set({ timeoutSDEnabled }),
   timeLimitSec: 180,
   setTimeLimitSec: (n) => set({ timeLimitSec: Math.max(30, Math.min(900, Math.round(n / 30) * 30)) }),
   ballMode: 'on',
   setBallMode: (ballMode) => set({ ballMode }),
   cpuDefault: 9,
   setCpuDefault: (n) => set((s) => {
-    const lv = Math.max(1, Math.min(8, Math.round(n)))
+    const lv = Math.max(1, Math.min(9, Math.round(n)))
     const cpu = { ...s.cpu }
     for (const id of Object.keys(cpu) as FighterId[]) if (cpu[id] > 0) cpu[id] = lv
     return { cpuDefault: lv, cpu }
@@ -213,25 +230,64 @@ export const useGameStore = create<GameStore>((set, get) => ({
   projVersion: 0, zoneVersion: 0, summonVersion: 0, fxVersion: 0,
   ultCutin: null,
   fatalFlash: null,
+  screenFx: null,
   countdown: null,
   gameFinish: null,
   slowMo: 1,
   triggerUltCutin: (data) => {
-    const until = performance.now() + 950
-    startUltScene(data.charId, data.color, 3400)
-    set({ ultCutin: { ...data, until } })
+    const cutinMs = 1750
+    const startedAt = performance.now()
+    const until = startedAt + cutinMs
+    const quote = pickUltQuote(data.charId)
+    const line = data.line ?? quote.main
+    const origLine = data.origLine ?? quote.orig
+    // 特寫期間先不啟動全場背景與全域濾鏡，讓正臉特寫擁有專屬視覺效果；特寫結束接續招式爆發時再展開全場大招特效
+    set({ ultCutin: { ...data, line, origLine, startedAt, until } })
+    speakQuote(data.charId, origLine ?? quote.speakText, quote.speakLang)
     setTimeout(() => {
-      if ((get().ultCutin?.until ?? 0) <= performance.now()) set({ ultCutin: null })
-    }, 980)
+      const cur = get()
+      if ((cur.ultCutin?.until ?? 0) <= performance.now()) {
+        set({ ultCutin: null })
+        if (cur.phase === 'playing' && !cur.gameFinish) {
+          startUltScene(data.charId, data.color, 3400)
+          const fx = ultScreenFxFor(data.charId)
+          cur.triggerScreenFx(fx.kind, 3200, { letterbox: fx.letterbox, local: fx.local, charId: data.charId, radius: '42vmax' })
+        }
+      }
+    }, cutinMs + 30)
   },
-  triggerFatalFlash: (x, y) => {
-    const until = performance.now() + 420
-    set({ fatalFlash: { until, x, y } })
+  triggerFatalFlash: (x, y, ax, ay, kind = 'kill') => {
+    const freezeMs = kind === 'kill' ? 480 : 240
+    const slowMs = kind === 'kill' ? 420 : kind === 'heavy' ? 140 : 120
+    const dur = freezeMs + slowMs
+    const startedAt = performance.now()
+    const until = startedAt + dur
+    set({ fatalFlash: { until, startedAt, freezeMs, slowMs, x, y, ax, ay, kind } })
     setTimeout(() => {
       if ((get().fatalFlash?.until ?? 0) <= performance.now()) set({ fatalFlash: null })
-    }, 440)
+    }, dur + 25)
   },
-  triggerGameFinish: (winner, x = 0, y = 2) => set({ gameFinish: { winner, until: performance.now() + 1450, x, y }, countdown: null }),
+  triggerScreenFx: (kind, durationMs, opts = false) => {
+    const cfg = typeof opts === 'boolean' ? { letterbox: opts } : opts
+    const startedAt = performance.now()
+    const until = startedAt + durationMs
+    set({ screenFx: { kind, until, startedAt, ...cfg } })
+    setTimeout(() => {
+      if ((get().screenFx?.until ?? 0) <= performance.now()) set({ screenFx: null })
+    }, durationMs + 30)
+  },
+  dissolveScreenFx: (fadeMs = 450) => {
+    finishUltSceneSmooth(fadeMs)
+    const cur = get().screenFx
+    if (!cur) return
+    const now = performance.now()
+    const until = now + fadeMs
+    set({ screenFx: { ...cur, dissolvingAt: now, until, letterbox: false } })
+    setTimeout(() => {
+      if ((get().screenFx?.until ?? 0) <= performance.now()) set({ screenFx: null })
+    }, fadeMs + 25)
+  },
+  triggerGameFinish: (winner, x = 0, y = 2, attacker, ax, ay) => set({ gameFinish: { winner, until: performance.now() + 1750, x, y, attacker, ax, ay }, countdown: null }),
   select: (id, c, isRandom = false) => set((s) => ({
     selection: { ...s.selection, [id]: c },
     randomSlots: { ...s.randomSlots, [id]: isRandom },
@@ -254,7 +310,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         nextSel[id] = CHARACTER_IDS[Math.floor(Math.random() * CHARACTER_IDS.length)] ?? CHARACTER_IDS[0]
       }
     }
-    const matchSeq = Date.now()
+    const matchSeq = ++_matchSeqCounter
       ; (useGameStore as any)._matchSeq = matchSeq
     const initDmg = suddenDeath ? 300 : 0
     const nextFighters = Object.fromEntries(
@@ -262,7 +318,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     ) as Record<FighterId, FighterState>
     set({
       phase: 'playing', winner: null, paused: false,
-      ultCutin: null, fatalFlash: null, countdown: '3', gameFinish: null,
+      ultCutin: null, fatalFlash: null, screenFx: null, countdown: 'VS', gameFinish: null,
       matchTimeLeft: get().timedMode ? get().timeLimitSec : null, timeoutSD: false,
       stageId: nextStage,
       selection: nextSel,
@@ -270,13 +326,41 @@ export const useGameStore = create<GameStore>((set, get) => ({
       fighters: nextFighters,
       ui: buildUi(nextSel),
     })
-    sfx('ui')
-    // 倒數計時：只在沒暫停時累積時間（暫停就停住，繼續遊戲才接著倒數）
-    let elapsed = 0, last = performance.now(), step = 0
-    const steps: [number, '2' | '1' | 'SMASH!!!' | null, 'ui' | 'perfect' | null][] = [[700, '2', 'ui'], [1400, '1', 'ui'], [2100, 'SMASH!!!', 'perfect'], [2750, null, null]]
+    sfx('swing', 0.8)
+    // 開戰過場（VS 黑影現形＋火光讀取）與倒數計時：只在沒暫停時累積時間，且限制單幀最大步進避免著色器編譯卡頓直接跳過 3/2/1
+    let elapsed = 0, last = performance.now(), step = 0, revealed = false
+    const steps: [number, '3' | '2' | '1' | 'SMASH!!!' | null, 'ui' | 'perfect' | null][] = [[2200, '3', 'ui'], [2950, '2', 'ui'], [3700, '1', 'ui'], [4450, 'SMASH!!!', 'perfect'], [5150, null, null]]
     const timer = setInterval(() => {
       const now = performance.now()
-      const dt = now - last
+      const dt = Math.min(80, Math.max(0, now - last))
+      last = now
+      const st = get()
+      if ((useGameStore as any)._matchSeq !== matchSeq || st.phase !== 'playing' || st.countdown === null) { clearInterval(timer); return }
+      if (st.paused) return
+      elapsed += dt
+      if (!revealed && elapsed >= 520) {
+        revealed = true
+        sfx('vsReveal')
+      }
+      while (step < steps.length && elapsed >= steps[step][0]) {
+        const [, cd, snd] = steps[step++]
+        set({ countdown: cd })
+        if (snd) sfx(snd)
+      }
+      if (step >= steps.length) clearInterval(timer)
+    }, 40)
+  },
+  // 時間到平手 → Sudden Death：像重新開局一樣 3-2-1，最後顯示 SUDDEN DEATH（人物回到出生點、分數保留）
+  startSuddenDeathCountdown: () => {
+    const matchSeq = ++_matchSeqCounter
+    ; (useGameStore as any)._matchSeq = matchSeq
+    set({ countdown: '3' })
+    sfx('ui')
+    let elapsed = 0, last = performance.now(), step = 0
+    const steps: [number, '2' | '1' | 'SUDDEN DEATH' | null, 'ui' | 'boom' | null][] = [[750, '2', 'ui'], [1500, '1', 'ui'], [2250, 'SUDDEN DEATH', 'boom'], [3100, null, null]]
+    const timer = setInterval(() => {
+      const now = performance.now()
+      const dt = Math.min(80, Math.max(0, now - last))
       last = now
       const st = get()
       if ((useGameStore as any)._matchSeq !== matchSeq || st.phase !== 'playing' || st.countdown === null) { clearInterval(timer); return }
@@ -290,8 +374,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
       if (step >= steps.length) clearInterval(timer)
     }, 40)
   },
-  endMatch: (w) => set({ phase: 'ended', winner: w, paused: false, ultCutin: null, fatalFlash: null, countdown: null, gameFinish: null }),
-  toMenu: () => set({ phase: 'menu', winner: null, paused: false, ultCutin: null, fatalFlash: null, countdown: null, gameFinish: null }),
+  endMatch: (w) => {
+    cancelUltSpeech()
+    set({ phase: 'ended', winner: w, paused: false, ultCutin: null, fatalFlash: null, screenFx: null, countdown: null, gameFinish: null })
+  },
+  toMenu: () => {
+    cancelUltSpeech()
+    set({ phase: 'menu', winner: null, paused: false, ultCutin: null, fatalFlash: null, screenFx: null, countdown: null, gameFinish: null })
+  },
   publishUi: (ui) => set({ ui }),
   toggleDebug: () => set((s) => ({ showDebug: !s.showDebug })),
 }))

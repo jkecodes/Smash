@@ -33,7 +33,7 @@ if (d) {
       const r = c.chargeRatio
       const { vx, vy } = flight(r)
       const air = (2 * vy) / GRAV
-      c.spawnProjectile({ pos: at(c, 0.1, 0.8), vel: [c.forward[0] * vx, vy, 0], radius: 0.52, ttlMs: Math.round(air * 1000 + 450), color: '#ec4899', gravity: -GRAV, explodeRadius: 3.1 + 0.6 * r })
+      c.spawnProjectile({ pos: at(c, 0.1, 0.8), vel: [c.forward[0] * vx, vy, 0], radius: 0.52, ttlMs: Math.round(air * 1000 + 1350), color: '#ec4899', gravity: -GRAV, explodeRadius: 3.1 + 0.6 * r, timedBomb: true })
       c.fx({ kind: 'ring', pos: at(c, 0.15, 1.0), color: '#ec4899', ttl: 240, radius: 1.4, plane: 'vertical' })
       c.fx({ kind: 'burst', pos: at(c, 0.15, 1.1), color: '#f97316', ttl: 260, count: 10 + Math.round(10 * r), speed: 5 + 4 * r, size: 0.16 })
       c.shake(0.2 + 0.2 * r)

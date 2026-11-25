@@ -32,26 +32,50 @@ const heal = (id: string, color: string, name: string, amount: number, cd: numbe
     },
   }))
 
-// ---------------------------------------------------------------- 斎森美世：夢見之力
+// ---------------------------------------------------------------- 斎森美世：夢見之力（原作薄刃家異能：侵入夢境、擾亂意識與精神守護）
 const DREAM = '#f9a8d4', DREAM2 = '#c4b5fd'
-set('miyo.s1', DREAM, custom('夢見・夢境絲線（追蹤）', {
-  cd: 1800, startup: 140, active: 140, recovery: 300, dmg: 6, kb: 8,
+set('miyo.s1', DREAM, custom('夢見・夢境絲線（追蹤・意識恍惚）', {
+  cd: 1650, startup: 130, active: 140, recovery: 280, dmg: 8.5, kb: 9.5, pinMs: 420,
   hooks: {
     onStart(c: SkillContext) { text(c, '夢見之力', DREAM) },
     onActive(c: SkillContext) {
-      for (const a of [-16, 0, 16]) { const r = (a * Math.PI) / 180; c.spawnProjectile({ pos: at(c, 0.5, 0.8), vel: [c.forward[0] * Math.cos(r) * 17, Math.sin(r) * 17, 0], radius: 0.4, ttlMs: 1100, pierce: false, color: a === 0 ? DREAM2 : DREAM, maxRange: 15, homing: 3.2 }) }
-      c.fx({ kind: 'ring', pos: at(c, 0.5, 1), color: DREAM, ttl: 350, radius: 1.6, plane: 'vertical' })
+      for (const a of [-15, 0, 15]) { const r = (a * Math.PI) / 180; c.spawnProjectile({ pos: at(c, 0.5, 0.8), vel: [c.forward[0] * Math.cos(r) * 18, Math.sin(r) * 18, 0], radius: 0.44, ttlMs: 1250, pierce: false, color: a === 0 ? DREAM2 : DREAM, maxRange: 16, homing: 4.5 }) }
+      c.fx({ kind: 'ring', pos: at(c, 0.5, 1), color: DREAM, ttl: 350, radius: 1.7, plane: 'vertical' })
     },
   },
 }))
-set('miyo.side', DREAM, { k: 'rush', name: '麻雀與小鳥（輕盈疾飛）', speed: 21, ms: 380, dmg: 8, radius: 1.2, kb: 9 })
-set('miyo.up', DREAM, { k: 'leap', name: '櫻色和服・翩然升空', vx: 2, vy: 17, dmg: 8, radius: 1.4 })
-set('miyo.down', DREAM2, { k: 'field', name: '夢中沉眠（夢境陷阱）', radius: 2.8, ms: 2600, slow: 0.35, dps: 5, dmg: 7 })
-set('miyo.s2', DREAM2, { k: 'field', name: '夢之結界（進入夢境）', radius: 3.6, ms: 2800, slow: 0.4, dps: 3, dmg: 6, kb: 6, cd: 3400 })
+set('miyo.side', DREAM, { k: 'rush', name: '麻雀與小鳥（輕盈疾飛）', speed: 22, ms: 400, dmg: 10, radius: 1.3, kb: 11 })
+set('miyo.up', DREAM, { k: 'leap', name: '櫻色和服・翩然升空', vx: 2.5, vy: 18, dmg: 9.5, radius: 1.5 })
+set('miyo.down', DREAM2, { k: 'field', name: '夢中沉眠（夢境陷阱）', radius: 3.1, ms: 3000, slow: 0.32, dps: 7, dmg: 9.5 })
+set('miyo.s2', DREAM2, custom('夢之結界（侵入夢境・沉眠＋回復）', {
+  cd: 3200, startup: 130, active: 140, recovery: 300, dmg: 10, kb: 10, radius: 3.8,
+  hooks: {
+    onActive(c: SkillContext) {
+      c.caster.damage = Math.max(0, c.caster.damage - 8)
+      c.def.applyStatus = { kind: 'freeze', ms: 1100 }
+      const p: Vec3 = [c.caster.pos[0], c.caster.pos[1] - 0.5, 0]
+      c.strike()
+      c.spawnZone(p, { radius: 3.8, durationMs: 3200, slowFactor: 0.35, color: DREAM2, damagePerSec: 5.5 })
+      c.fx({ kind: 'ring', pos: p, color: DREAM, ttl: 600, radius: 3.8 })
+      c.fx({ kind: 'burst', pos: [c.caster.pos[0], c.caster.pos[1] + 0.4, 0], color: DREAM2, ttl: 550, count: 22, speed: 5, size: 0.18 })
+      c.shake(0.22)
+    },
+  },
+}))
 
-// ---------------------------------------------------------------- 久堂清霞：雷之異能・火之異能
+// ---------------------------------------------------------------- 久堂清霞：雷之異能・火之異能・式神（當代最強異能者）
 const THUNDER = '#60a5fa', FIRE = '#f97316'
-set('kiyoka.s1', THUNDER, { k: 'shots', name: '雷之異能・雷擊', angles: [0], speed: 34, radius: 0.55, dmg: 12, kb: 12, pierce: true, cd: 1700 })
+set('kiyoka.s1', THUNDER, custom('雷之異能・雷擊（貫穿感電）', {
+  cd: 1550, startup: 120, active: 120, recovery: 250, dmg: 14, kb: 13.5,
+  hooks: {
+    onActive(c: SkillContext) {
+      c.def.applyStatus = { kind: 'shock', ms: 900 }
+      c.spawnProjectile({ pos: at(c, 0.45, 0.9), vel: [c.forward[0] * 35, 0, 0], radius: 0.62, ttlMs: 850, pierce: true, color: THUNDER, maxRange: 19 })
+      for (const dy of [-2.2, 2.2]) c.spawnProjectile({ pos: at(c, 0.45, 0.7), vel: [c.forward[0] * 26, dy, 0], radius: 0.34, ttlMs: 700, pierce: false, color: '#fde047', maxRange: 14, homing: 2.4 })
+      c.fx({ kind: 'ring', pos: at(c, 0.45, 1.0), color: THUNDER, ttl: 300, radius: 1.6, plane: 'vertical' })
+    },
+  },
+}))
 set('kiyoka.side', THUNDER, custom('雷閃（雷光突進）', {
   cd: 2400, startup: 110, active: 300, recovery: 280, dmg: 11, kb: 12, radius: 1.3, hitbox: true,
   hooks: {
@@ -92,94 +116,119 @@ set('kiyoka.up', FIRE, custom('火之異能・炎柱沖天', {
     },
   },
 }))
-set('kiyoka.down', FIRE, { k: 'field', name: '式神結界（符陣）', radius: 3.0, ms: 2400, slow: 0.5, dps: 7, dmg: 9, kb: 10 })
-set('kiyoka.s2', THUNDER, custom('雷火交加（三向異能）', {
-  cd: 3000, startup: 170, active: 140, recovery: 330, dmg: 9, kb: 11,
+set('kiyoka.down', FIRE, { k: 'field', name: '式神結界（符陣）', radius: 3.2, ms: 2600, slow: 0.45, dps: 8.5, dmg: 11, kb: 11 })
+set('kiyoka.s2', THUNDER, custom('雷火交加（三向異能・感電燃燒）', {
+  cd: 2800, startup: 155, active: 140, recovery: 310, dmg: 12.5, kb: 13,
   hooks: {
     onStart(c: SkillContext) { text(c, '雷火交加', THUNDER, 1000) },
     onActive(c: SkillContext) {
-      for (const [a, col] of [[-18, FIRE], [0, THUNDER], [18, FIRE]] as [number, string][]) { const r = (a * Math.PI) / 180; c.spawnProjectile({ pos: at(c, 0.5, 0.9), vel: [c.forward[0] * Math.cos(r) * 28, Math.sin(r) * 28, 0], radius: 0.5, ttlMs: 800, pierce: true, color: col, maxRange: 17 }) }
-      c.fx({ kind: 'beam', pos: at(c, 0.5, 1), color: THUNDER, ttl: 260, length: 9, dir: c.forward[0] }); c.shake(0.25)
+      c.def.applyStatus = { kind: 'burn', ms: 1500 }
+      for (const [a, col] of [[-16, FIRE], [0, THUNDER], [16, FIRE]] as [number, string][]) { const r = (a * Math.PI) / 180; c.spawnProjectile({ pos: at(c, 0.5, 0.9), vel: [c.forward[0] * Math.cos(r) * 29, Math.sin(r) * 29, 0], radius: 0.56, ttlMs: 850, pierce: true, color: col, maxRange: 18 }) }
+      c.fx({ kind: 'beam', pos: at(c, 0.5, 1), color: THUNDER, ttl: 260, length: 10, dir: c.forward[0] }); c.shake(0.3)
     },
   },
 }))
 
-// ---------------------------------------------------------------- 猫猫：毒與藥（招式都是釋放毒：命中附加中毒，並留下毒霧）
+// ---------------------------------------------------------------- 猫猫：毒與藥（原作以身試毒的抗毒體質＋藥師調劑：命中附加中毒並留毒霧，技能2可解自身異常並回血）
 const POISON = '#a3e635', HERB = '#4ade80', POISON2 = '#65a30d'
-const poison = (c: SkillContext, ms = 2400) => { c.def.applyStatus = { kind: 'poison', ms } }
-const cloud = (c: SkillContext, p: Vec3, r: number, ms: number, dps: number, slow = 0.6) => {
+const poison = (c: SkillContext, ms = 2600) => { c.def.applyStatus = { kind: 'poison', ms } }
+const cloud = (c: SkillContext, p: Vec3, r: number, ms: number, dps: number, slow = 0.55) => {
   c.spawnZone(p, { radius: r, durationMs: ms, slowFactor: slow, color: POISON2, damagePerSec: dps })
   c.fx({ kind: 'ring', pos: p, color: POISON, ttl: 600, radius: r })
   c.fx({ kind: 'burst', pos: p, color: '#bef264', ttl: 700, count: 22, speed: 2.5, size: 0.22 })
 }
-set('maomao.s1', POISON, custom('毒針（銀針投擲・中毒）', {
-  cd: 1500, startup: 100, active: 120, recovery: 260, dmg: 5, kb: 6,
+set('maomao.s1', POISON, custom('毒針（三連銀針・微追蹤中毒）', {
+  cd: 1400, startup: 95, active: 120, recovery: 240, dmg: 7.5, kb: 8,
   hooks: {
     onActive(c: SkillContext) {
-      poison(c, 2600)
-      for (const a of [-7, 0, 7]) { const r = (a * Math.PI) / 180; c.spawnProjectile({ pos: at(c, 0.5, 0.8), vel: [c.forward[0] * Math.cos(r) * 28, Math.sin(r) * 28, 0], radius: 0.28, ttlMs: 800, pierce: false, color: POISON, maxRange: 17 }) }
+      poison(c, 2800)
+      for (const a of [-7, 0, 7]) { const r = (a * Math.PI) / 180; c.spawnProjectile({ pos: at(c, 0.5, 0.8), vel: [c.forward[0] * Math.cos(r) * 28, Math.sin(r) * 28, 0], radius: 0.34, ttlMs: 850, pierce: false, color: POISON, maxRange: 17, homing: 2.2 }) }
       c.fx({ kind: 'burst', pos: at(c, 0.5, 1), color: '#d9f99d', ttl: 220, count: 6, speed: 4, size: 0.1 })
     },
   },
 }))
 set('maomao.side', HERB, custom('試毒翻滾（滾過之處留下毒霧）', {
-  cd: 2600, startup: 100, active: 420, recovery: 300, dmg: 7, kb: 9, radius: 1.3, hitbox: true,
+  cd: 2400, startup: 95, active: 420, recovery: 280, dmg: 9, kb: 10.5, radius: 1.35, hitbox: true,
   hooks: {
-    onStart(c: SkillContext) { poison(c, 2200) },
+    onStart(c: SkillContext) { poison(c, 2400) },
     onTick(c: SkillContext) {
       if (c.phase !== 'active') return
-      c.setLocalVelocity(0, null, 17)
+      c.setLocalVelocity(0, null, 18.5)
       if (!c.scratch.l || c.phaseMs - (c.scratch.l as number) > 140) {
         c.scratch.l = c.phaseMs
-        cloud(c, [c.caster.pos[0], c.caster.pos[1], 0], 1.4, 2200, 6, 0.75)
+        cloud(c, [c.caster.pos[0], c.caster.pos[1], 0], 1.5, 2400, 7, 0.7)
       }
     },
   },
 }))
 set('maomao.up', HERB, custom('毒霧升空（一躍而起，腳下噴出毒霧）', {
-  cd: 2400, startup: 100, active: 380, recovery: 280, dmg: 6, kb: 8, radius: 1.5, hitbox: true,
+  cd: 2200, startup: 95, active: 380, recovery: 260, dmg: 8, kb: 9.5, radius: 1.55, hitbox: true,
   hooks: {
-    onStart(c: SkillContext) { poison(c, 2000) },
+    onStart(c: SkillContext) { poison(c, 2200) },
     onActive(c: SkillContext) {
-      cloud(c, [c.caster.pos[0], c.caster.pos[1], 0], 2.2, 2600, 7, 0.65)
-      c.setLocalVelocity(0, 17, 3)
+      cloud(c, [c.caster.pos[0], c.caster.pos[1], 0], 2.4, 2800, 8, 0.6)
+      c.setLocalVelocity(0, 18, 3.5)
     },
   },
 }))
 set('maomao.down', POISON, custom('毒煙（藥草毒霧・大範圍持續中毒）', {
-  cd: 3000, startup: 140, active: 160, recovery: 320, dmg: 6, kb: 6, radius: 3.2,
+  cd: 2800, startup: 130, active: 160, recovery: 300, dmg: 8.5, kb: 8, radius: 3.4,
   hooks: {
     onActive(c: SkillContext) {
-      poison(c, 3000)
-      cloud(c, [c.caster.pos[0], c.caster.pos[1], 0], 3.4, 3600, 11, 0.5)
+      poison(c, 3200)
+      cloud(c, [c.caster.pos[0], c.caster.pos[1], 0], 3.6, 3800, 12, 0.48)
       c.strike()
-      c.shake(0.15)
+      c.shake(0.18)
     },
   },
 }))
-set('maomao.s2', POISON, custom('百毒齊放（巨大毒霧領域）', {
-  cd: 4200, startup: 160, active: 200, recovery: 340, dmg: 8, kb: 9, radius: 4.2,
+set('maomao.s2', POISON, custom('這可是毒藥呢（試毒淨化回血＋雙重毒霧領域）', {
+  cd: 3900, startup: 150, active: 200, recovery: 320, dmg: 11, kb: 11, radius: 4.4,
   hooks: {
     onActive(c: SkillContext) {
-      poison(c, 3400)
+      poison(c, 3600)
+      c.caster.damage = Math.max(0, c.caster.damage - 9)
+      c.caster.statusKind = null
+      c.caster.statusMs = 0
       const p: Vec3 = [c.caster.pos[0], c.caster.pos[1], 0]
-      cloud(c, p, 4.6, 4200, 13, 0.45)
-      cloud(c, [p[0] + c.forward[0] * 4, p[1], 0], 3, 3000, 9, 0.55)
+      cloud(c, p, 4.6, 4200, 13.5, 0.45)
+      cloud(c, [p[0] + c.forward[0] * 4, p[1], 0], 3.2, 3200, 9.5, 0.52)
       c.strike()
       c.fx({ kind: 'ring', pos: p, color: '#d9f99d', ttl: 500, radius: 5, plane: 'vertical' })
-      c.shake(0.3)
+      c.shake(0.32)
     },
   },
 }))
 {
   const u = getSkill('maomao.ult')
-  if (u) u.applyStatus = { kind: 'poison', ms: 3200 } // 《藥師的獨語》百毒齊發：命中全部中毒
+  if (u) u.applyStatus = { kind: 'poison', ms: 3400 } // 《藥師的獨語》百毒齊發：命中全部中毒
 }
 
-// ---------------------------------------------------------------- 壬氏：宦官的絕世美貌、禁軍
+// ---------------------------------------------------------------- 壬氏：傾國美貌魅惑與皇弟禁軍統帥
 const GOLD = '#fbbf24', ROSE = '#fda4af'
-set('jinshi.s1', ROSE, { k: 'shots', name: '傾國之眼（華麗波動）', angles: [0], speed: 24, radius: 1.2, dmg: 10, kb: 10, pierce: true, cd: 1800 })
-set('jinshi.side', GOLD, { k: 'rush', name: '禁軍突擊（親率出陣）', speed: 22, ms: 420, dmg: 10, radius: 1.5, kb: 12 })
-set('jinshi.up', GOLD, { k: 'leap', name: '羽扇昇天', vx: 2, vy: 18, dmg: 9, radius: 1.5 })
-set('jinshi.down', ROSE, { k: 'field', name: '後宮結界（華麗威壓）', radius: 3.2, ms: 2400, slow: 0.5, dps: 6, dmg: 8 })
-heal('jinshi.s2', GOLD, '天女的微笑（回復＋閃光）', 10, 4200, '✿')
+set('jinshi.s1', ROSE, custom('傾國之眼（華麗魅惑波動）', {
+  cd: 1600, startup: 120, active: 120, recovery: 250, dmg: 12.5, kb: 12,
+  hooks: {
+    onActive(c: SkillContext) {
+      c.def.applyStatus = { kind: 'shock', ms: 850 }
+      c.spawnProjectile({ pos: at(c, 0.45, 0.9), vel: [c.forward[0] * 25, 0, 0], radius: 1.25, ttlMs: 850, pierce: true, color: ROSE, maxRange: 17 })
+      c.fx({ kind: 'ring', pos: at(c, 0.45, 1.0), color: GOLD, ttl: 320, radius: 1.7, plane: 'vertical' })
+    },
+  },
+}))
+set('jinshi.side', GOLD, { k: 'rush', name: '禁軍突擊（親率出陣）', speed: 23, ms: 440, dmg: 12.5, radius: 1.55, kb: 13.5 })
+set('jinshi.up', GOLD, { k: 'leap', name: '羽扇昇天', vx: 2.5, vy: 18.5, dmg: 10.5, radius: 1.55 })
+set('jinshi.down', ROSE, { k: 'field', name: '後宮結界（華麗威壓）', radius: 3.4, ms: 2600, slow: 0.45, dps: 7.5, dmg: 10 })
+set('jinshi.s2', GOLD, custom('天女的微笑（回復＋傾國閃光麻痺）', {
+  cd: 3800, startup: 130, active: 140, recovery: 280, dmg: 10, kb: 12, radius: 3.4,
+  hooks: {
+    onActive(c: SkillContext) {
+      c.caster.damage = Math.max(0, c.caster.damage - 13)
+      c.def.applyStatus = { kind: 'shock', ms: 950 }
+      c.fx({ kind: 'ring', pos: [c.caster.pos[0], c.caster.pos[1] + 0.4, 0], color: GOLD, ttl: 600, radius: 3.4 })
+      c.fx({ kind: 'burst', pos: [c.caster.pos[0], c.caster.pos[1] + 0.5, 0], color: ROSE, ttl: 600, count: 24, speed: 6, size: 0.2 })
+      c.fx({ kind: 'text', pos: [c.caster.pos[0], c.caster.pos[1] + 1.1, 0], color: GOLD, ttl: 750, text: '✿' })
+      c.strike()
+    },
+  },
+}))

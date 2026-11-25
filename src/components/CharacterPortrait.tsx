@@ -96,6 +96,7 @@ import { BandPortrait } from './BandPortraits'
 import { BAND2_IDS, BandPortrait2 } from './BandPortraits2'
 import { NovelPortrait } from './NovelPortraits'
 import { AnimePortrait } from './AnimePortraits'
+import { NEW_INDIE_PORTRAIT_IDS, NewIndiePortrait } from './NewIndiePortraits'
 
 export function CharacterPortrait({ id, className = '' }: { id: CharacterId | 'random'; className?: string }) {
   const uid = useId().replace(/:/g, '')
@@ -1186,9 +1187,11 @@ export function CharacterPortrait({ id, className = '' }: { id: CharacterId | 'r
         </>
       )}
 
-      {ANIME_PORTRAITS[id as CharacterId] && (
+      {NEW_INDIE_PORTRAIT_IDS.has(id) ? (
+        <NewIndiePortrait id={id as CharacterId} />
+      ) : ANIME_PORTRAITS[id as CharacterId] ? (
         <AnimePortrait id={id as CharacterId} p={ANIME_PORTRAITS[id as CharacterId]!} uid={uid} />
-      )}
+      ) : null}
 
       {id === 'random' && (
         <>

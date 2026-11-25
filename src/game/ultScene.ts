@@ -42,23 +42,42 @@ assign('storm', 'kiyoka sojo ichi desscaras chuck ruri raiden raloud')
 assign('forest', 'maomao arisa erika zombie')
 assign('cards', 'chess mahjong yugi')
 assign('ink', 'xiangqi chihiro samura hakuri youmu chisato takina')
-assign('inferno', 'hutao firefly bakugo rapi anis creeper bomber blackbomber red pig mario reimu marisa ben wheelchair segway dad shopper')
-assign('galaxy', 'stelle lumine alien nova cube invader ufo vaus doh chatgpt claude gemini grok')
+assign('inferno', 'hutao klee firefly bakugo rapi anis neon creeper bomber blackbomber red pig mario reimu marisa ben wheelchair segway dad shopper')
+assign('galaxy', 'stelle lumine alien nova cube invader ufo vaus doh chatgpt claude gemini grok syuen')
 assign('comet', 'suzuka spe diddy luigi')
 assign('ice', 'miyabi ellen kaiba')
 assign('arcade', 'tetro mino pong paddle pacman blinky snake viper frogger ladyfrog crossy ducky')
-assign('gold', 'jinhsi rover ryu chunli knight deku josuke angelo kong jinshi')
+assign('gold', 'zhongli jinhsi rover ryu chunli knight deku josuke angelo kong jinshi')
 assign('ocean', 'robot soldier')
 assign('blocks', 'steve')
 
 /** 特定角色的場景主題依當下狀態改變（黃泉殘夢集滿時變成黑洞黑白紅） */
 export const ultThemeOverride: Record<string, () => string | null> = {}
-export const themeFor = (charId: string): UltTheme => THEMES[ultThemeOverride[charId]?.() ?? OF[charId] ?? 'gold']
+export const themeKeyFor = (charId: string): string => ultThemeOverride[charId]?.() ?? OF[charId] ?? 'gold'
+export const themeFor = (charId: string): UltTheme => THEMES[themeKeyFor(charId)]
 
-export interface UltSceneState { charId: string; color: string; theme: UltTheme; startedAt: number; durationMs: number }
+export interface UltSceneState {
+  charId: string
+  color: string
+  theme: UltTheme
+  startedAt: number
+  durationMs: number
+  /** 大招結束時的平滑退場起始時間（0.45s 空間收縮溶解） */
+  exitingAt?: number
+}
 export let ultScene: UltSceneState | null = null
 export function startUltScene(charId: string, color: string, durationMs = 3400) {
   ultScene = { charId, color, theme: themeFor(charId), startedAt: performance.now(), durationMs }
+}
+/** 正常結束大招：啟動 450ms 的平滑退場與背景淡出，避免 1 幀內瞬間消失造成視覺閃爍 */
+export function finishUltSceneSmooth(fadeMs = 450) {
+  if (!ultScene) return
+  const now = performance.now()
+  const rem = ultScene.startedAt + ultScene.durationMs - now
+  if (rem > fadeMs) {
+    ultScene.exitingAt = now
+    ultScene.durationMs = now - ultScene.startedAt + fadeMs
+  }
 }
 export function clearUltScene() { ultScene = null }
 
@@ -70,7 +89,7 @@ const CAM: Record<string, number> = {}
 const camSet = (d: number, ids: string) => ids.split(' ').forEach((i) => { CAM[i] = d })
 camSet(16, 'desscaras ichi ruri jinhsi gojo sukuna kong doh miramira seija yodaka')
 camSet(13, 'hutao firefly sojo stelle nova cube alien ufo spe suzuka marisa reimu kaiba yugi hibari nona sakiko uika mutsumi umiri nyamu raloud')
-camSet(11, 'bakugo deku rapi anis robot soldier creeper bomber blackbomber mario luigi steve wheelchair segway dad shopper rayman minion')
+camSet(11, 'bakugo deku rapi anis neon syuen robot soldier creeper bomber blackbomber mario luigi steve wheelchair segway dad shopper rayman minion')
 camSet(10.5, 'tomori anon rana soyo taki miku teto bocchi nijika ryo kita kikuri saki kotone')
 camSet(8.5, 'chisato takina jinshi maomao kiyoka miyo')
 camSet(7.5, 'chihiro samura hakuri youmu knight hajime erika ryu chunli josuke angelo rover')
@@ -80,7 +99,24 @@ export type UltCamStyle = 'heroOrbit' | 'lowHeroic' | 'slashSnap' | 'domainPull'
 const CAM_STYLE: Record<string, UltCamStyle> = {}
 const styleSet = (s: UltCamStyle, ids: string) => ids.split(' ').forEach((i) => { CAM_STYLE[i] = s })
 styleSet('slashSnap', 'chihiro samura sojo hakuri miyabi acheron raiden youmu yodaka hibari kiyoka ellen erika knight chisato takina')
-styleSet('domainPull', 'gojo sukuna jinhsi desscaras ichi ruri seija sakiko uika mutsumi umiri nyamu yugi kaiba nona miramira hutao doh kong chatgpt claude gemini grok')
-styleSet('skyDive', 'firefly spe suzuka deku bakugo stelle lumine mario luigi red chuck diddy rapi anis robot soldier')
+styleSet('domainPull', 'gojo sukuna jinhsi desscaras ichi ruri seija sakiko uika mutsumi umiri nyamu yugi kaiba nona miramira hutao doh kong chatgpt claude gemini grok syuen')
+styleSet('skyDive', 'firefly spe suzuka deku bakugo stelle lumine mario luigi red chuck diddy rapi anis neon robot soldier')
 styleSet('lowHeroic', 'miku teto bocchi nijika ryo kita kikuri tomori anon rana soyo taki saki temari kotone kaoruko akira jinshi maomao miyo')
 export const ultCamStyle = (charId: string): UltCamStyle => CAM_STYLE[charId] ?? 'heroOrbit'
+
+export type ScreenFxKind = 'kaguraInk' | 'monochrome' | 'crimson' | 'invert' | 'sepia' | 'cyber' | 'letterbox'
+
+const SCREEN_FX_OF: Record<string, ScreenFxKind> = {}
+const fxSet = (k: ScreenFxKind, ids: string) => ids.split(' ').forEach((i) => { SCREEN_FX_OF[i] = k })
+fxSet('kaguraInk', 'chihiro samura sojo hakuri youmu yodaka hibari xiangqi')
+fxSet('crimson', 'acheron sukuna')
+fxSet('invert', 'gojo seija')
+fxSet('sepia', 'maomao jinshi miyo reimu marisa')
+fxSet('cyber', 'claude chatgpt gemini grok tetro pacman invader vaus doh')
+
+const LOCAL_SCREEN_FX = new Set<ScreenFxKind>(['sepia', 'cyber', 'monochrome'])
+
+export const ultScreenFxFor = (charId: string): { kind: ScreenFxKind; letterbox: boolean; local: boolean } => {
+  const kind = SCREEN_FX_OF[charId] ?? 'letterbox'
+  return { kind, letterbox: true, local: LOCAL_SCREEN_FX.has(kind) }
+}

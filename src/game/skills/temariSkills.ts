@@ -139,7 +139,7 @@ rewrite('temari.down', {
   if (d) {
     Object.assign(d, {
       charge: undefined, projectile: undefined, chain: undefined, noAim: undefined, applyStatus: undefined,
-      name: '《Luna say maybe》月夜 LIVE！',
+      name: '《Luna say maybe》月夜 LIVE！', ultStyle: 'barrage',
       startupMs: 450, activeMs: 3200, recoveryMs: 460,
       damage: 6, knockback: { dir: [0, -0.2, 0.7], base: 8, scaling: 8, radial: true, hitstunMs: 260 },
       hitbox: { offset: [0, 0.1, 0], radius: 5.5, manual: true },

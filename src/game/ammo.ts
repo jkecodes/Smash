@@ -13,6 +13,9 @@ export const AMMO: Record<string, AmmoType[]> = {
   // NIKKE：單一彈匣，每個武器招式各吃不同數量的彈藥（見 COSTS），打光自動填彈
   rapi: [{ name: '步槍彈匣', color: '#fca5a5', mag: 30, reloadMs: 2000 }],
   anis: [{ name: '榴彈彈倉', color: '#fdba74', mag: 12, reloadMs: 2200 }],
+  neon: [{ name: '霰彈彈匣', color: '#38bdf8', mag: 9, reloadMs: 1820 }],
+  syuen: [{ name: '試作彈匣', color: '#e879f9', mag: 15, reloadMs: 1700 }],
+  siren: [{ name: '泡泡彈匣', color: '#2dd4bf', mag: 36, reloadMs: 1750 }],
   takina: [
     { name: '消音彈', color: '#93c5fd', mag: 10, reloadMs: 1300 },
     { name: '穿甲彈', color: '#fde047', mag: 5, reloadMs: 1500 },
@@ -81,6 +84,9 @@ export function resetAmmo() {
 export const COSTS: Record<string, number> = {
   'rapi.a1': 1, 'rapi.a2': 1, 'rapi.s1': 4, 'rapi.side': 3, 'rapi.up': 3, 'rapi.down': 5, 'rapi.s2': 8,
   'anis.a1': 1, 'anis.a2': 1, 'anis.s1': 2, 'anis.side': 2, 'anis.up': 2, 'anis.down': 3, 'anis.s2': 5,
+  'neon.a1': 1, 'neon.a2': 1, 'neon.s1': 2, 'neon.side': 2, 'neon.up': 1, 'neon.down': 2, 'neon.s2': 4,
+  'syuen.a1': 1, 'syuen.a2': 1, 'syuen.s1': 3, 'syuen.side': 2, 'syuen.up': 1, 'syuen.down': 3, 'syuen.s2': 5,
+  'siren.a1': 1, 'siren.a2': 1, 'siren.s1': 4, 'siren.side': 3, 'siren.up': 2, 'siren.down': 4, 'siren.s2': 6,
 }
 /** 這招現在能不能出：填彈中、或彈匣空了都不能 */
 export function ammoAllows(fid: string, charId: string, skillId: string): boolean {

@@ -65,19 +65,19 @@ export const LAYOUTS: Record<Layout, P[]> = {
 
 const OF: Record<string, string> = {}
 const assign = (l: Layout, ids: string) => ids.split(' ').forEach((i) => { OF[i] = l })
-assign('battlefield', 'bomber deku erika')
-assign('smallBF', 'pacman tom miyabi')
-assign('yoshi', 'reimu arisa kaoruko luigi')
-assign('town', 'tetro frogger crossy jinhsi')
-assign('fountain', 'yugi nona akira ellen')
-assign('stadium', 'kaiba red')
-assign('kalos', 'ichi rover anis')
-assign('lylat', 'marisa kong stelle diddy')
-assign('greenhill', 'snake chihiro lumine')
+assign('battlefield', 'bomber deku erika duo')
+assign('smallBF', 'pacman tom miyabi bocchi')
+assign('yoshi', 'reimu arisa kaoruko luigi miyo')
+assign('town', 'tetro frogger crossy jinhsi minion')
+assign('fountain', 'yugi nona akira ellen sakiko')
+assign('stadium', 'kaiba red chatgpt')
+assign('kalos', 'ichi rover anis tomori')
+assign('lylat', 'marisa kong stelle diddy rayman')
+assign('greenhill', 'snake chihiro lumine maomao')
 assign('moray', 'yodaka hutao firefly')
-assign('delfino', 'omnom saki kotone')
-assign('drifter', 'ben blinky invader')
-assign('wings', 'ruri seija vaus')
+assign('delfino', 'omnom saki kotone miku')
+assign('drifter', 'ben blinky invader chisato')
+assign('wings', 'ruri seija vaus chess')
 
 export const layoutOf = (id: StageId): Layout | undefined => OF[id] as Layout | undefined
 
@@ -169,16 +169,16 @@ const TERRAINS: Record<Terrain, () => TerrainDef> = {
 const FALLBACK_ORDER: Exclude<Terrain, 'flat'>[] = ['twinMesa', 'valley', 'bridge', 'hill', 'terrace', 'wave', 'bumps', 'slopeR', 'slopeL']
 const TERRAIN_OF: Record<string, Terrain> = {}
 const assignTerrain = (t: Terrain, ids: string) => ids.split(' ').forEach((id) => { TERRAIN_OF[id] = t })
-assignTerrain('terrace', 'reimu yugi yodaka rover jinhsi erika')
-assignTerrain('twinMesa', 'chihiro deku ruri firefly ellen kong diddy anis')
-assignTerrain('bridge', 'stelle saki kotone frogger crossy arisa red')
-assignTerrain('wave', 'lumine marisa akira omnom snake')
-assignTerrain('hill', 'ichi nona tom ben')
-assignTerrain('valley', 'bomber luigi hutao')
-assignTerrain('slopeL', 'seija')
+assignTerrain('terrace', 'reimu yugi yodaka rover jinhsi erika miyo')
+assignTerrain('twinMesa', 'chihiro deku ruri firefly ellen kong diddy anis chess minion')
+assignTerrain('bridge', 'stelle saki kotone frogger crossy arisa red miku rayman')
+assignTerrain('wave', 'lumine marisa akira omnom snake maomao chisato')
+assignTerrain('hill', 'ichi nona tom ben duo')
+assignTerrain('valley', 'bomber luigi hutao bocchi sakiko')
+assignTerrain('slopeL', 'seija tomori')
 assignTerrain('slopeR', 'blinky')
 assignTerrain('bumps', 'kaoruko')
-assignTerrain('flat', 'tetro pacman invader kaiba miyabi vaus')
+assignTerrain('flat', 'tetro pacman invader kaiba miyabi vaus chatgpt')
 
 function terrainKeyOf(id: StageId, gimmick?: { x: number; y: number }): Terrain {
   let t = TERRAIN_OF[id] ?? 'flat'

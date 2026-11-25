@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useGameStore } from '../game/store'
 import { ALL_FIGHTER_IDS, PLAYER_COLORS, type FighterId } from '../game/types'
+import { CharacterPortrait } from './CharacterPortrait'
 
 /**
  * 螢幕外的玩家指示（仿大亂鬥）：玩家飛出畫面時，在畫面邊緣顯示指向他的三角形箭頭（玩家顏色）。
@@ -29,6 +30,8 @@ export function EdgeMarksProbe() {
 }
 
 export function EdgeMarksOverlay() {
+  const selection = useGameStore((s) => s.selection)
+  const fighters = useGameStore.getState().fighters
   const [, setTick] = useState(0)
   const raf = useRef(0)
   useEffect(() => {
@@ -53,11 +56,19 @@ export function EdgeMarksOverlay() {
         const col = PLAYER_COLORS[m.id]
         const far = Math.min(1, m.dist / 3)
         return (
-          <div key={m.id} className="absolute" style={{ left: `${left}%`, top: `${top}%`, transform: `translate(-50%, -50%) rotate(${ang}deg) scale(${1.15 - far * 0.35})` }}>
-            <svg width="44" height="40" viewBox="0 0 44 40" style={{ filter: `drop-shadow(0 0 6px ${col})` }}>
-              <polygon points="2,4 42,20 2,36 12,20" fill={col} stroke="#000" strokeWidth="2.5" strokeLinejoin="round" />
-            </svg>
-            <span className="absolute left-1 top-1/2 -translate-y-1/2 text-[10px] font-black text-black" style={{ transform: `translateY(-50%) rotate(${-ang}deg)` }}>{m.id.toUpperCase().replace('P', '')}</span>
+          <div key={m.id} className="absolute" style={{ left: `${left}%`, top: `${top}%`, transform: `translate(-50%, -50%) scale(${1.1 - far * 0.3})` }}>
+            {/* 放大鏡圓圈：玩家顏色的圈裡放角色頭像與傷害，外圍的箭頭指向他所在的方向 */}
+            <div className="relative h-14 w-14 [@media(pointer:fine)]:h-20 [@media(pointer:fine)]:w-20" style={{ filter: `drop-shadow(0 0 8px ${col})` }}>
+              <div className="absolute inset-0 overflow-hidden rounded-full border-[3px] bg-zinc-900" style={{ borderColor: col }}>
+                <CharacterPortrait id={selection[m.id]} className="h-full w-full" />
+              </div>
+              <div className="absolute inset-0" style={{ transform: `rotate(${ang}deg)` }}>
+                <svg viewBox="0 0 100 100" className="h-full w-full overflow-visible">
+                  <polygon points="108,50 92,38 92,62" fill={col} stroke="#000" strokeWidth="3" strokeLinejoin="round" transform="translate(4 0)" />
+                </svg>
+              </div>
+              <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-black/80 px-1.5 text-[11px] [@media(pointer:fine)]:text-sm font-black tabular-nums leading-tight text-white">{m.id.toUpperCase()} {Math.round(fighters[m.id]?.damage ?? 0)}%</span>
+            </div>
           </div>
         )
       })}

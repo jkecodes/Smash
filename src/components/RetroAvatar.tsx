@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { zouLast } from '../game/skills/hakuriSkills'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { classifySkillAnim, computeSkillPose } from '../game/skillAnimations'
 import { runtime } from '../game/runtime'
 import { PARTNERS, PARTNER_IDS } from '../game/partners'
 import { useGameStore } from '../game/store'
@@ -13,10 +14,12 @@ import { tetoPear } from '../game/tortleBridge'
 import { YokaiSword } from './YokaiSword'
 import { BandInstrument, BAND_INSTRUMENT_IDS } from './BandInstrument'
 import { CustomAvatar, CUSTOM_STYLE_OF } from './CustomAvatars'
+import { NewIndieModel, NEW_INDIE_MODEL_STYLE } from './NewIndieModels'
 import { AnimeHeadExtras, AnimeBodyExtras, AnimeHandExtras, CUSTOM_HAND_IDS } from './AnimeModelExtras'
 import { ChessPieceModel } from './ChessPieceModel'
 import { MahjongModel } from './MahjongModel'
 import { RaidenEyeRing } from './RaidenEyeRing'
+import { RaloudWheel3D } from './RaloudWheel3D'
 import type { CharacterId, FighterId } from '../game/types'
 
 const RETRO_IDS = new Set<CharacterId>([
@@ -75,7 +78,7 @@ const ANIME_PRESETS: Partial<Record<CharacterId, AnimePreset>> = {
   anis: { body: '#18181b', hair: '#eab308', accent: '#f97316', eye: '#f59e0b', prop: 'rifle', style: 'gun', bobHair: true },
   erika: { body: '#312e81', hair: '#1e293b', accent: '#facc15', eye: '#818cf8', prop: 'katana', style: 'sword' },
   ...(Object.fromEntries(
-    PARTNERS.filter((p) => !['mino', 'ufo', 'blackbomber', 'viper', 'ladyfrog', 'paddle', 'omnelle', 'ducky', 'doh', 'desscaras', 'bakugo', 'sukuna', 'duo', 'samura', 'sojo', 'chess', 'xiangqi', 'mahjong', 'chatgpt', 'claude', 'gemini', 'grok', 'pig', 'rayman', 'minion', 'wheelchair', 'segway', 'dad', 'shopper', 'josuke', 'miku'].includes(p.id))
+    PARTNERS.filter((p) => !NEW_INDIE_MODEL_STYLE[p.id as CharacterId] && !['mino', 'ufo', 'blackbomber', 'viper', 'ladyfrog', 'paddle', 'omnelle', 'ducky', 'doh', 'desscaras', 'bakugo', 'sukuna', 'duo', 'samura', 'sojo', 'chess', 'xiangqi', 'mahjong', 'chatgpt', 'claude', 'gemini', 'grok', 'pig', 'rayman', 'minion', 'wheelchair', 'segway', 'dad', 'shopper', 'josuke', 'miku'].includes(p.id))
       .map((p) => [p.id, { ...p.preset, eye: p.portrait.eye, bobHair: p.portrait.bobHair }]),
   ) as Record<string, AnimePreset>),
 }
@@ -88,13 +91,15 @@ interface MatSnapshot {
   mat: THREE.MeshStandardMaterial
   baseEmissive: THREE.Color
   baseIntensity: number
+  baseTransparent: boolean
+  baseOpacity: number
 }
 
 /**
  * 經典街機 ＋ 東方 Project 角色專屬 3D 程式化造型與動作演出。
  * 局部座標以 +Z 為角色正前方、+Y 為上方（對應 World.tsx 的 ±PI/2 轉向）。
  */
-export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; charId: CharacterId; hideProps?: boolean }) {
+export function RetroAvatar({ id, charId, hideProps = false, preview = false }: { id: FighterId; charId: CharacterId; hideProps?: boolean; preview?: boolean }) {
   const root = useRef<THREE.Group>(null)
   const animA = useRef<THREE.Group>(null)
   const steveBlade = useRef<THREE.Mesh>(null)
@@ -114,6 +119,8 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
           mat: obj.material,
           baseEmissive: obj.material.emissive.clone(),
           baseIntensity: obj.material.emissiveIntensity,
+          baseTransparent: obj.material.transparent,
+          baseOpacity: obj.material.opacity,
         })
       }
     })
@@ -121,10 +128,14 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
   }, [charId])
 
   useFrame(({ clock }) => {
-    const f = useGameStore.getState().fighters[id]
+    const gs = useGameStore.getState()
+    const f = gs.fighters[id]
     if (!f || !root.current) return
+    const now = performance.now()
+    const cutin = gs.ultCutin
+    const isCutinHero = !preview && !!cutin && now < cutin.until && (cutin.casterId ? cutin.casterId === id : cutin.charId === charId)
     if (charId === 'teto') { // Teto Pear 變身中：隱藏原本的人形，只留梨子
-      const pear = (tetoPear[id] ?? 0) > 0
+      const pear = !preview && (tetoPear[id] ?? 0) > 0
       if (pear !== !!root.current.userData.pearOn) { // 只在切換瞬間處理，並記住原本的可見狀態（有些子物件本來就是隱藏的）
         root.current.userData.pearOn = pear
         for (const ch of root.current.children) {
@@ -134,28 +145,51 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
       }
     }
     const t = clock.elapsedTime
-    const attacking = f.fsm === 'ATTACK_ACTIVE' || f.fsm === 'ATTACK_STARTUP'
-    const running = f.fsm === 'RUN'
-    const flash = f.flashMs > 0
-    const blink = f.invulnMs > 0 && Math.floor(performance.now() / 80) % 2 === 0
+    const attacking = !preview && (f.fsm === 'ATTACK_ACTIVE' || f.fsm === 'ATTACK_STARTUP')
+    const running = !preview && f.fsm === 'RUN'
+    const flash = !preview && !isCutinHero && f.flashMs > 0
+    const blink = !preview && !isCutinHero && f.invulnMs > 0 && Math.floor(now / 80) % 2 === 0
 
     // 閃避旋轉、受擊後仰、蓄力下蹲、奧義浮空、猛擊前衝與奔跑擺動
-    const hitstun = f.fsm === 'HITSTUN'
-    const shielding = f.fsm === 'SHIELD'
-    const jumping = f.fsm === 'JUMP'
-    const startup = f.fsm === 'ATTACK_STARTUP'
-    const active = f.fsm === 'ATTACK_ACTIVE'
-    const sk = f.skill
+    const hitstun = !preview && f.fsm === 'HITSTUN'
+    const shielding = !preview && f.fsm === 'SHIELD'
+    const jumping = !preview && f.fsm === 'JUMP'
+    const startup = !preview && f.fsm === 'ATTACK_STARTUP'
+    const active = !preview && f.fsm === 'ATTACK_ACTIVE'
+    const dodge = !preview && f.fsm === 'DODGE'
+    const ledge = !preview && f.fsm === 'LEDGE'
+    const sk = preview ? null : f.skill
     const isUlt = !!sk?.def.requiresUlt
     const isSmash = sk?.slot === 'smash'
     const isCharging = !!sk && sk.phase === 'startup' && !sk.released && !!sk.def.charge && !sk.def.charge.hidden
     const chargeR = sk?.chargeRatio ?? 0
     const comboStep = f.comboCount % 3
-    const aerialAtk = !f.grounded && (startup || active)
-    const activeStyle = ANIME_PRESETS[charId]?.style ?? CUSTOM_STYLE_OF[charId] ?? INLINE_STYLE_OF[charId] ?? 'martial'
+    const aerialAtk = !preview && !f.grounded && (startup || active)
+    const activeStyle = ANIME_PRESETS[charId]?.style ?? CUSTOM_STYLE_OF[charId] ?? NEW_INDIE_MODEL_STYLE[charId] ?? INLINE_STYLE_OF[charId] ?? 'martial'
     let targetScaleY = 1
     let targetRotZ = 0
-    if (f.fsm === 'DODGE') {
+    if (isCutinHero && cutin) {
+      const cutinSec = Math.max(0, (now - cutin.startedAt) / 1000)
+      if (cutinSec < 0.3) {
+        // 第一拍：蓄勢微收（配合發聲前傾蓄力）
+        const p1 = cutinSec / 0.3
+        root.current.rotation.x = 0.08 * (1 - p1)
+        root.current.rotation.y = -0.14 * (1 - p1)
+        targetRotZ = -0.04 * (1 - p1)
+        targetScaleY = 0.96 + 0.08 * p1
+        root.current.position.y = -0.02 * (1 - p1)
+      } else {
+        // 第二拍：英雄展開擺拍 ＋ 說話律動
+        const p2 = Math.min(1, (cutinSec - 0.3) / 0.18)
+        const c1 = 1.70158
+        const pop = 1 + (c1 + 1) * Math.pow(p2 - 1, 3) + c1 * Math.pow(p2 - 1, 2)
+        root.current.rotation.x = -0.08 * pop + Math.sin(cutinSec * 11) * 0.025
+        root.current.rotation.y = Math.sin(cutinSec * 3.8) * 0.055
+        targetRotZ = Math.sin(cutinSec * 5) * 0.03
+        targetScaleY = 1.035
+        root.current.position.y = 0.045 + Math.sin(cutinSec * 12) * 0.016
+      }
+    } else if (dodge) {
       root.current.rotation.x = (f.stateMs / 360) * Math.PI * 2
       root.current.position.y = 0
     } else if (hitstun) {
@@ -166,7 +200,7 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
       root.current.rotation.x = THREE.MathUtils.lerp(root.current.rotation.x % (Math.PI * 2), 0.25, 0.35)
       root.current.position.y = -0.09
       targetScaleY = 0.9
-    } else if (f.fsm === 'LEDGE') {
+    } else if (ledge) {
       root.current.rotation.x = THREE.MathUtils.lerp(root.current.rotation.x % (Math.PI * 2), 0.22, 0.3)
       root.current.position.y = Math.sin(t * 4) * 0.04
     } else if (isCharging) {
@@ -198,18 +232,21 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
       if (flash) {
         s.mat.emissive.set('#ffffff')
         s.mat.emissiveIntensity = 0.85
+      } else if (isCutinHero) {
+        s.mat.emissive.copy(s.baseEmissive)
+        s.mat.emissiveIntensity = Math.max(s.baseIntensity + 0.18, 0.32)
       } else if (isUlt && (startup || active)) {
         s.mat.emissive.copy(s.baseEmissive)
         s.mat.emissiveIntensity = Math.max(s.baseIntensity, 0.62)
-      } else if (f.fsm === 'ATTACK_ACTIVE') {
+      } else if (active) {
         s.mat.emissive.copy(s.baseEmissive)
         s.mat.emissiveIntensity = Math.max(s.baseIntensity, 0.35)
       } else {
         s.mat.emissive.copy(s.baseEmissive)
         s.mat.emissiveIntensity = s.baseIntensity
       }
-      s.mat.transparent = blink
-      s.mat.opacity = blink ? 0.42 : 1
+      s.mat.transparent = blink ? true : s.baseTransparent
+      s.mat.opacity = blink ? 0.42 : s.baseOpacity
     }
 
     if (legL.current && legR.current) {
@@ -233,10 +270,18 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
       if (animA.current) animA.current.rotation.x = -chomp
       if (animB.current) animB.current.rotation.x = chomp
     } else if (charId === 'mario' || charId === 'bomber' || charId === 'kong') {
-      const swing = shielding ? -1.15 : running ? Math.sin(t * 14) * 0.72 : startup ? 0.7 : active ? -1.25 : Math.sin(t * 3) * 0.12
-      if (animA.current) animA.current.rotation.x = swing
-      if (animB.current) animB.current.rotation.x = shielding ? -1.15 : active ? 0.45 : -swing
-      root.current.rotation.y = THREE.MathUtils.lerp(root.current.rotation.y, startup ? -0.32 : active ? 0.38 : 0, 0.3)
+      if (isCutinHero && cutin) {
+        const cutinSec = Math.max(0, (now - cutin.startedAt) / 1000)
+        const burst = Math.min(1, Math.max(0, (cutinSec - 0.24) / 0.22))
+        if (animA.current) animA.current.rotation.x = THREE.MathUtils.lerp(0.45, -1.65 + Math.sin(cutinSec * 8) * 0.08, burst)
+        if (animB.current) animB.current.rotation.x = THREE.MathUtils.lerp(0.35, -1.15, burst)
+        root.current.rotation.y = 0
+      } else {
+        const swing = shielding ? -1.15 : running ? Math.sin(t * 14) * 0.72 : startup ? 0.7 : active ? -1.25 : Math.sin(t * 3) * 0.12
+        if (animA.current) animA.current.rotation.x = swing
+        if (animB.current) animB.current.rotation.x = shielding ? -1.15 : active ? 0.45 : -swing
+        root.current.rotation.y = THREE.MathUtils.lerp(root.current.rotation.y, startup ? -0.32 : active ? 0.38 : 0, 0.3)
+      }
       if (charId === 'bomber' && animC.current) {
         animC.current.scale.setScalar(1 + Math.sin(t * 18) * 0.22)
       }
@@ -244,6 +289,15 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
       const step = Math.sin(t * (running ? 14 : 6))
       if (animA.current) animA.current.position.y = step * 0.08
       if (animB.current) animB.current.position.y = -step * 0.08
+      if (preview) {
+        // 展示（頒獎台／VS／結算）正面朝向鏡頭時，大鉗子要跟著移到身體左右兩側當「手」，不然只剩臉轉過來、手還在前後
+        for (const [g, sx] of [[animA.current, 0.36], [animB.current, -0.36]] as const) {
+          if (!g) continue
+          g.position.x = sx
+          g.position.z = 0
+          g.rotation.y = Math.PI / 2
+        }
+      }
     } else if (charId === 'snake') {
       const slither = running ? 12 : 5
       if (animA.current) animA.current.position.x = Math.sin(t * slither) * 0.12
@@ -262,39 +316,76 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
       }
       if (attacking) root.current.rotation.x = 0.25
     } else if (charId === 'reimu') {
-      // 兩顆陰陽玉繞體公轉 ＋ 御幣揮動
+      // 兩顆陰陽玉繞體公轉 ＋ 御幣揮動（特寫期間高速旋轉綻放）
       if (animA.current) {
-        animA.current.rotation.y = t * (attacking ? 7 : 2.6)
-        animA.current.rotation.z = Math.sin(t * 2) * 0.22
+        animA.current.rotation.y = t * (isCutinHero ? 10 : attacking ? 7 : 2.6)
+        animA.current.rotation.z = Math.sin(t * (isCutinHero ? 4 : 2)) * 0.24
       }
       if (animB.current) {
-        animB.current.rotation.x = attacking ? -0.9 : Math.sin(t * 3.5) * 0.15
+        animB.current.rotation.x = isCutinHero ? -1.15 + Math.sin(t * 7) * 0.12 : attacking ? -0.9 : Math.sin(t * 3.5) * 0.15
       }
     } else if (charId === 'marisa') {
-      // 八卦爐脈動 ＋ 掃帚懸浮微擺
+      // 八卦爐脈動 ＋ 掃帚懸浮微擺（特寫期間八卦爐放大閃耀）
       if (animA.current) {
-        animA.current.rotation.z = t * (attacking ? 8 : 2.4)
-        animA.current.scale.setScalar(attacking ? 1.3 : 1 + Math.sin(t * 6) * 0.08)
+        animA.current.rotation.z = t * (isCutinHero ? 11 : attacking ? 8 : 2.4)
+        animA.current.scale.setScalar(isCutinHero ? 1.45 + Math.sin(t * 12) * 0.1 : attacking ? 1.3 : 1 + Math.sin(t * 6) * 0.08)
       }
-      if (animB.current) animB.current.rotation.x = Math.sin(t * 4) * 0.08
+      if (animB.current) animB.current.rotation.x = isCutinHero ? -0.35 + Math.sin(t * 6) * 0.08 : Math.sin(t * 4) * 0.08
     } else if (charId === 'ryu' || charId === 'chunli') {
-      const kick = shielding ? -1.15 : running ? Math.sin(t * 15) * 0.75 : startup ? 0.75 : active ? -1.35 + Math.sin(t * 28) * 0.35 : Math.sin(t * 4) * 0.14
-      if (animA.current) animA.current.rotation.x = kick
-      if (animB.current) animB.current.rotation.x = shielding ? -1.15 : active ? -1.1 - Math.sin(t * 28) * 0.35 : -kick
-      root.current.rotation.y = THREE.MathUtils.lerp(root.current.rotation.y, startup ? -0.35 : active ? 0.42 : 0, 0.32)
-      if (charId === 'ryu' && animC.current) animC.current.scale.setScalar(attacking ? 1.45 : 0.8 + Math.sin(t * 6) * 0.15)
+      if (isCutinHero && cutin) {
+        const cutinSec = Math.max(0, (now - cutin.startedAt) / 1000)
+        const burst = Math.min(1, Math.max(0, (cutinSec - 0.22) / 0.2))
+        if (animA.current) animA.current.rotation.x = THREE.MathUtils.lerp(0.6, -1.45, burst)
+        if (animB.current) animB.current.rotation.x = THREE.MathUtils.lerp(0.4, -1.25, burst)
+        root.current.rotation.y = 0
+      } else {
+        const kick = shielding ? -1.15 : running ? Math.sin(t * 15) * 0.75 : startup ? 0.75 : active ? -1.35 + Math.sin(t * 28) * 0.35 : Math.sin(t * 4) * 0.14
+        if (animA.current) animA.current.rotation.x = kick
+        if (animB.current) animB.current.rotation.x = shielding ? -1.15 : active ? -1.1 - Math.sin(t * 28) * 0.35 : -kick
+        root.current.rotation.y = THREE.MathUtils.lerp(root.current.rotation.y, startup ? -0.35 : active ? 0.42 : 0, 0.32)
+      }
+      if (charId === 'ryu' && animC.current) animC.current.scale.setScalar(isCutinHero || attacking ? 1.45 : 0.8 + Math.sin(t * 6) * 0.15)
     } else if (charId === 'yugi' || charId === 'kaiba') {
-      if (animA.current) animA.current.rotation.y = t * (attacking ? 7 : 2.2)
-      if (animB.current) animB.current.rotation.x = running ? 0.35 + Math.sin(t * 10) * 0.15 : Math.sin(t * 3) * 0.08
+      if (animA.current) animA.current.rotation.y = t * (isCutinHero ? 10 : attacking ? 7 : 2.2)
+      if (animB.current) animB.current.rotation.x = isCutinHero ? -1.2 + Math.sin(t * 6) * 0.08 : running ? 0.35 + Math.sin(t * 10) * 0.15 : Math.sin(t * 3) * 0.08
     } else if (charId === 'omnom' || charId === 'red') {
       if (animA.current) animA.current.rotation.x = running ? Math.sin(t * 14) * 0.25 : Math.sin(t * 4) * 0.08
-    } else if (ANIME_PRESETS[charId] || CUSTOM_STYLE_OF[charId] || INLINE_STYLE_OF[charId]) {
+    } else if (ANIME_PRESETS[charId] || CUSTOM_STYLE_OF[charId] || NEW_INDIE_MODEL_STYLE[charId] || INLINE_STYLE_OF[charId]) {
       const pr = ANIME_PRESETS[charId]
       const style = activeStyle
       const sw = running ? Math.sin(t * 14) * 0.7 : Math.sin(t * 3.5) * 0.12
       const flipCombo = (f.comboCount % 2) === 1
       let targetYaw = 0
-      if (shielding) {
+      if (isCutinHero && cutin) {
+        // 兩拍式電影大招正臉姿勢：0~0.3s 胸前蓄勢收劍／聚氣 → 0.3s 瞬間甩舉展開，搭配說話微動
+        const cutinSec = Math.max(0, (now - cutin.startedAt) / 1000)
+        const c1 = Math.min(1, cutinSec / 0.24)
+        const c2 = Math.min(1, Math.max(0, (cutinSec - 0.28) / 0.2))
+        const ease1 = 1 - Math.pow(1 - c1, 3)
+        const ease2 = 1 - Math.pow(1 - c2, 3)
+        if (activeStyle === 'sword' || activeStyle === 'spear') {
+          if (animA.current) {
+            const rx = THREE.MathUtils.lerp(-0.55 * ease1, -1.42 + Math.sin(cutinSec * 6) * 0.08, ease2)
+            const ry = THREE.MathUtils.lerp(0.55 * ease1, -0.38, ease2)
+            const rz = THREE.MathUtils.lerp(0.62 * ease1, -0.48, ease2)
+            animA.current.rotation.set(rx, ry, rz)
+          }
+          if (animB.current) {
+            const rxB = THREE.MathUtils.lerp(-0.35 * ease1, -0.82 + Math.sin(cutinSec * 8) * 0.06, ease2)
+            animB.current.rotation.set(rxB, 0.26, 0.42 * ease2)
+          }
+        } else if (activeStyle === 'gun') {
+          if (animA.current) animA.current.rotation.set(THREE.MathUtils.lerp(-0.45 * ease1, -1.48, ease2), THREE.MathUtils.lerp(0.4, -0.22, ease2), -0.24)
+          if (animB.current) animB.current.rotation.set(-0.98 * ease2 + Math.sin(cutinSec * 7) * 0.08, 0.2, 0.36)
+        } else if (activeStyle === 'idol' || activeStyle === 'mage') {
+          if (animA.current) animA.current.rotation.set(THREE.MathUtils.lerp(-0.85 * ease1, -1.78 + Math.sin(cutinSec * 7) * 0.1, ease2), 0, THREE.MathUtils.lerp(0.45 * ease1, -0.38, ease2))
+          if (animB.current) animB.current.rotation.set(THREE.MathUtils.lerp(-0.85 * ease1, -1.2, ease2), 0, THREE.MathUtils.lerp(-0.45 * ease1, 0.46, ease2))
+        } else {
+          if (animA.current) animA.current.rotation.set(THREE.MathUtils.lerp(0.55 * ease1, -1.35 + Math.sin(cutinSec * 8) * 0.08, ease2), 0, -0.26 * ease2)
+          if (animB.current) animB.current.rotation.set(THREE.MathUtils.lerp(0.55 * ease1, -1.1, ease2), 0, 0.26 * ease2)
+        }
+        targetYaw = 0
+      } else if (shielding) {
         if (animA.current) animA.current.rotation.set(-1.1, 0, -0.35)
         if (animB.current) animB.current.rotation.set(-1.1, 0, 0.35)
       } else if (isCharging) {
@@ -408,6 +499,26 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
           m.emissive.set(inv.sword.color)
         }
         if (mining && animA.current) animA.current.rotation.x = -0.9 + Math.sin(t * 16) * 0.85
+      }
+    }
+
+    // 依當前招式客製化 3D 全身與四肢動作（突刺、旋風、昇龍、下砸、反擊架式、拉弓、光束、投擲、召喚、亂舞、奧義）
+    if (!preview && sk && !dodge && !hitstun && !shielding && !ledge && (startup || active)) {
+      const animKind = classifySkillAnim(charId, sk)
+      const pose = computeSkillPose(animKind, startup ? 'startup' : 'active', t, f.stateMs, chargeR)
+      if (pose) {
+        if (pose.rootRotX !== undefined) root.current.rotation.x = THREE.MathUtils.lerp(root.current.rotation.x % (Math.PI * 2), pose.rootRotX, 0.42)
+        if (pose.rootRotY !== undefined) root.current.rotation.y = THREE.MathUtils.lerp(root.current.rotation.y, pose.rootRotY, 0.42)
+        if (pose.rootRotZ !== undefined) root.current.rotation.z = THREE.MathUtils.lerp(root.current.rotation.z, pose.rootRotZ, 0.4)
+        if (pose.rootPosY !== undefined) root.current.position.y = THREE.MathUtils.lerp(root.current.position.y, pose.rootPosY, 0.4)
+        if (pose.rootScaleY !== undefined) root.current.scale.y = THREE.MathUtils.lerp(root.current.scale.y, pose.rootScaleY, 0.35)
+        const nonArmRig = charId === 'pacman' || charId === 'invader' || charId === 'snake' || charId === 'frogger' || charId === 'pong' || charId === 'reimu' || charId === 'marisa' || charId === 'yugi' || charId === 'kaiba' || charId === 'omnom' || charId === 'red'
+        if (!nonArmRig) {
+          if (pose.armA && animA.current) animA.current.rotation.set(pose.armA[0], pose.armA[1], pose.armA[2])
+          if (pose.armB && animB.current) animB.current.rotation.set(pose.armB[0], pose.armB[1], pose.armB[2])
+        }
+        if (legL.current && pose.legL !== undefined) legL.current.rotation.x = THREE.MathUtils.lerp(legL.current.rotation.x, pose.legL, 0.42)
+        if (legR.current && pose.legR !== undefined) legR.current.rotation.x = THREE.MathUtils.lerp(legR.current.rotation.x, pose.legR, 0.42)
       }
     }
   })
@@ -971,43 +1082,144 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
 
       {charId === 'yugi' && (
         <group>
-          {/* 武藤遊戲：紫黑決鬥服＋金項鍊千年積木＋黑桃紅金三色海星頭＋紫眼＋可動雙腿 */}
-          <group ref={legL} position={[-0.09, -0.34, 0]}>
-            <mesh position={[0, -0.1, 0]}><cylinderGeometry args={[0.06, 0.055, 0.2, 8]} /><meshStandardMaterial color="#1e1b4b" /></mesh>
-            <mesh position={[0, -0.21, 0.03]}><boxGeometry args={[0.1, 0.07, 0.15]} /><meshStandardMaterial color="#0f172a" /></mesh>
+          {/* 武藤遊戲（闇遊戲）：童實野高中深藍制服披風＋無袖黑背心皮帶＋銀鍊千年積木（倒金字塔＋荷魯斯之眼）＋正統五芒黑紅邊海星頭＋金色閃電瀏海＋左臂決鬥盤＋右手抽牌 */}
+          <group ref={legL} position={[-0.095, -0.32, 0]}>
+            <mesh position={[0, -0.1, 0]} castShadow><cylinderGeometry args={[0.064, 0.056, 0.22, 10]} /><meshStandardMaterial color="#1e1b4b" roughness={0.5} /></mesh>
+            <mesh position={[0, -0.22, 0.035]}><boxGeometry args={[0.11, 0.075, 0.17]} /><meshStandardMaterial color="#0f172a" metalness={0.35} roughness={0.35} /></mesh>
+            <mesh position={[0, -0.19, 0.09]}><boxGeometry args={[0.09, 0.025, 0.04]} /><meshStandardMaterial color="#cbd5e1" metalness={0.8} roughness={0.2} /></mesh>
           </group>
-          <group ref={legR} position={[0.09, -0.34, 0]}>
-            <mesh position={[0, -0.1, 0]}><cylinderGeometry args={[0.06, 0.055, 0.2, 8]} /><meshStandardMaterial color="#1e1b4b" /></mesh>
-            <mesh position={[0, -0.21, 0.03]}><boxGeometry args={[0.1, 0.07, 0.15]} /><meshStandardMaterial color="#0f172a" /></mesh>
+          <group ref={legR} position={[0.095, -0.32, 0]}>
+            <mesh position={[0, -0.1, 0]} castShadow><cylinderGeometry args={[0.064, 0.056, 0.22, 10]} /><meshStandardMaterial color="#1e1b4b" roughness={0.5} /></mesh>
+            <mesh position={[0, -0.22, 0.035]}><boxGeometry args={[0.11, 0.075, 0.17]} /><meshStandardMaterial color="#0f172a" metalness={0.35} roughness={0.35} /></mesh>
+            <mesh position={[0, -0.19, 0.09]}><boxGeometry args={[0.09, 0.025, 0.04]} /><meshStandardMaterial color="#cbd5e1" metalness={0.8} roughness={0.2} /></mesh>
           </group>
-          <mesh position={[0, -0.1, 0]} castShadow><boxGeometry args={[0.34, 0.5, 0.26]} /><meshStandardMaterial color="#1e1b4b" /></mesh>
-          <mesh position={[0, 0.16, 0]}><torusGeometry args={[0.11, 0.022, 6, 12]} /><meshStandardMaterial color="#facc15" /></mesh>
-          <group ref={animB} position={[0, 0.08, -0.18]}>
-            <mesh position={[0, -0.22, -0.08]} rotation={[0.2, 0, 0]} castShadow><boxGeometry args={[0.42, 0.54, 0.08]} /><meshStandardMaterial color="#312e81" /></mesh>
+
+          {/* 軀幹：貼身深紫黑無袖決鬥背心＋雙層鉚釘皮帶與銀扣 */}
+          <mesh position={[0, -0.08, 0]} castShadow><boxGeometry args={[0.33, 0.46, 0.23]} /><meshStandardMaterial color="#17153b" roughness={0.55} /></mesh>
+          <mesh position={[0, -0.25, 0.01]}><boxGeometry args={[0.35, 0.065, 0.25]} /><meshStandardMaterial color="#09090b" roughness={0.4} /></mesh>
+          <mesh position={[0, -0.25, 0.138]}><boxGeometry args={[0.085, 0.075, 0.02]} /><meshStandardMaterial color="#e2e8f0" metalness={0.85} roughness={0.2} /></mesh>
+          {/* 頸部項圈與高領制服肩甲 */}
+          <mesh position={[0, 0.155, 0]}><cylinderGeometry args={[0.105, 0.115, 0.05, 12]} /><meshStandardMaterial color="#09090b" /></mesh>
+          <mesh position={[0, 0.155, 0.105]}><boxGeometry args={[0.045, 0.04, 0.02]} /><meshStandardMaterial color="#cbd5e1" metalness={0.85} /></mesh>
+          <mesh position={[-0.19, 0.12, -0.02]} rotation={[0, 0, 0.25]} castShadow><boxGeometry args={[0.14, 0.11, 0.26]} /><meshStandardMaterial color="#312e81" roughness={0.45} /></mesh>
+          <mesh position={[0.19, 0.12, -0.02]} rotation={[0, 0, -0.25]} castShadow><boxGeometry args={[0.14, 0.11, 0.26]} /><meshStandardMaterial color="#312e81" roughness={0.45} /></mesh>
+
+          {/* 肩披童實野高中深藍制服外套披風（隨動作飄揚） */}
+          <group ref={animB} position={[0, 0.12, -0.14]}>
+            <mesh position={[0, 0.06, 0.03]}><boxGeometry args={[0.38, 0.11, 0.18]} /><meshStandardMaterial color="#312e81" roughness={0.45} /></mesh>
+            <mesh position={[0, -0.22, -0.06]} rotation={[0.24, 0, 0]} castShadow>
+              <cylinderGeometry args={[0.21, 0.34, 0.56, 10, 1, false, -Math.PI * 0.65, Math.PI * 1.3]} />
+              <meshStandardMaterial color="#312e81" roughness={0.5} side={THREE.DoubleSide} />
+            </mesh>
+            <mesh position={[-0.2, -0.2, -0.01]} rotation={[0.2, 0.2, 0.18]}><boxGeometry args={[0.08, 0.52, 0.05]} /><meshStandardMaterial color="#3730a3" /></mesh>
+            <mesh position={[0.2, -0.2, -0.01]} rotation={[0.2, -0.2, -0.18]}><boxGeometry args={[0.08, 0.52, 0.05]} /><meshStandardMaterial color="#3730a3" /></mesh>
           </group>
-          <mesh position={[0, 0.05, 0.16]} rotation={[Math.PI, 0, 0]} castShadow>
-            <coneGeometry args={[0.12, 0.2, 4]} />
-            <meshStandardMaterial color="#facc15" emissive="#ca8a04" emissiveIntensity={0.6} />
-          </mesh>
-          <mesh position={[0, 0.34, 0.02]} castShadow><sphereGeometry args={[0.19, 14, 14]} /><meshStandardMaterial color="#fde8d7" /></mesh>
-          <mesh position={[0, 0.42, -0.04]} castShadow><coneGeometry args={[0.28, 0.45, 5]} /><meshStandardMaterial color="#111827" /></mesh>
-          <mesh position={[0, 0.55, 0.04]} rotation={[0.2, 0, 0]}><coneGeometry args={[0.11, 0.22, 5]} /><meshStandardMaterial color="#db2777" /></mesh>
-          <mesh position={[-0.17, 0.48, 0.04]} rotation={[0.2, 0, 0.65]}><coneGeometry args={[0.09, 0.24, 5]} /><meshStandardMaterial color="#db2777" /></mesh>
-          <mesh position={[0.17, 0.48, 0.04]} rotation={[0.2, 0, -0.65]}><coneGeometry args={[0.09, 0.24, 5]} /><meshStandardMaterial color="#db2777" /></mesh>
-          <mesh position={[0.14, 0.38, 0.14]} rotation={[0.4, 0, -0.4]}><coneGeometry args={[0.08, 0.26, 4]} /><meshStandardMaterial color="#facc15" /></mesh>
-          <mesh position={[-0.14, 0.38, 0.14]} rotation={[0.4, 0, 0.4]}><coneGeometry args={[0.08, 0.26, 4]} /><meshStandardMaterial color="#facc15" /></mesh>
-          {[-0.065, 0.065].map((ex, idx) => (
-            <group key={idx} position={[ex, 0.345, 0]}>
-              <mesh position={[0, 0, 0.195]}><sphereGeometry args={[0.036, 8, 8]} /><meshBasicMaterial color="#ffffff" /></mesh>
-              <mesh position={[0, 0, 0.208]}><sphereGeometry args={[0.024, 8, 8]} /><meshStandardMaterial color="#8b5cf6" emissive="#a855f7" emissiveIntensity={0.5} /></mesh>
-              <mesh position={[-0.008, 0.01, 0.216]}><sphereGeometry args={[0.008, 6, 6]} /><meshBasicMaterial color="#ffffff" /></mesh>
+
+          {/* 千年積木（Millennium Puzzle）：銀色鎖鍊＋正四角倒金字塔＋正面荷魯斯黃金之眼＋中心吊環 */}
+          <mesh position={[0, 0.11, 0.05]} rotation={[0.42, 0, 0]}><torusGeometry args={[0.125, 0.016, 8, 20]} /><meshStandardMaterial color="#cbd5e1" metalness={0.85} roughness={0.2} /></mesh>
+          <group position={[0, 0.0, 0.165]}>
+            <mesh position={[0, 0.085, 0]}><torusGeometry args={[0.025, 0.008, 6, 12]} /><meshStandardMaterial color="#facc15" metalness={0.8} roughness={0.2} /></mesh>
+            <mesh rotation={[Math.PI, Math.PI / 4, 0]} castShadow>
+              <coneGeometry args={[0.115, 0.15, 4]} />
+              <meshStandardMaterial color="#facc15" emissive="#ca8a04" emissiveIntensity={0.45} metalness={0.75} roughness={0.22} />
+            </mesh>
+            {/* 千年積木正面的荷魯斯之眼紋章 */}
+            <mesh position={[0, 0.022, 0.058]} rotation={[0.38, 0, 0]}>
+              <sphereGeometry args={[0.022, 8, 8]} />
+              <meshBasicMaterial color="#fef08a" />
+            </mesh>
+            <mesh position={[0, 0.022, 0.068]} rotation={[0.38, 0, 0]}>
+              <sphereGeometry args={[0.01, 6, 6]} />
+              <meshBasicMaterial color="#451a03" />
+            </mesh>
+          </group>
+
+          {/* 左手＋戰鬥城市版雙翼決鬥盤（Duel Disk） */}
+          <group position={[-0.24, 0.08, 0.04]} rotation={[0.35, 0.2, 0.15]}>
+            <mesh position={[0, -0.11, 0]} castShadow><capsuleGeometry args={[0.048, 0.16, 6, 10]} /><meshStandardMaterial color="#fde8d7" /></mesh>
+            <mesh position={[0, -0.18, 0.02]}><cylinderGeometry args={[0.056, 0.054, 0.08, 10]} /><meshStandardMaterial color="#1e1b4b" /></mesh>
+            {/* 決鬥盤主核心（藍光 LP 計數器）與左右怪獸卡槽雙翼 */}
+            <group position={[-0.03, -0.16, 0.12]} rotation={[0.2, 0.25, 0]}>
+              <mesh><cylinderGeometry args={[0.09, 0.09, 0.06, 14]} /><meshStandardMaterial color="#e2e8f0" metalness={0.65} roughness={0.25} /></mesh>
+              <mesh position={[0, 0.035, 0]}><cylinderGeometry args={[0.058, 0.058, 0.02, 12]} /><meshStandardMaterial color="#38bdf8" emissive="#0284c7" emissiveIntensity={0.85} /></mesh>
+              <mesh position={[0, 0.01, 0.19]} rotation={[0.08, 0, 0]} castShadow><boxGeometry args={[0.11, 0.032, 0.34]} /><meshStandardMaterial color="#f8fafc" metalness={0.5} roughness={0.3} /></mesh>
+              <mesh position={[0.02, 0.025, 0.18]} rotation={[0.08, 0, 0]}><boxGeometry args={[0.07, 0.018, 0.28]} /><meshStandardMaterial color="#dc2626" emissive="#991b1b" emissiveIntensity={0.35} /></mesh>
+              {/* 決鬥盤上的 3 張怪獸卡插槽 */}
+              {[-0.08, 0.02, 0.12].map((cz, ci) => (
+                <mesh key={ci} position={[0.04, 0.03, 0.16 + cz]} rotation={[0.08, 0, 0]}>
+                  <boxGeometry args={[0.065, 0.012, 0.075]} />
+                  <meshStandardMaterial color="#d97706" emissive="#b45309" emissiveIntensity={0.3} />
+                </mesh>
+              ))}
+            </group>
+          </group>
+
+          {/* 右手（animA）：高舉夾著發光王牌怪獸卡（「抽牌！」經典姿勢）＋環繞魔陷卡 */}
+          <group ref={animA} position={[0.24, 0.08, 0.06]}>
+            <mesh position={[0, -0.09, 0.08]} rotation={[-0.75, 0, -0.15]} castShadow><capsuleGeometry args={[0.048, 0.16, 6, 10]} /><meshStandardMaterial color="#fde8d7" /></mesh>
+            <mesh position={[0.02, -0.14, 0.16]} rotation={[-0.75, 0, -0.15]}><cylinderGeometry args={[0.055, 0.052, 0.07, 10]} /><meshStandardMaterial color="#1e1b4b" /></mesh>
+            {/* 指尖夾住的發光遊戲王卡片（背面紫紅漩渦／正面金框） */}
+            <group position={[0.03, -0.12, 0.29]} rotation={[-0.4, 0.25, -0.2]}>
+              <mesh castShadow><boxGeometry args={[0.13, 0.19, 0.014]} /><meshStandardMaterial color="#a855f7" emissive="#c084fc" emissiveIntensity={0.85} /></mesh>
+              <mesh position={[0, 0, 0.009]}><boxGeometry args={[0.105, 0.16, 0.006]} /><meshStandardMaterial color="#fde047" emissive="#facc15" emissiveIntensity={0.65} /></mesh>
+            </group>
+            {/* 身旁浮空環繞的魔法／陷阱卡 */}
+            <mesh position={[-0.22, 0.06, 0.42]} rotation={[0.15, 0.4, 0.2]}><boxGeometry args={[0.02, 0.2, 0.14]} /><meshStandardMaterial color="#a855f7" emissive="#c084fc" emissiveIntensity={0.85} /></mesh>
+            <mesh position={[-0.22, 0.06, -0.44]} rotation={[-0.15, -0.4, -0.2]}><boxGeometry args={[0.02, 0.2, 0.14]} /><meshStandardMaterial color="#fde047" emissive="#facc15" emissiveIntensity={0.8} /></mesh>
+          </group>
+
+          {/* 頭部與闇遊戲銳利紫紅雙瞳 */}
+          <mesh position={[0, 0.34, 0.03]} castShadow><sphereGeometry args={[0.188, 16, 16]} /><meshStandardMaterial color="#fde8d7" /></mesh>
+          {[-0.066, 0.066].map((ex, idx) => (
+            <group key={idx} position={[ex, 0.342, 0]}>
+              <mesh position={[0, 0, 0.198]}><sphereGeometry args={[0.038, 10, 10]} /><meshBasicMaterial color="#ffffff" /></mesh>
+              <mesh position={[0, 0, 0.212]}><sphereGeometry args={[0.025, 10, 10]} /><meshStandardMaterial color="#9333ea" emissive="#c026d3" emissiveIntensity={0.65} /></mesh>
+              <mesh position={[0, 0, 0.221]}><sphereGeometry args={[0.012, 8, 8]} /><meshBasicMaterial color="#09090b" /></mesh>
+              <mesh position={[-0.009, 0.01, 0.224]}><sphereGeometry args={[0.008, 6, 6]} /><meshBasicMaterial color="#ffffff" /></mesh>
+              {/* 闇遊戲凌厲上揚雙眉 */}
+              <mesh position={[0, 0.052, 0.205]} rotation={[0, 0, idx === 0 ? -0.24 : 0.24]}>
+                <boxGeometry args={[0.068, 0.016, 0.016]} />
+                <meshBasicMaterial color="#111827" />
+              </mesh>
             </group>
           ))}
-          <mesh position={[0.24, 0.04, 0.28]}><boxGeometry args={[0.12, 0.06, 0.34]} /><meshStandardMaterial color="#94a3b8" /></mesh>
-          <group ref={animA} position={[0, 0.12, 0]}>
-            <mesh position={[0, 0, 0.56]}><boxGeometry args={[0.04, 0.22, 0.16]} /><meshStandardMaterial color="#a855f7" emissive="#c084fc" emissiveIntensity={0.9} /></mesh>
-            <mesh position={[0, 0, -0.56]}><boxGeometry args={[0.04, 0.22, 0.16]} /><meshStandardMaterial color="#fde047" emissive="#facc15" emissiveIntensity={0.8} /></mesh>
-          </group>
+
+          {/* 武藤遊戲招牌三色海星頭（黑底＋洋紅紫紅邊七芒放射巨刺＋金色閃電前瀏海與雙頰長金鬢） */}
+          {/* 後腦黑色髮殼基底 */}
+          <mesh position={[0, 0.38, -0.03]} castShadow><sphereGeometry args={[0.195, 14, 12]} /><meshStandardMaterial color="#09090b" roughness={0.6} /></mesh>
+          {/* 5 根黑底＋洋紅挑染外緣的扇形放射海星巨刺（頂中、左上、右上、左中、右中） */}
+          {[
+            { pos: [0, 0.62, -0.03] as [number, number, number], rot: [-0.12, 0, 0] as [number, number, number], r: 0.115, h: 0.34 },
+            { pos: [-0.18, 0.56, -0.02] as [number, number, number], rot: [-0.08, 0, 0.58] as [number, number, number], r: 0.105, h: 0.32 },
+            { pos: [0.18, 0.56, -0.02] as [number, number, number], rot: [-0.08, 0, -0.58] as [number, number, number], r: 0.105, h: 0.32 },
+            { pos: [-0.27, 0.41, -0.01] as [number, number, number], rot: [0, 0, 1.18] as [number, number, number], r: 0.095, h: 0.29 },
+            { pos: [0.27, 0.41, -0.01] as [number, number, number], rot: [0, 0, -1.18] as [number, number, number], r: 0.095, h: 0.29 },
+            { pos: [-0.22, 0.26, -0.05] as [number, number, number], rot: [0.1, 0, 1.65] as [number, number, number], r: 0.075, h: 0.22 },
+            { pos: [0.22, 0.26, -0.05] as [number, number, number], rot: [0.1, 0, -1.65] as [number, number, number], r: 0.075, h: 0.22 },
+          ].map((sp, i) => (
+            <group key={`spike-${i}`} position={sp.pos} rotation={sp.rot}>
+              {/* 內層純黑尖刺 */}
+              <mesh position={[0, 0, 0.012]} castShadow>
+                <coneGeometry args={[sp.r * 0.82, sp.h * 0.92, 4]} />
+                <meshStandardMaterial color="#09090b" roughness={0.5} />
+              </mesh>
+              {/* 外層洋紅紫紅挑染輪廓尖刺 */}
+              <mesh position={[0, 0.02, -0.01]} castShadow>
+                <coneGeometry args={[sp.r, sp.h, 4]} />
+                <meshStandardMaterial color="#be185d" emissive="#9d174d" emissiveIntensity={0.28} roughness={0.4} />
+              </mesh>
+            </group>
+          ))}
+          {/* 前額與臉側招牌黃金閃電瀏海（5 束金黃尖刺瀏海＋頭頂上揚金呆毛） */}
+          <mesh position={[0, 0.47, 0.165]} rotation={[0.55, 0, 0]} castShadow><coneGeometry args={[0.055, 0.2, 4]} /><meshStandardMaterial color="#facc15" emissive="#eab308" emissiveIntensity={0.3} roughness={0.3} /></mesh>
+          <mesh position={[-0.085, 0.46, 0.155]} rotation={[0.45, 0, 0.28]} castShadow><coneGeometry args={[0.05, 0.22, 4]} /><meshStandardMaterial color="#facc15" emissive="#eab308" emissiveIntensity={0.3} roughness={0.3} /></mesh>
+          <mesh position={[0.085, 0.46, 0.155]} rotation={[0.45, 0, -0.28]} castShadow><coneGeometry args={[0.05, 0.22, 4]} /><meshStandardMaterial color="#facc15" emissive="#eab308" emissiveIntensity={0.3} roughness={0.3} /></mesh>
+          {/* 雙頰兩側垂下的長金黃鬢角 */}
+          <mesh position={[-0.165, 0.34, 0.125]} rotation={[2.75, 0, 0.18]} castShadow><coneGeometry args={[0.052, 0.26, 4]} /><meshStandardMaterial color="#facc15" emissive="#eab308" emissiveIntensity={0.3} roughness={0.3} /></mesh>
+          <mesh position={[0.165, 0.34, 0.125]} rotation={[2.75, 0, -0.18]} castShadow><coneGeometry args={[0.052, 0.26, 4]} /><meshStandardMaterial color="#facc15" emissive="#eab308" emissiveIntensity={0.3} roughness={0.3} /></mesh>
+          {/* 闇遊戲向上斜竄的金色閃電呆毛 */}
+          <mesh position={[-0.11, 0.59, 0.08]} rotation={[0.25, 0, 0.48]} castShadow><coneGeometry args={[0.048, 0.24, 4]} /><meshStandardMaterial color="#fde047" emissive="#facc15" emissiveIntensity={0.35} /></mesh>
+          <mesh position={[0.11, 0.59, 0.08]} rotation={[0.25, 0, -0.48]} castShadow><coneGeometry args={[0.048, 0.24, 4]} /><meshStandardMaterial color="#fde047" emissive="#facc15" emissiveIntensity={0.35} /></mesh>
         </group>
       )}
 
@@ -1157,13 +1369,13 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
           <group ref={animA} position={[0.27, 0.1, 0]}>
             <mesh position={[0, -0.14, 0.04]}><boxGeometry args={[0.14, 0.34, 0.14]} /><meshStandardMaterial color="#d97706" /></mesh>
             <group ref={steveSword}>
-              <mesh ref={steveBlade} position={[0, -0.1, 0.36]} rotation={[0.8, 0, 0]}><boxGeometry args={[0.06, 0.56, 0.12]} /><meshStandardMaterial color="#d97706" emissive="#d97706" emissiveIntensity={0.35} /></mesh>
-              <mesh position={[0, -0.12, 0.12]} rotation={[0.8, 0, 0]}><boxGeometry args={[0.07, 0.1, 0.2]} /><meshStandardMaterial color="#78350f" /></mesh>
+              <mesh ref={steveBlade} position={[0, -0.14, 0.34]} rotation={[0.8, 0, 0]}><boxGeometry args={[0.06, 0.56, 0.12]} /><meshStandardMaterial color="#d97706" emissive="#d97706" emissiveIntensity={0.35} /></mesh>
+              <mesh position={[0, -0.26, 0.12]} rotation={[0.8, 0, 0]}><boxGeometry args={[0.07, 0.1, 0.2]} /><meshStandardMaterial color="#78350f" /></mesh>
             </group>
             <group ref={stevePick} visible={false}>
               {/* 鎬子：木柄＋橫向鎬頭 */}
-              <mesh position={[0, -0.1, 0.3]} rotation={[0.8, 0, 0]}><boxGeometry args={[0.05, 0.5, 0.05]} /><meshStandardMaterial color="#92400e" /></mesh>
-              <mesh position={[0, 0.04, 0.5]} rotation={[0.8, 0, 0]}><boxGeometry args={[0.07, 0.07, 0.44]} /><meshStandardMaterial color="#94a3b8" metalness={0.4} /></mesh>
+              <mesh position={[0, -0.22, 0.24]} rotation={[0.8, 0, 0]}><boxGeometry args={[0.05, 0.5, 0.05]} /><meshStandardMaterial color="#92400e" /></mesh>
+              <mesh position={[0, -0.06, 0.42]} rotation={[0.8, 0, 0]}><boxGeometry args={[0.07, 0.07, 0.44]} /><meshStandardMaterial color="#94a3b8" metalness={0.4} /></mesh>
             </group>
           </group>
           <group ref={animB} position={[-0.27, 0.1, 0]}><mesh position={[0, -0.14, 0]}><boxGeometry args={[0.14, 0.34, 0.14]} /><meshStandardMaterial color="#d97706" /></mesh></group>
@@ -1209,8 +1421,8 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
           <mesh position={[0, 0.12, -0.2]} rotation={[0.35, 0, 0]}><cylinderGeometry args={[0.06, 0.05, 0.4, 8]} /><meshStandardMaterial color="#92400e" /></mesh>
           <group ref={animA} position={[0.2, 0.18, 0.05]}>
             <mesh position={[0, -0.1, 0.08]}><boxGeometry args={[0.07, 0.24, 0.07]} /><meshStandardMaterial color="#fde8d7" /></mesh>
-            <mesh position={[0, -0.02, 0.3]} rotation={[0, -Math.PI / 2, -Math.PI / 2]}><torusGeometry args={[0.34, 0.025, 8, 20, Math.PI]} /><meshStandardMaterial color="#6ee7b7" emissive="#10b981" emissiveIntensity={0.9} /></mesh>
-            <mesh position={[0, -0.02, 0.3]}><boxGeometry args={[0.01, 0.68, 0.01]} /><meshStandardMaterial color="#ecfdf5" /></mesh>
+            <mesh position={[0, -0.2, 0.12]} rotation={[0, -Math.PI / 2, -Math.PI / 2]}><torusGeometry args={[0.34, 0.025, 8, 20, Math.PI]} /><meshStandardMaterial color="#6ee7b7" emissive="#10b981" emissiveIntensity={0.9} /></mesh>
+            <mesh position={[0, -0.2, 0.12]}><boxGeometry args={[0.01, 0.68, 0.01]} /><meshStandardMaterial color="#ecfdf5" /></mesh>
           </group>
           <group ref={animB} position={[-0.2, 0.18, 0.05]}><mesh position={[0, -0.1, 0.04]}><boxGeometry args={[0.07, 0.24, 0.07]} /><meshStandardMaterial color="#fde8d7" /></mesh></group>
         </group>
@@ -1369,10 +1581,10 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
           <group ref={animA} position={[0.25, 0.06, 0]}>
             <mesh position={[0, -0.1, 0.06]}><boxGeometry args={[0.1, 0.24, 0.1]} /><meshStandardMaterial color="#0f172a" /></mesh>
             {!hideProps && (
-              <group position={[0, -0.02, 0.36]} rotation={[0.8, 0, 0]}>
-                <mesh position={[0, 0.28, 0.05]} rotation={[0.22, 0, 0]}><boxGeometry args={[0.05, 0.68, 0.11]} /><meshStandardMaterial color="#cbd5e1" emissive="#ef4444" emissiveIntensity={0.45} /></mesh>
-                <mesh position={[0, 0.28, -0.05]} rotation={[-0.22, 0, 0]}><boxGeometry args={[0.05, 0.68, 0.11]} /><meshStandardMaterial color="#94a3b8" emissive="#ef4444" emissiveIntensity={0.45} /></mesh>
-                <mesh position={[0, -0.06, 0]}><torusGeometry args={[0.08, 0.02, 6, 12]} /><meshStandardMaterial color="#dc2626" /></mesh>
+              <group position={[0, -0.22, 0.08]} rotation={[0.95, 0, 0]}>
+                <mesh position={[0, 0.34, 0.05]} rotation={[0.22, 0, 0]}><boxGeometry args={[0.05, 0.68, 0.11]} /><meshStandardMaterial color="#cbd5e1" emissive="#ef4444" emissiveIntensity={0.45} /></mesh>
+                <mesh position={[0, 0.34, -0.05]} rotation={[-0.22, 0, 0]}><boxGeometry args={[0.05, 0.68, 0.11]} /><meshStandardMaterial color="#94a3b8" emissive="#ef4444" emissiveIntensity={0.45} /></mesh>
+                <mesh position={[0, 0, 0]}><torusGeometry args={[0.08, 0.02, 6, 12]} /><meshStandardMaterial color="#dc2626" /></mesh>
               </group>
             )}
           </group>
@@ -1735,6 +1947,10 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
         <CustomAvatar charId={charId} id={id} hideProps={hideProps} animA={animA} animB={animB} legL={legL} legR={legR} />
       )}
 
+      {NEW_INDIE_MODEL_STYLE[charId] && !ANIME_PRESETS[charId] && (
+        <NewIndieModel id={id} charId={charId} hideProps={hideProps} animA={animA} animB={animB} legL={legL} legR={legR} />
+      )}
+
       {charId === 'duo' && (
         <group>
           {/* Duolingo 綠色貓頭鷹 Duo：圓潤綠羽身體＋淺綠肚羽＋雙耳羽＋超大凝視白眼＋橘黃鳥喙＋雙翼 */}
@@ -1761,12 +1977,51 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
         </group>
       )}
 
-      {/* AI 模型角色：不是人，是各家的標誌化身（沒有臉）——ChatGPT 黑白花結、Claude 橘色星芒、Gemini 雙子四芒星、Grok 黑底斜線圓環 */}
+      {/* AI 模型角色：不是人，是各家的標誌化身（沒有臉）——ChatGPT 六瓣交織六角花結、Claude 橘色像素吉祥物、Gemini 雙子四芒星、Grok 黑底斜線圓環 */}
       {charId === 'chatgpt' && (
-        <group position={[0, 0.05, 0]}>
-          {/* ChatGPT 花結標誌：黑色環結（白色小核心） */}
-          <mesh castShadow><torusKnotGeometry args={[0.28, 0.085, 120, 14, 3, 2]} /><meshStandardMaterial color="#09090b" roughness={0.3} metalness={0.2} /></mesh>
-          <mesh><sphereGeometry args={[0.1, 10, 10]} /><meshBasicMaterial color="#ffffff" /></mesh>
+        <group position={[0, 0.06, 0]}>
+          {/* ChatGPT / OpenAI 官方六瓣交織花結（Blossom）標誌：純白底盤 ＋ 黑色 60° 旋轉對稱交織環瓣 ＋ 中央六角白孔 */}
+          <mesh position={[0, 0, -0.055]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <cylinderGeometry args={[0.42, 0.42, 0.07, 36]} />
+            <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.18} roughness={0.25} metalness={0.05} />
+          </mesh>
+          <mesh position={[0, 0, -0.055]}>
+            <torusGeometry args={[0.42, 0.024, 12, 40]} />
+            <meshStandardMaterial color="#e4e4e7" roughness={0.3} />
+          </mesh>
+          {/* 6 瓣 60° 對稱交織迴圈：純黑立體交織環瓣 */}
+          {[0, 1, 2, 3, 4, 5].map((i) => {
+            const ang = (i * Math.PI) / 3
+            return (
+              <group key={i} rotation={[0, 0, ang]}>
+                {/* 外側圓弧瓣頂（U 型迴圈半圓弧） */}
+                <mesh position={[0.055, 0.195, 0.01]} rotation={[0, 0, -0.52]} castShadow>
+                  <torusGeometry args={[0.132, 0.041, 14, 28, Math.PI * 1.05]} />
+                  <meshStandardMaterial color="#09090b" roughness={0.35} metalness={0.15} />
+                </mesh>
+                {/* 內側切線直條（圍繞中央正六邊形鏤空邊緣延伸至圓弧） */}
+                <mesh position={[-0.042, 0.142, 0.018]} rotation={[0, 0, -0.52]} castShadow>
+                  <capsuleGeometry args={[0.041, 0.165, 8, 14]} />
+                  <meshStandardMaterial color="#09090b" roughness={0.35} metalness={0.15} />
+                </mesh>
+                {/* 外側折返直條（與相鄰下一瓣形成交織間隙） */}
+                <mesh position={[0.168, 0.118, 0.004]} rotation={[0, 0, -0.52]} castShadow>
+                  <capsuleGeometry args={[0.039, 0.125, 8, 14]} />
+                  <meshStandardMaterial color="#09090b" roughness={0.35} metalness={0.15} />
+                </mesh>
+                {/* 瓣與瓣之間的純白分界溝槽線，確保六瓣交織結構與中央六角白孔在任何角度都清晰分明 */}
+                <mesh position={[-0.005, 0.162, 0.024]} rotation={[0, 0, -0.52]}>
+                  <boxGeometry args={[0.018, 0.24, 0.068]} />
+                  <meshBasicMaterial color="#ffffff" />
+                </mesh>
+              </group>
+            )
+          })}
+          {/* 正中央鏤空正六邊形純白內孔（還原 ChatGPT 標誌中心白孔） */}
+          <mesh position={[0, 0, 0.022]} rotation={[Math.PI / 2, Math.PI / 6, 0]}>
+            <cylinderGeometry args={[0.095, 0.095, 0.065, 6]} />
+            <meshBasicMaterial color="#ffffff" />
+          </mesh>
         </group>
       )}
       {charId === 'claude' && (
@@ -1784,8 +2039,8 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
         </group>
       )}
       {charId === 'gemini' && (
-        <group position={[0, 0.05, 0]} scale={[1, 1, 0.55]}>
-          {/* Gemini 四芒星：上紅、左黃、下綠、右藍 */}
+        <group position={[0, 0.05, 0]} rotation={[0, Math.PI / 2, 0]} scale={[1, 1, 0.55]}>
+          {/* Gemini 四芒星：上紅、左黃、下綠、右藍（面向鏡頭平面） */}
           <mesh position={[0, 0.3, 0]}><coneGeometry args={[0.16, 0.5, 14]} /><meshStandardMaterial color="#f43f5e" roughness={0.35} emissive="#be123c" emissiveIntensity={0.3} /></mesh>
           <mesh position={[0, -0.3, 0]} rotation={[0, 0, Math.PI]}><coneGeometry args={[0.16, 0.5, 14]} /><meshStandardMaterial color="#10b981" roughness={0.35} emissive="#047857" emissiveIntensity={0.3} /></mesh>
           <mesh position={[-0.3, 0, 0]} rotation={[0, 0, Math.PI / 2]}><coneGeometry args={[0.16, 0.5, 14]} /><meshStandardMaterial color="#facc15" roughness={0.35} emissive="#a16207" emissiveIntensity={0.3} /></mesh>
@@ -1794,8 +2049,8 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
         </group>
       )}
       {charId === 'grok' && (
-        <group position={[0, 0.05, 0]}>
-          {/* Grok 標誌：一圈粗白環＋一道斜貫穿的細長刃 */}
+        <group position={[0, 0.05, 0]} rotation={[0, Math.PI / 2, 0]}>
+          {/* Grok 標誌：一圈粗白環＋一道斜貫穿的細長刃（面向鏡頭平面） */}
           <mesh castShadow><sphereGeometry args={[0.26, 14, 12]} /><meshStandardMaterial color="#09090b" roughness={0.3} metalness={0.3} /></mesh>
           <mesh rotation={[0.25, 0.2, 0]}><torusGeometry args={[0.4, 0.1, 12, 40]} /><meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.5} roughness={0.3} /></mesh>
           <mesh position={[0, 0, 0.12]} rotation={[0, 0, 0.8]} scale={[1.7, 0.07, 0.12]}><sphereGeometry args={[0.5, 14, 8]} /><meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.7} /></mesh>
@@ -1804,7 +2059,7 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
 
       {charId === 'desscaras' && (
         <group>
-          {/* 魔男伊奇 笛絲卡菈絲：深褐膚色＋三段泡泡黑馬尾＋白衣金領＋細劍 */}
+          {/* 魔男伊奇 黛絲卡菈思：深褐膚色＋三段泡泡黑馬尾＋白衣金領＋細劍 */}
           <mesh position={[0, -0.16, 0]} castShadow><cylinderGeometry args={[0.19, 0.3, 0.54, 12]} /><meshStandardMaterial color="#f8fafc" /></mesh>
           <mesh position={[0, 0.08, 0.11]}><boxGeometry args={[0.24, 0.28, 0.1]} /><meshStandardMaterial color="#eab308" /></mesh>
           <mesh position={[0, 0.34, 0.02]} castShadow><sphereGeometry args={[0.2, 14, 14]} /><meshStandardMaterial color="#7c4a32" /></mesh>
@@ -1831,9 +2086,9 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
           {/* 右手黑手套＋細劍（Rapier） */}
           <group ref={animA} position={[0.25, 0.06, 0]}>
             <mesh position={[0, -0.12, 0.06]}><boxGeometry args={[0.11, 0.28, 0.12]} /><meshStandardMaterial color="#18181b" /></mesh>
-            <group position={[0, -0.04, 0.42]} rotation={[1.05, 0, 0]}>
-              <mesh position={[0, 0.32, 0]}><cylinderGeometry args={[0.015, 0.025, 0.85, 6]} /><meshStandardMaterial color="#f8fafc" emissive="#fde047" emissiveIntensity={0.45} /></mesh>
-              <mesh position={[0, -0.1, 0]}><torusGeometry args={[0.08, 0.02, 6, 12]} /><meshStandardMaterial color="#eab308" /></mesh>
+            <group position={[0, -0.26, 0.08]} rotation={[1.05, 0, 0]}>
+              <mesh position={[0, 0.48, 0]}><cylinderGeometry args={[0.015, 0.025, 0.85, 6]} /><meshStandardMaterial color="#f8fafc" emissive="#fde047" emissiveIntensity={0.45} /></mesh>
+              <mesh position={[0, 0.06, 0]}><torusGeometry args={[0.08, 0.02, 6, 12]} /><meshStandardMaterial color="#eab308" /></mesh>
             </group>
           </group>
           <group ref={animB} position={[-0.25, 0.06, 0]}><mesh position={[0, -0.12, 0.04]}><boxGeometry args={[0.11, 0.28, 0.12]} /><meshStandardMaterial color="#18181b" /></mesh></group>
@@ -1900,9 +2155,10 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
 
       {charId === 'ufo' && (
         <group>
-          {/* Space Invaders 神秘飛碟：紅色碟盤＋發光艙蓋＋牽引光環 */}
+          {/* Space Invaders 神秘飛碟：紅色碟盤＋貼合不懸空的發光艙蓋＋底部底座＋牽引光環 */}
           <mesh position={[0, 0.05, 0]} castShadow><cylinderGeometry args={[0.42, 0.56, 0.2, 16]} /><meshStandardMaterial color="#dc2626" metalness={0.45} roughness={0.3} /></mesh>
-          <mesh position={[0, 0.22, 0]}><sphereGeometry args={[0.28, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2]} /><meshStandardMaterial color="#fde047" emissive="#facc15" emissiveIntensity={0.75} transparent opacity={0.9} /></mesh>
+          <mesh position={[0, 0.13, 0]}><sphereGeometry args={[0.28, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2]} /><meshStandardMaterial color="#fde047" emissive="#facc15" emissiveIntensity={0.75} transparent opacity={0.92} /></mesh>
+          <mesh position={[0, 0.145, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.28, 0.03, 8, 18]} /><meshStandardMaterial color="#991b1b" metalness={0.5} roughness={0.3} /></mesh>
           <mesh position={[0, -0.06, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.46, 0.04, 8, 20]} /><meshStandardMaterial color="#fca5a5" emissive="#ef4444" emissiveIntensity={0.9} /></mesh>
           {[-0.28, 0, 0.28].map((lx, i) => (
             <mesh key={i} position={[lx, 0.05, 0.44]}><sphereGeometry args={[0.05, 8, 8]} /><meshStandardMaterial color="#4ade80" emissive="#22c55e" emissiveIntensity={1} /></mesh>
@@ -2116,8 +2372,8 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
               {!hideProps && isBand && <BandInstrument id={charId} />}
               {!hideProps && hasCustomHand && <AnimeHandExtras charId={charId} />}
               {!hideProps && showGenericHand && pr.prop === 'katana' && (
-                <group position={[0, -0.04, 0.36]} rotation={[0.95, 0, 0]}>
-                  <mesh position={[0, 0.26, 0]}>
+                <group position={[0, -0.26, 0.08]} rotation={[1.05, 0, 0]}>
+                  <mesh position={[0, 0.4, 0]}>
                     <boxGeometry args={[0.04, 0.68, 0.07]} />
                     <meshStandardMaterial
                       color={pr.bladeColor ?? pr.accent}
@@ -2127,63 +2383,68 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
                       roughness={pr.bladeColor ? 0.2 : 0.4}
                     />
                   </mesh>
-                  <mesh position={[0, -0.08, 0]}><boxGeometry args={[0.14, 0.04, 0.14]} /><meshStandardMaterial color="#facc15" /></mesh>
+                  <mesh position={[0, 0.06, 0]}><boxGeometry args={[0.14, 0.04, 0.14]} /><meshStandardMaterial color="#facc15" /></mesh>
                 </group>
               )}
               {!hideProps && showGenericHand && pr.prop === 'spear' && (
-                <group position={[0, -0.02, 0.42]} rotation={[1.05, 0, 0]}>
+                <group position={[0, -0.26, 0.08]} rotation={[1.05, 0, 0]}>
                   <mesh><cylinderGeometry args={[0.025, 0.025, 1.05, 8]} /><meshStandardMaterial color="#18181b" /></mesh>
                   <mesh position={[0, 0.62, 0]}><coneGeometry args={[0.08, 0.28, 5]} /><meshStandardMaterial color={pr.accent} emissive={pr.accent} emissiveIntensity={0.75} /></mesh>
                 </group>
               )}
               {!hideProps && showGenericHand && pr.prop === 'bat' && (
-                <mesh position={[0, -0.02, 0.38]} rotation={[0.9, 0, 0]}><cylinderGeometry args={[0.055, 0.025, 0.66, 10]} /><meshStandardMaterial color="#e2e8f0" emissive={pr.accent} emissiveIntensity={0.45} /></mesh>
+                <group position={[0, -0.26, 0.08]} rotation={[1.0, 0, 0]}>
+                  <mesh position={[0, 0.24, 0]}><cylinderGeometry args={[0.055, 0.025, 0.66, 10]} /><meshStandardMaterial color="#e2e8f0" emissive={pr.accent} emissiveIntensity={0.45} /></mesh>
+                </group>
               )}
               {!hideProps && showGenericHand && pr.prop === 'rifle' && (
-                <group position={[0, -0.06, 0.36]}>
+                <group position={[0, -0.24, 0.2]}>
                   <mesh><boxGeometry args={[0.08, 0.14, 0.68]} /><meshStandardMaterial color="#18181b" /></mesh>
                   <mesh position={[0, 0.1, -0.05]}><boxGeometry args={[0.05, 0.06, 0.22]} /><meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={0.6} /></mesh>
                 </group>
               )}
               {!hideProps && showGenericHand && pr.prop === 'mic' && (
-                <group position={[0, -0.04, 0.26]} rotation={[0.7, 0, 0]}>
+                <group position={[0, -0.26, 0.09]} rotation={[0.7, 0, 0]}>
                   <mesh><cylinderGeometry args={[0.03, 0.025, 0.26, 8]} /><meshStandardMaterial color="#18181b" /></mesh>
                   <mesh position={[0, 0.16, 0]}><sphereGeometry args={[0.075, 10, 10]} /><meshStandardMaterial color={pr.accent} emissive={pr.accent} emissiveIntensity={0.85} /></mesh>
                 </group>
               )}
               {!hideProps && charId === 'raloud' && (
-                <group position={[0, 0.02, 0.3]} rotation={[0.5, 0, 0]}>
-                  {/* 拉羅德：握著繩索法杖，繩端是編織的流蘇穗（原作封面造型） */}
-                  <mesh position={[0, 0.2, 0]}><cylinderGeometry args={[0.018, 0.018, 0.9, 6]} /><meshStandardMaterial color="#e7e5e4" /></mesh>
-                  {/* 繩端是一個小輪子 */}
-                  <mesh position={[0, 0.78, 0]} rotation={[0, Math.PI / 2, 0]}><torusGeometry args={[0.1, 0.025, 6, 14]} /><meshStandardMaterial color="#92400e" /></mesh>
-                  <mesh position={[0, 0.78, 0]} rotation={[0, Math.PI / 2, 0]}><cylinderGeometry args={[0.025, 0.025, 0.06, 6]} /><meshStandardMaterial color="#78350f" /></mesh>
+                <group position={[0, -0.26, 0.08]} rotation={[0.5, 0, 0]}>
+                  {/* 拉羅德：握著麻繩法杖，杖頂掛著立體 3D 木製鐵箍小車輪 */}
+                  <mesh position={[0, 0.2, 0]}><cylinderGeometry args={[0.02, 0.02, 0.9, 6]} /><meshStandardMaterial color="#e7e5e4" /></mesh>
+                  <group position={[0, 0.78, 0]}>
+                    <RaloudWheel3D radius={0.155} tilt={[0.18, 0.44, 0]} autoSpin={2.2} bright />
+                  </group>
                 </group>
               )}
               {!hideProps && charId === 'miramira' && (
-                <group position={[0, -0.04, 0.3]} rotation={[0.35, 0, 0]}>
-                  {/* 蜜拉蜜拉：紅色彎鉤法杖 */}
-                  <mesh position={[0, 0.1, 0]}><cylinderGeometry args={[0.03, 0.03, 0.95, 8]} /><meshStandardMaterial color="#dc2626" emissive="#ef4444" emissiveIntensity={0.55} /></mesh>
-                  <mesh position={[0.08, 0.6, 0]} rotation={[0, 0, -1.2]}><torusGeometry args={[0.1, 0.03, 8, 14, Math.PI * 1.1]} /><meshStandardMaterial color="#dc2626" emissive="#ef4444" emissiveIntensity={0.6} /></mesh>
+                <group position={[0, -0.26, 0.08]} rotation={[0.38, 0, 0]}>
+                  {/* 蜜拉蜜拉：紅色彎鉤法杖（握於掌心、杖頂與彎鉤圓弧無縫相接） */}
+                  <mesh position={[0, 0.24, 0]}><cylinderGeometry args={[0.028, 0.028, 0.96, 10]} /><meshStandardMaterial color="#dc2626" emissive="#ef4444" emissiveIntensity={0.55} /></mesh>
+                  <mesh position={[0, 0.72, 0.1]} rotation={[0, Math.PI / 2, 0]}><torusGeometry args={[0.1, 0.028, 8, 16, Math.PI * 1.25]} /><meshStandardMaterial color="#dc2626" emissive="#ef4444" emissiveIntensity={0.6} /></mesh>
+                  <mesh position={[0, 0.649, 0.171]}><sphereGeometry args={[0.028, 8, 8]} /><meshStandardMaterial color="#dc2626" emissive="#ef4444" emissiveIntensity={0.6} /></mesh>
                 </group>
               )}
               {!hideProps && showGenericHand && pr.prop === 'needle' && (
-                <mesh position={[0, -0.04, 0.38]} rotation={[Math.PI / 2, 0, 0]}><coneGeometry args={[0.04, 0.62, 8]} /><meshStandardMaterial color="#e2e8f0" emissive="#e879f9" emissiveIntensity={0.7} /></mesh>
+                <group position={[0, -0.26, 0.08]} rotation={[Math.PI / 2 - 0.15, 0, 0]}>
+                  <mesh position={[0, 0.22, 0]}><coneGeometry args={[0.04, 0.62, 8]} /><meshStandardMaterial color="#e2e8f0" emissive="#e879f9" emissiveIntensity={0.7} /></mesh>
+                </group>
               )}
               {!hideProps && showGenericHand && pr.prop === 'book' && (
-                <mesh position={[0, -0.04, 0.26]} rotation={[0.4, 0, 0]}><boxGeometry args={[0.18, 0.22, 0.05]} /><meshStandardMaterial color={pr.accent} emissive={pr.accent} emissiveIntensity={0.35} /></mesh>
+                <mesh position={[0, -0.25, 0.12]} rotation={[0.4, 0, 0]}><boxGeometry args={[0.18, 0.22, 0.05]} /><meshStandardMaterial color={pr.accent} emissive={pr.accent} emissiveIntensity={0.35} /></mesh>
               )}
               {!hideProps && showGenericHand && pr.prop === 'orb' && (
-                <mesh position={[0, -0.04, 0.32]}><sphereGeometry args={[0.12, 10, 10]} /><meshStandardMaterial color={pr.accent} emissive={pr.accent} emissiveIntensity={0.85} /></mesh>
+                <mesh position={[0, -0.25, 0.14]}><sphereGeometry args={[0.12, 10, 10]} /><meshStandardMaterial color={pr.accent} emissive={pr.accent} emissiveIntensity={0.85} /></mesh>
               )}
             </group>
             <group ref={animB} position={[-0.25, 0.06, 0]}>
               <mesh position={[0, -0.12, 0.04]}><boxGeometry args={[0.11, 0.26, 0.12]} /><meshStandardMaterial color={pr.body} /></mesh>
               <mesh position={[0, -0.26, 0.04]}><sphereGeometry args={[0.052, 8, 8]} /><meshStandardMaterial color="#fde8d7" /></mesh>
               {!hideProps && pr.dualSword && (
-                <group position={[0, -0.04, 0.3]} rotation={[0.95, 0, 0]}>
-                  <mesh position={[0, 0.2, 0]}><boxGeometry args={[0.036, 0.52, 0.06]} /><meshStandardMaterial color="#f8fafc" emissive={pr.accent} emissiveIntensity={0.45} /></mesh>
-                  <mesh position={[0, -0.06, 0]}><boxGeometry args={[0.12, 0.035, 0.12]} /><meshStandardMaterial color="#facc15" /></mesh>
+                <group position={[0, -0.26, 0.06]} rotation={[1.05, 0, 0]}>
+                  <mesh position={[0, 0.32, 0]}><boxGeometry args={[0.036, 0.52, 0.06]} /><meshStandardMaterial color="#f8fafc" emissive={pr.accent} emissiveIntensity={0.45} /></mesh>
+                  <mesh position={[0, 0.06, 0]}><boxGeometry args={[0.12, 0.035, 0.12]} /><meshStandardMaterial color="#facc15" /></mesh>
                 </group>
               )}
             </group>
@@ -2193,9 +2454,45 @@ export function RetroAvatar({ id, charId, hideProps = false }: { id: FighterId; 
                 <mesh position={[0, -0.1, -0.14]} rotation={[0.6, 0, 0]}><coneGeometry args={[0.1, 0.26, 8]} /><meshStandardMaterial color="#ecfdf5" transparent opacity={0.8} /></mesh>
               </group>
             )}
+            {charId === 'jake' && !preview && <JakeSkateboard id={id} />}
           </group>
         )
       })()}
+    </group>
+  )
+}
+
+/** Subway Surfers Jake 左右特招（懸浮滑板衝刺）時腳下顯現的 3D 塗鴉滑板！ */
+function JakeSkateboard({ id }: { id: FighterId }) {
+  const ref = useRef<THREE.Group>(null)
+  useFrame(({ clock }) => {
+    if (!ref.current) return
+    const f = useGameStore.getState().fighters[id]
+    const onBoard = !!f && f.skill?.def.id === 'jake.side'
+    ref.current.visible = onBoard
+    if (onBoard) {
+      ref.current.rotation.z = Math.sin(clock.elapsedTime * 18) * 0.08
+    }
+  })
+  return (
+    <group ref={ref} position={[0, -0.58, 0.04]} visible={false}>
+      {/* 黑色防滑砂紙板面＋亮黃紅塗鴉板底 */}
+      <mesh position={[0, 0.02, 0]}><boxGeometry args={[0.32, 0.036, 0.96]} /><meshStandardMaterial color="#18181b" roughness={0.85} /></mesh>
+      <mesh position={[0, -0.008, 0]}><boxGeometry args={[0.31, 0.025, 0.94]} /><meshStandardMaterial color="#facc15" roughness={0.4} /></mesh>
+      <mesh position={[0, -0.022, 0]}><boxGeometry args={[0.2, 0.012, 0.72]} /><meshStandardMaterial color="#ef4444" emissive="#dc2626" emissiveIntensity={0.35} /></mesh>
+      {/* 前後上翹板頭板尾（Kicktail） */}
+      <mesh position={[0, 0.052, 0.54]} rotation={[-0.36, 0, 0]}><boxGeometry args={[0.29, 0.034, 0.2]} /><meshStandardMaterial color="#18181b" roughness={0.8} /></mesh>
+      <mesh position={[0, 0.052, -0.54]} rotation={[0.36, 0, 0]}><boxGeometry args={[0.29, 0.034, 0.2]} /><meshStandardMaterial color="#18181b" roughness={0.8} /></mesh>
+      {/* 兩組銀色支架（Trucks）與四顆亮藍滑板輪 */}
+      {[-0.28, 0.28].map((z) => (
+        <group key={z} position={[0, -0.055, z]}>
+          <mesh rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.02, 0.02, 0.34, 8]} /><meshStandardMaterial color="#cbd5e1" metalness={0.85} roughness={0.2} /></mesh>
+          <mesh position={[-0.17, -0.02, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.055, 0.055, 0.055, 10]} /><meshStandardMaterial color="#38bdf8" emissive="#0284c7" emissiveIntensity={0.5} /></mesh>
+          <mesh position={[0.17, -0.02, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.055, 0.055, 0.055, 10]} /><meshStandardMaterial color="#38bdf8" emissive="#0284c7" emissiveIntensity={0.5} /></mesh>
+        </group>
+      ))}
+      {/* 板底霓虹懸浮推進光條 */}
+      <mesh position={[0, -0.04, 0]}><boxGeometry args={[0.16, 0.014, 0.62]} /><meshBasicMaterial color="#38bdf8" /></mesh>
     </group>
   )
 }
@@ -2213,11 +2510,11 @@ function HakuriHeld({ id }: { id: FighterId }) {
   })
   const blade = (len: number, color: string, emissive: string, w = 0.04) => (
     <>
-      <mesh position={[0, len / 2 - 0.08, 0]}><boxGeometry args={[w, len, 0.07]} /><meshStandardMaterial color={color} emissive={emissive} emissiveIntensity={0.5} metalness={0.8} roughness={0.25} /></mesh>
-      <mesh position={[0, -0.08, 0]}><boxGeometry args={[0.14, 0.04, 0.14]} /><meshStandardMaterial color="#facc15" /></mesh>
+      <mesh position={[0, len / 2 + 0.06, 0]}><boxGeometry args={[w, len, 0.07]} /><meshStandardMaterial color={color} emissive={emissive} emissiveIntensity={0.5} metalness={0.8} roughness={0.25} /></mesh>
+      <mesh position={[0, 0.06, 0]}><boxGeometry args={[0.14, 0.04, 0.14]} /><meshStandardMaterial color="#facc15" /></mesh>
     </>
   )
-  const swordPose = { position: [0, -0.04, 0.36] as [number, number, number], rotation: [0.95, 0, 0] as [number, number, number] }
+  const swordPose = { position: [0, -0.26, 0.08] as [number, number, number], rotation: [1.05, 0, 0] as [number, number, number] }
   const setRef = (k: string) => (g: THREE.Group | null) => { refs.current[k] = g }
   return (
     <>
@@ -2225,19 +2522,19 @@ function HakuriHeld({ id }: { id: FighterId }) {
       <group ref={setRef('刳雲')} visible={false}><YokaiSword kind="刳雲" /></group>
       <group ref={setRef('勾罪')} {...swordPose} visible={false}>
         {blade(0.72, '#14532d', '#4ade80', 0.05)}
-        <mesh position={[0.05, 0.2, 0]} rotation={[0, 0, -0.5]}><coneGeometry args={[0.05, 0.2, 4]} /><meshStandardMaterial color="#84cc16" emissive="#84cc16" emissiveIntensity={0.6} /></mesh>
+        <mesh position={[0.05, 0.34, 0]} rotation={[0, 0, -0.5]}><coneGeometry args={[0.05, 0.2, 4]} /><meshStandardMaterial color="#84cc16" emissive="#84cc16" emissiveIntensity={0.6} /></mesh>
       </group>
       <group ref={setRef('飛宗')} visible={false}><YokaiSword kind="飛宗" /></group>
       <group ref={setRef('酌搖')} {...swordPose} visible={false}>
         {blade(0.68, '#f9a8d4', '#f472b6')}
-        <mesh position={[0.1, -0.04, 0]}><sphereGeometry args={[0.07, 10, 10]} /><meshStandardMaterial color="#d97706" /></mesh>
+        <mesh position={[0.1, 0.1, 0]}><sphereGeometry args={[0.07, 10, 10]} /><meshStandardMaterial color="#d97706" /></mesh>
       </group>
-      <group ref={setRef('炸彈')} position={[0, -0.04, 0.3]} visible={false}>
+      <group ref={setRef('炸彈')} position={[0, -0.25, 0.14]} visible={false}>
         <mesh><sphereGeometry args={[0.12, 12, 12]} /><meshStandardMaterial color="#111827" /></mesh>
         <mesh position={[0, 0.15, 0]}><cylinderGeometry args={[0.012, 0.012, 0.1, 6]} /><meshStandardMaterial color="#facc15" /></mesh>
         <mesh position={[0, 0.21, 0]}><sphereGeometry args={[0.03, 8, 8]} /><meshStandardMaterial color="#f43f5e" emissive="#f43f5e" emissiveIntensity={1} /></mesh>
       </group>
-      <group ref={setRef('煙幕')} position={[0, -0.04, 0.3]} visible={false}>
+      <group ref={setRef('煙幕')} position={[0, -0.25, 0.13]} visible={false}>
         <mesh><sphereGeometry args={[0.1, 12, 12]} /><meshStandardMaterial color="#94a3b8" /></mesh>
         <mesh position={[0, 0.11, 0]}><cylinderGeometry args={[0.03, 0.03, 0.05, 8]} /><meshStandardMaterial color="#475569" /></mesh>
       </group>

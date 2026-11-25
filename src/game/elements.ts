@@ -3,10 +3,10 @@ import type { CharacterId, StatusKind } from './types'
 export type Element = 'ice' | 'fire' | 'thunder' | 'poison'
 
 export const ELEMENT_INFO: Record<Element, { label: string; color: string; status: StatusKind }> = {
-  ice: { label: '❄️ 冰', color: '#7dd3fc', status: 'freeze' },
-  fire: { label: '🔥 火', color: '#fb923c', status: 'burn' },
-  thunder: { label: '⚡ 雷', color: '#facc15', status: 'shock' },
-  poison: { label: '☠️ 毒', color: '#a3e635', status: 'poison' },
+  ice: { label: '冰', color: '#7dd3fc', status: 'freeze' },
+  fire: { label: '火', color: '#fb923c', status: 'burn' },
+  thunder: { label: '雷', color: '#facc15', status: 'shock' },
+  poison: { label: '毒', color: '#a3e635', status: 'poison' },
 }
 
 export const STATUS_COLOR: Record<StatusKind, string> = {
@@ -21,6 +21,7 @@ export const CHAR_ELEMENT: Partial<Record<CharacterId, Element>> = {
   miyabi: 'ice',
   ellen: 'ice',
   hutao: 'fire',
+  klee: 'fire',
   ruri: 'fire',
   mario: 'fire',
   firefly: 'fire',

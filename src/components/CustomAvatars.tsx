@@ -243,9 +243,9 @@ export function CustomAvatar({ charId, id, hideProps, animA, animB, legL, legR }
           <mesh position={[0, -0.12, 0.06]}><boxGeometry args={[0.1, 0.26, 0.11]} /><meshStandardMaterial color="#0f172a" /></mesh>
           <mesh position={[0, -0.26, 0.06]}><sphereGeometry args={[0.052, 8, 8]} /><meshStandardMaterial color="#fde8d7" /></mesh>
           {!hideProps && (
-            <group position={[0, -0.04, 0.38]} rotation={[0.95, 0, 0]}>
-              <mesh position={[0, 0.28, 0]}><boxGeometry args={[0.038, 0.72, 0.065]} /><meshStandardMaterial color="#e0f2fe" emissive="#22d3ee" emissiveIntensity={0.85} /></mesh>
-              <mesh position={[0, -0.08, 0]}><boxGeometry args={[0.14, 0.04, 0.14]} /><meshStandardMaterial color="#dc2626" /></mesh>
+            <group position={[0, -0.26, 0.08]} rotation={[1.05, 0, 0]}>
+              <mesh position={[0, 0.42, 0]}><boxGeometry args={[0.038, 0.72, 0.065]} /><meshStandardMaterial color="#e0f2fe" emissive="#22d3ee" emissiveIntensity={0.85} /></mesh>
+              <mesh position={[0, 0.06, 0]}><boxGeometry args={[0.14, 0.04, 0.14]} /><meshStandardMaterial color="#dc2626" /></mesh>
             </group>
           )}
         </group>
@@ -293,7 +293,7 @@ export function CustomAvatar({ charId, id, hideProps, animA, animB, legL, legR }
           <mesh position={[0, -0.04, 0.05]}><boxGeometry args={[0.105, 0.028, 0.115]} /><meshStandardMaterial color="#39c5bb" emissive="#39c5bb" emissiveIntensity={0.75} /></mesh>
           <mesh position={[0, -0.27, 0.05]}><sphereGeometry args={[0.05, 8, 8]} /><meshStandardMaterial color="#fde8d7" /></mesh>
           {!hideProps && (
-            <group position={[0, -0.04, 0.34]} rotation={[0.85, 0, 0]}>
+            <group position={[0, -0.27, 0.08]} rotation={[0.95, 0, 0]}>
               <mesh position={[0, 0.08, 0]}><cylinderGeometry args={[0.032, 0.036, 0.24, 8]} /><meshStandardMaterial color="#f8fafc" /></mesh>
               <mesh position={[0, 0.3, 0]}><cylinderGeometry args={[0.028, 0.032, 0.28, 8]} /><meshStandardMaterial color="#22c55e" /></mesh>
               <mesh position={[0.03, 0.42, 0]} rotation={[0, 0, -0.3]}><cylinderGeometry args={[0.015, 0.02, 0.14, 6]} /><meshStandardMaterial color="#4ade80" /></mesh>
@@ -334,9 +334,9 @@ export function CustomAvatar({ charId, id, hideProps, animA, animB, legL, legR }
           <mesh position={[0, -0.12, 0.06]}><boxGeometry args={[0.11, 0.26, 0.11]} /><meshStandardMaterial color="#f8fafc" /></mesh>
           <mesh position={[0, -0.26, 0.06]}><sphereGeometry args={[0.052, 8, 8]} /><meshStandardMaterial color="#fde8d7" /></mesh>
           {!hideProps && (
-            <group position={[0, -0.02, 0.38]} rotation={[0.95, 0, 0]}>
-              <mesh position={[0, 0.3, 0]}><boxGeometry args={[0.055, 0.76, 0.08]} /><meshStandardMaterial color="#fef08a" emissive="#facc15" emissiveIntensity={0.7} /></mesh>
-              <mesh position={[0, -0.08, 0]}><boxGeometry args={[0.16, 0.05, 0.16]} /><meshStandardMaterial color="#f59e0b" /></mesh>
+            <group position={[0, -0.26, 0.08]} rotation={[1.05, 0, 0]}>
+              <mesh position={[0, 0.44, 0]}><boxGeometry args={[0.055, 0.76, 0.08]} /><meshStandardMaterial color="#fef08a" emissive="#facc15" emissiveIntensity={0.7} /></mesh>
+              <mesh position={[0, 0.06, 0]}><boxGeometry args={[0.16, 0.05, 0.16]} /><meshStandardMaterial color="#f59e0b" /></mesh>
             </group>
           )}
         </group>
@@ -372,9 +372,9 @@ export function CustomAvatar({ charId, id, hideProps, animA, animB, legL, legR }
           <mesh position={[0, -0.12, 0.06]}><boxGeometry args={[0.11, 0.26, 0.12]} /><meshStandardMaterial color="#1e3a8a" /></mesh>
           <mesh position={[0, -0.26, 0.06]}><sphereGeometry args={[0.052, 8, 8]} /><meshStandardMaterial color="#fde8d7" /></mesh>
           {!hideProps && (
-            <group position={[0, -0.04, 0.3]} rotation={[1.05, 0, 0]}>
-              <mesh position={[0, 0.22, 0]}><boxGeometry args={[0.04, 0.44, 0.07]} /><meshStandardMaterial color="#e2e8f0" emissive="#38bdf8" emissiveIntensity={0.65} /></mesh>
-              <mesh position={[0, -0.02, 0]}><boxGeometry args={[0.12, 0.035, 0.12]} /><meshStandardMaterial color="#92400e" /></mesh>
+            <group position={[0, -0.26, 0.08]} rotation={[1.05, 0, 0]}>
+              <mesh position={[0, 0.27, 0]}><boxGeometry args={[0.04, 0.44, 0.07]} /><meshStandardMaterial color="#e2e8f0" emissive="#38bdf8" emissiveIntensity={0.65} /></mesh>
+              <mesh position={[0, 0.05, 0]}><boxGeometry args={[0.12, 0.035, 0.12]} /><meshStandardMaterial color="#92400e" /></mesh>
             </group>
           )}
         </group>
@@ -419,7 +419,7 @@ export function CustomAvatar({ charId, id, hideProps, animA, animB, legL, legR }
           <mesh position={[0, -0.12, 0.06]}><boxGeometry args={[0.11, 0.26, 0.11]} /><meshStandardMaterial color="#18181b" /></mesh>
           <mesh position={[0, -0.26, 0.06]}><sphereGeometry args={[0.052, 8, 8]} /><meshStandardMaterial color="#fde8d7" /></mesh>
           {!hideProps && (
-            <group position={[0, -0.02, 0.4]} rotation={[1.05, 0, 0]}>
+            <group position={[0, -0.26, 0.08]} rotation={[1.05, 0, 0]}>
               <mesh><cylinderGeometry args={[0.024, 0.024, 1.08, 8]} /><meshStandardMaterial color="#18181b" /></mesh>
               <mesh position={[0, 0.6, 0]}><coneGeometry args={[0.085, 0.3, 5]} /><meshStandardMaterial color="#ef4444" emissive="#f97316" emissiveIntensity={0.95} /></mesh>
               <mesh position={[0, 0.45, 0]}><torusGeometry args={[0.075, 0.016, 6, 12]} /><meshStandardMaterial color="#fbbf24" /></mesh>

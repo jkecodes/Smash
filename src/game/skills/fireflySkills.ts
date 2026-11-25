@@ -83,7 +83,7 @@ for (const d of FF) {
   if (d) {
     Object.assign(d, {
       charge: undefined, projectile: undefined, chain: undefined, noAim: undefined, applyStatus: undefined,
-      name: '火螢Ⅳ型・完全燃燒（薩姆降臨！）',
+      name: '火螢Ⅳ型・完全燃燒（薩姆降臨！）', ultStyle: 'barrage',
       startupMs: 380, activeMs: 160, recoveryMs: 380,
       damage: 12, knockback: { dir: [0, 0.8, 0.6], base: 16, scaling: 15, radial: true, hitstunMs: 420 },
       hitbox: { offset: [0, 0.2, 0], radius: 2.8 },

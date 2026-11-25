@@ -11,6 +11,9 @@ export const PARTNER_IDS = [
   'miyo', 'kiyoka', 'maomao', 'jinshi',
   'rayman', 'minion',
   'tomori', 'anon', 'rana', 'soyo', 'taki', 'uika', 'mutsumi', 'umiri', 'nyamu', 'sakiko', 'wheelchair', 'segway', 'dad', 'shopper',
+  'neon', 'syuen', 'klee', 'zhongli', 'taiki', 'chinatsu', 'hina', 'march7th',
+  'siren', 'guardian', 'hkKnight', 'hornet', 'penitent', 'joseph', 'spongebob', 'patrick',
+  'jake', 'tedlutz', 'stsFool', 'stsRegent', 'stsDefect', 'stsNecro', 'donquixote', 'glimmer',
 ] as const
 export type PartnerId = typeof PARTNER_IDS[number]
 
@@ -66,7 +69,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'mino', name: 'MINO 米諾', short: 'MINO', color: '#a855f7', partnerOf: 'tetro',
     scale: 1.0, speedMult: 1.04, damageMult: 1.02, weightMult: 1.0,
-    trait: '🧩 Tetris・方塊精靈！硬降重砸、T-Spin 旋轉與四消爆發。',
+    trait: 'Tetris・方塊精靈！硬降重砸、T-Spin 旋轉與四消爆發。',
     portrait: { bg: '#2e1065', hair: '#22d3ee', outfit: '#7c3aed', accent: '#fde047', eye: '#22d3ee', shortHair: true },
     preset: { body: '#7c3aed', hair: '#22d3ee', accent: '#fde047', prop: 'orb', style: 'martial', shortHair: true },
     kit: {
@@ -82,7 +85,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'ufo', name: 'MYSTERY UFO 神秘飛碟', short: 'UFO', color: '#ef4444', partnerOf: 'invader',
     scale: 1.1, speedMult: 0.96, damageMult: 1.1, weightMult: 1.05, extraJumps: 5,
-    trait: '🛸 Space Invaders・神秘母艦！牽引光束與綠色光彈齊射。',
+    trait: 'Space Invaders・神秘母艦！牽引光束與綠色光彈齊射。',
     portrait: { bg: '#450a0a', hair: '#ef4444', outfit: '#991b1b', accent: '#fca5a5', eye: '#fde047', shortHair: true },
     preset: { body: '#dc2626', hair: '#7f1d1d', accent: '#fca5a5', prop: 'orb', style: 'gun', shortHair: true },
     kit: {
@@ -98,7 +101,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'blackbomber', name: 'BLACK BOMBER 黑炸彈超人', short: 'BLK BOMB', color: '#64748b', partnerOf: 'bomber',
     scale: 1.0, speedMult: 1.02, damageMult: 1.06, weightMult: 1.0,
-    trait: '🖤 Bomberman・黑炸彈宿敵！連鎖黑爆與十字炸裂。',
+    trait: 'Bomberman・黑炸彈宿敵！連鎖黑爆與十字炸裂。',
     portrait: { bg: '#0f172a', hair: '#111827', outfit: '#1f2937', accent: '#f97316', eye: '#ef4444', shortHair: true },
     preset: { body: '#1f2937', hair: '#111827', accent: '#f97316', prop: 'orb', style: 'martial', shortHair: true },
     kit: {
@@ -114,7 +117,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'viper', name: 'VIPER 對手毒蛇', short: 'VIPER', color: '#a3e635', partnerOf: 'snake',
     scale: 0.96, speedMult: 1.1, damageMult: 1.0, weightMult: 0.94,
-    trait: '🐍 Snake・劇毒競爭蛇！蛇行突進、毒牙噴射與無盡吞噬。',
+    trait: 'Snake・劇毒競爭蛇！蛇行突進、毒牙噴射與無盡吞噬。',
     portrait: { bg: '#1a2e05', hair: '#65a30d', outfit: '#3f6212', accent: '#d9f99d', eye: '#fde047', shortHair: true },
     preset: { body: '#4d7c0f', hair: '#365314', accent: '#bef264', prop: 'needle', style: 'martial', shortHair: true },
     kit: {
@@ -130,7 +133,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'ladyfrog', name: 'LADY FROG 青蛙小姐', short: 'LADY FROG', color: '#f472b6', partnerOf: 'frogger',
     scale: 0.84, speedMult: 1.14, damageMult: 0.92, weightMult: 0.84, extraJumps: 2,
-    trait: '🐸 Frogger・粉紅青蛙小姐！追蹤水泡連射、長舌拉回甩擊、荷葉彈跳（空中 2 次）與荷花結界。',
+    trait: 'Frogger・粉紅青蛙小姐！追蹤水泡連射、長舌拉回甩擊、荷葉彈跳（空中 2 次）與荷花結界。',
     portrait: { bg: '#500724', hair: '#f472b6', outfit: '#ec4899', accent: '#fde047', eye: '#111827', shortHair: true },
     preset: { body: '#ec4899', hair: '#f9a8d4', accent: '#fde047', prop: 'orb', style: 'mage', shortHair: true },
     kit: {
@@ -146,7 +149,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'paddle', name: 'PADDLE 對戰球拍', short: 'PADDLE', color: '#e2e8f0', partnerOf: 'pong',
     scale: 1.04, speedMult: 1.0, damageMult: 1.04, weightMult: 1.04,
-    trait: '🏓 Pong・對面的球拍！殺球、反彈與全場多球。',
+    trait: 'Pong・對面的球拍！殺球、反彈與全場多球。',
     portrait: { bg: '#0f172a', hair: '#e2e8f0', outfit: '#334155', accent: '#38bdf8', eye: '#e2e8f0', shortHair: true },
     preset: { body: '#475569', hair: '#e2e8f0', accent: '#38bdf8', prop: 'bat', style: 'martial', shortHair: true },
     kit: {
@@ -162,7 +165,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'omnelle', name: 'OM NELLE 奧妮兒', short: 'OM NELLE', color: '#f472b6', partnerOf: 'omnom',
     scale: 0.8, speedMult: 1.14, damageMult: 0.9, weightMult: 0.82,
-    trait: '🍬 Cut the Rope・奧姆的妹妹！糖果泡泡與黏舌甩擊。',
+    trait: 'Cut the Rope・奧姆的妹妹！糖果泡泡與黏舌甩擊。',
     portrait: { bg: '#4a044e', hair: '#e879f9', outfit: '#d946ef', accent: '#fde047', eye: '#111827', shortHair: true },
     preset: { body: '#d946ef', hair: '#f0abfc', accent: '#fde047', prop: 'orb', style: 'mage', shortHair: true },
     kit: {
@@ -178,7 +181,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'ducky', name: 'DUCKY 馬路鴨', short: 'DUCKY', color: '#fde047', partnerOf: 'crossy',
     scale: 0.82, speedMult: 1.16, damageMult: 0.9, weightMult: 0.82, extraJumps: 4,
-    trait: '🦆 Crossy Road・過馬路的小鴨！羽毛飛鏢與全車道衝刺。',
+    trait: 'Crossy Road・過馬路的小鴨！羽毛飛鏢與全車道衝刺。',
     portrait: { bg: '#713f12', hair: '#fde047', outfit: '#facc15', accent: '#f97316', eye: '#111827', shortHair: true },
     preset: { body: '#facc15', hair: '#fef08a', accent: '#f97316', prop: 'orb', style: 'martial', shortHair: true },
     kit: {
@@ -194,7 +197,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'hakuri', name: 'HAKURI 漣伯理', short: 'HAKURI', color: '#38bdf8', partnerOf: 'chihiro',
     scale: 1.0, speedMult: 1.04, damageMult: 1.08, weightMult: 1.0,
-    trait: '🌀 神樂鉢・千尋的戰友！漣家「威葬」衝擊波與「藏」亞空間轉移。',
+    trait: '神樂鉢・千尋的戰友！漣家「威葬」衝擊波與「藏」亞空間轉移。',
     portrait: { bg: '#0f172a', hair: '#f1f5f9', outfit: '#1e293b', accent: '#38bdf8', eye: '#38bdf8', shortHair: true },
     preset: { body: '#1e293b', hair: '#f1f5f9', accent: '#475569', prop: 'katana', bladeColor: '#e2e8f0', style: 'martial', shortHair: true },
     kit: {
@@ -208,16 +211,16 @@ export const PARTNERS: PartnerSpec[] = [
     flags: ['martial', 'tpSide', 'tpUp', 'counter'],
   },
   {
-    id: 'desscaras', name: 'DESSCARAS 笛絲卡菈絲', short: 'DESSCARAS', color: '#e9d5ff', partnerOf: 'ichi',
+    id: 'desscaras', name: 'DESSCARAS 黛絲卡菈思', short: 'DESSCARAS', color: '#e9d5ff', partnerOf: 'ichi',
     scale: 0.98, speedMult: 1.04, damageMult: 1.06, weightMult: 0.96, extraJumps: 4,
-    trait: '🪶 「我就是最偉大的」！華麗荷葉裙巨像、星芒聖劍與光束。',
+    trait: '「我就是最偉大的」！華麗荷葉裙巨像、星芒聖劍與光束。',
     portrait: { bg: '#2e1065', hair: '#18181b', outfit: '#4c1d95', accent: '#c4b5fd', eye: '#e879f9', bobHair: true, witchHat: true },
     preset: { body: '#4c1d95', hair: '#18181b', accent: '#c4b5fd', prop: 'hat', style: 'mage' },
     kit: {
       a1: '星芒細劍刺', a2: '荷葉裙擺掃', tilts: ['裙擺橫掃', '星劍上挑', '蕾絲下掃'],
-      s1: { name: '星芒魔彈（可操控）', projColor: '#f5f3ff', explode: 2.0, speed: 17, steerable: 4.0 },
-      side: '綱龍之魔法「八神」（可操控）', up: '籠龜之魔法「托塔魯」・墜籠', down: '象鐘之魔法「叮咚」',
-      s2: { name: '籠龜之魔法「托塔魯」', kind: 'zone', color: '#c4b5fd' },
+      s1: { name: '星芒魔彈（直線）', projColor: '#f5f3ff', explode: 2.0, speed: 17 },
+      side: '綱龍之魔法「八神」（可蓄力）', up: '籠龜之魔法「托塔魯」・墜籠', down: '象鐘之魔法「叮咚」',
+      s2: { name: '綱龍之魔法「八神」・蓄力重擊', kind: 'zone', color: '#fde047' },
       smashes: ['拉茲德之魔法「貫穿」', '星劍昇天', '爆蛸之魔法「幾」'],
       ult: { name: '綱龍×荷葉裙巨像「八神星劍降臨」！', kind: 'rain', color: '#f5f3ff' },
     },
@@ -226,7 +229,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'umi', name: 'UMI 青木海', short: 'UMI', color: '#fbbf24', partnerOf: 'ruri',
     scale: 1.04, speedMult: 0.98, damageMult: 1.04, weightMult: 1.04,
-    trait: '🍱 RuriDragon・淡定的媽媽！便當飛彈與家庭守護。',
+    trait: 'RuriDragon・淡定的媽媽！便當飛彈與家庭守護。',
     portrait: { bg: '#78350f', hair: '#451a03', outfit: '#d97706', accent: '#fde68a', eye: '#78350f', bobHair: true },
     preset: { body: '#d97706', hair: '#451a03', accent: '#fde68a', prop: 'book', style: 'mage' },
     kit: {
@@ -242,7 +245,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'miramira', name: 'MIRAMIRA 蜜拉蜜拉', short: 'MIRAMIRA', color: '#14b8a6', partnerOf: 'nona',
     scale: 0.94, speedMult: 1.04, damageMult: 1.04, weightMult: 0.94,
-    trait: '🕳️ WITCHRIV・沉降魔法「梅維吉拉拉」使！赤紅魔杖與重力沉降領域。',
+    trait: 'WITCHRIV・沉降魔法「梅維吉拉拉」使！赤紅魔杖與重力沉降領域。',
     portrait: { bg: '#0f2e2b', hair: '#2d2326', outfit: '#1e3a4c', accent: '#f8fafc', eye: '#c084fc' },
     preset: { body: '#1e3a4c', hair: '#2d2326', accent: '#ef4444', prop: 'needle', style: 'mage' },
     kit: {
@@ -258,7 +261,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'sukuna', name: 'SUKUNA 兩面宿儺', short: 'SUKUNA', color: '#ef4444', partnerOf: 'gojo',
     scale: 1.14, speedMult: 1.0, damageMult: 1.2, weightMult: 1.12,
-    trait: '👹 咒術迴戰・詛咒之王！解・捌斬擊、竈火焰箭與伏魔御廚子。',
+    trait: '咒術迴戰・詛咒之王！解・捌斬擊、竈火焰箭與伏魔御廚子。',
     portrait: { bg: '#450a0a', hair: '#f9a8d4', outfit: '#1c1917', accent: '#ef4444', eye: '#ef4444', shortHair: true, scar: true },
     preset: { body: '#1c1917', hair: '#f9a8d4', accent: '#ef4444', prop: 'katana', style: 'sword', shortHair: true },
     kit: {
@@ -274,7 +277,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'bakugo', name: 'BAKUGO 爆豪勝己', short: 'BAKUGO', color: '#fb923c', partnerOf: 'deku',
     scale: 1.02, speedMult: 1.1, damageMult: 1.1, weightMult: 1.0,
-    trait: '💥 我的英雄學院・爆破天才！連續爆破加速與榴彈砲撞擊。',
+    trait: '我的英雄學院・爆破天才！連續爆破加速與榴彈砲撞擊。',
     portrait: { bg: '#7c2d12', hair: '#fde047', outfit: '#1f2937', accent: '#fb923c', eye: '#ef4444', shortHair: true },
     preset: { body: '#1f2937', hair: '#fde047', accent: '#fb923c', prop: 'orb', style: 'martial', shortHair: true },
     kit: {
@@ -288,41 +291,41 @@ export const PARTNERS: PartnerSpec[] = [
     flags: ['martial', 'ranged', 'trap'],
   },
   {
-    id: 'hibari', name: 'HIBARI 雲雀', short: 'HIBARI', color: '#94a3b8', partnerOf: 'yodaka',
+    id: 'hibari', name: 'HIBARI 雲雀', short: 'HIBARI', color: '#dc2626', partnerOf: 'yodaka',
     scale: 0.94, speedMult: 1.18, damageMult: 1.0, weightMult: 0.92, extraJumps: 4,
-    trait: '🥷 SHINOBI GOTO・9 號部隊！忍法瞬身與雲雀疾風合擊。',
-    portrait: { bg: '#1e293b', hair: '#475569', outfit: '#0f172a', accent: '#94a3b8', eye: '#38bdf8', bobHair: true },
-    preset: { body: '#0f172a', hair: '#475569', accent: '#94a3b8', prop: 'katana', style: 'sword' },
+    trait: 'SHINOBI GOTO・9 號部隊！紅連帽外套與銀框眼鏡下的高速長槍忍法與雲雀疾風合擊。',
+    portrait: { bg: '#0d9488', hair: '#271714', outfit: '#dc2626', accent: '#f8fafc', eye: '#ea580c', glasses: true, bobHair: true },
+    preset: { body: '#dc2626', hair: '#271714', accent: '#f8fafc', prop: 'spear', style: 'spear' },
     kit: {
       a1: '忍刀連斬', a2: '雲雀雙連', tilts: ['忍術橫掃', '疾風苦無上踢', '影縫下掃'],
-      s1: { name: '手裏劍連射', projColor: '#cbd5e1', speed: 24 },
+      s1: { name: '手裏劍連射', projColor: '#f8fafc', speed: 24 },
       side: '忍法瞬身', up: '屋簷躍空', down: '空中苦無急襲',
-      s2: { name: '9 號部隊・隱密結界', kind: 'ring', color: '#94a3b8' },
+      s2: { name: '9 號部隊・隱密結界', kind: 'ring', color: '#ef4444' },
       smashes: ['一閃', '忍者沖天', '忍道震地'],
-      ult: { name: '9 號部隊・雲雀疾風合擊！', kind: 'rush', color: '#94a3b8' },
+      ult: { name: '9 號部隊・雲雀疾風合擊！', kind: 'rush', color: '#dc2626' },
     },
     flags: ['tpSide', 'tpUp', 'martial'],
   },
   {
     id: 'rintaro', name: 'RINTARO 紬凜太郎', short: 'RINTARO', color: '#fda4af', partnerOf: 'kaoruko',
-    scale: 1.08, speedMult: 0.98, damageMult: 1.08, weightMult: 1.06,
-    trait: '🍰 薰香花朵凜然綻放・蛋糕店少年！重拳、花束與甜點守護。',
+    scale: 1.08, speedMult: 1.04, damageMult: 1.16, weightMult: 1.10,
+    trait: '薰香花朵凜然綻放・蛋糕店少年！重拳與草莓鮮奶油蛋糕攻勢，大招期間千鳥三死黨（朔＆翔平＆絢斗）全員聯手助陣。',
     portrait: { bg: '#1e293b', hair: '#facc15', outfit: '#18181b', accent: '#f8fafc', eye: '#334155', shortHair: true },
     preset: { body: '#18181b', hair: '#facc15', accent: '#f8fafc', prop: 'book', style: 'martial', shortHair: true },
     kit: {
       a1: '蛋糕拳', a2: '凜然連擊', tilts: ['拳擊橫掃', '上勾拳', '低掃踢'],
-      s1: { name: '凜然拳風', projColor: '#fda4af', speed: 20 },
-      side: '蛋糕店衝刺', up: '花店跳躍', down: '蛋糕箱壓頂',
-      s2: { name: '暖心花香領域', kind: 'zone', color: '#f9a8d4' },
+      s1: { name: '千鳥威壓・重磅蛋糕盒全壘打', projColor: '#fda4af', speed: 20 },
+      side: '蛋糕職人・高速護身突擊', up: '花店跳躍', down: '千鳥威壓・重踏碎地',
+      s2: { name: '特製草莓鮮奶油蛋糕・暖心出爐', kind: 'zone', color: '#f9a8d4' },
       smashes: ['蛋糕全壘打', '花朵升龍', '甜點震地'],
-      ult: { name: '「凜然綻放」千花櫻雨！', kind: 'rain', color: '#fda4af' },
+      ult: { name: '「千鳥四天王總進擊・死黨全員助陣！」', kind: 'rain', color: '#fda4af' },
     },
     flags: ['martial', 'counter'],
   },
   {
     id: 'hajime', name: 'HAJIME 久我山元', short: 'HAJIME', color: '#fde047', partnerOf: 'akira',
     scale: 1.04, speedMult: 1.14, damageMult: 1.04, weightMult: 1.0,
-    trait: '🏃 百瀨同學的初戀破綻百出・鄉下運動少年！田徑衝刺與直球。',
+    trait: '百瀨同學的初戀破綻百出・鄉下運動少年！田徑衝刺與直球。',
     portrait: { bg: '#713f12', hair: '#1c1917', outfit: '#16a34a', accent: '#fde047', eye: '#1c1917', shortHair: true },
     preset: { body: '#16a34a', hair: '#1c1917', accent: '#fde047', prop: 'bat', style: 'martial', shortHair: true },
     kit: {
@@ -338,7 +341,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'doh', name: 'DOH 多夫', short: 'DOH', color: '#a855f7', partnerOf: 'vaus',
     scale: 1.3, speedMult: 0.84, damageMult: 1.3, weightMult: 1.3,
-    trait: '🗿 Arkanoid・次元王多夫！巨像重拳與全場磚塊轟炸。',
+    trait: 'Arkanoid・次元王多夫！巨像重拳與全場磚塊轟炸。',
     portrait: { bg: '#2e1065', hair: '#a855f7', outfit: '#581c87', accent: '#e9d5ff', eye: '#ef4444', shortHair: true },
     preset: { body: '#581c87', hair: '#a855f7', accent: '#e9d5ff', prop: 'orb', style: 'martial', shortHair: true },
     kit: {
@@ -354,7 +357,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'josuke', name: 'JOSUKE 東方仗助', short: 'JOSUKE', color: '#ec4899', partnerOf: 'gojo',
     scale: 1.0, speedMult: 1.06, damageMult: 1.12, weightMult: 1.02,
-    trait: '💎 JOJO・瘋狂鑽石！嘟拉拉高速連打、修復飛石貫穿與髮型暴怒覺醒。',
+    trait: 'JOJO・瘋狂鑽石！嘟拉拉高速連打、修復飛石貫穿與髮型暴怒覺醒。',
     portrait: { bg: '#4a044e', hair: '#1e1b4b', outfit: '#312e81', accent: '#f472b6', eye: '#38bdf8', shortHair: true },
     preset: { body: '#312e81', hair: '#1e1b4b', accent: '#f472b6', prop: 'orb', style: 'martial', shortHair: true },
     kit: {
@@ -370,7 +373,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'angelo', name: 'ANGELO 片桐安十郎', short: 'ANGELO', color: '#06b6d4', partnerOf: 'gojo',
     scale: 1.0, speedMult: 0.98, damageMult: 1.08, weightMult: 1.0,
-    trait: '💧 JOJO・水項鍊替身！可操控潛行水彈、召喚自主追蹤水項鍊與安傑羅岩領域。',
+    trait: 'JOJO・水項鍊替身！可操控潛行水彈、召喚自主追蹤水項鍊與安傑羅岩領域。',
     portrait: { bg: '#083344', hair: '#18181b', outfit: '#334155', accent: '#06b6d4', eye: '#ef4444', shortHair: true },
     preset: { body: '#334155', hair: '#18181b', accent: '#06b6d4', prop: 'orb', style: 'mage', shortHair: true },
     kit: {
@@ -386,7 +389,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'samura', name: 'SAMURA 座村清市', short: 'SAMURA', color: '#f59e0b', partnerOf: 'chihiro',
     scale: 1.0, speedMult: 1.14, damageMult: 1.14, weightMult: 0.98,
-    trait: '🪶 神樂缽・妖刀「飛宗」盲劍客！居合白禊流、鴉羽瞬移斬與「雀」覺醒。',
+    trait: '神樂缽・妖刀「飛宗」盲劍客！居合白禊流、鴉羽瞬移斬與「雀」覺醒。',
     portrait: { bg: '#1c1917', hair: '#18181b', outfit: '#0f172a', accent: '#f59e0b', eye: '#fbbf24', shortHair: true, scar: true, blindfold: true },
     preset: { body: '#0f172a', hair: '#18181b', accent: '#f59e0b', bladeColor: '#09090b', prop: 'katana', style: 'sword', shortHair: true },
     kit: {
@@ -402,7 +405,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'sojo', name: 'SOJO 雙城嚴一', short: 'SOJO', color: '#38bdf8', partnerOf: 'chihiro',
     scale: 1.0, speedMult: 1.12, damageMult: 1.14, weightMult: 0.98,
-    trait: '⚡ 神樂缽・妖刀「刳雲」狂熱劍客！鳴（雷・可蓄力）、結（冰）、降（水霧增幅）與雲龍。',
+    trait: '神樂缽・妖刀「刳雲」狂熱劍客！鳴（雷・可蓄力）、結（冰）、降（水霧增幅）與雲龍。',
     portrait: { bg: '#082f49', hair: '#09090b', outfit: '#18181b', accent: '#38bdf8', eye: '#38bdf8', shortHair: true },
     preset: { body: '#18181b', hair: '#09090b', accent: '#38bdf8', bladeColor: '#bae6fd', prop: 'katana', style: 'sword', shortHair: true },
     kit: {
@@ -418,7 +421,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'duo', name: 'DUO 多鄰國貓頭鷹', short: 'DUO', color: '#58cc02', partnerOf: 'red',
     scale: 0.96, speedMult: 1.04, damageMult: 1.0, weightMult: 0.94, extraJumps: 3,
-    trait: '🦉 Duolingo・綠色貓頭鷹催課狂魔！提醒炸彈、連勝凍結結界與連勝火焰召喚！',
+    trait: 'Duolingo・綠色貓頭鷹催課狂魔！提醒炸彈、連勝凍結結界與連勝火焰召喚！',
     portrait: { bg: '#14532d', hair: '#58cc02', outfit: '#58cc02', accent: '#facc15', eye: '#ffffff', shortHair: true },
     preset: { body: '#58cc02', hair: '#58cc02', accent: '#facc15', prop: 'orb', style: 'martial', shortHair: true },
     kit: {
@@ -434,7 +437,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'raloud', name: 'RALOUD 拉羅德', short: 'RALOUD', color: '#f97316', partnerOf: 'nona',
     scale: 0.96, speedMult: 1.08, damageMult: 1.06, weightMult: 1.0, extraJumps: 3,
-    trait: '🛞 WITCHRIV・送貨員！車輪的魔法：飛輪、滾輪衝撞與車輪輾壓。',
+    trait: 'WITCHRIV・送貨員！車輪的魔法：飛輪、滾輪衝撞與車輪輾壓。',
     portrait: { bg: '#292524', hair: '#7c4a2d', outfit: '#1f2937', accent: '#f97316', eye: '#f59e0b' },
     preset: { body: '#1f2937', hair: '#7c4a2d', accent: '#f97316', style: 'martial' },
     kit: {
@@ -450,7 +453,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'temari', name: 'TEMARI 月村手毬', short: 'TEMARI', color: '#4fa0ce', partnerOf: 'saki',
     scale: 1.0, speedMult: 1.0, damageMult: 1.06, weightMult: 1.0, extraJumps: 3,
-    trait: '🦔 學園偶像大師・帶刺偶像（刺蝟）！連喊三句的炸毛大吼、翻滾連撞、暖水袋蒸氣升空，放兩隻「ちびぬいぐるみ」布偶追擊，大哭還會濺眼淚，大招是《Luna say maybe》。',
+    trait: '學園偶像大師・帶刺偶像（刺蝟）！連喊三句的炸毛大吼、翻滾連撞、暖水袋蒸氣升空，放兩隻「ちびぬいぐるみ」布偶追擊，大哭還會濺眼淚，大招是《Luna say maybe》。',
     portrait: { bg: '#0f2a2e', hair: '#1f3b3f', outfit: '#9ca3af', accent: '#4fa0ce', eye: '#a3e635' },
     preset: { body: '#9ca3af', hair: '#1f3b3f', accent: '#4fa0ce', style: 'idol' },
     kit: {
@@ -466,7 +469,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'raiden', name: 'RAIDEN 雷電將軍', short: 'RAIDEN', color: '#a855f7', partnerOf: 'lumine',
     scale: 1.06, speedMult: 0.98, damageMult: 1.12, weightMult: 1.04, extraJumps: 1,
-    trait: '⚡ 原神・稻妻的雷神！長柄薙刀的廣範圍斬擊，「惡曜開眼」雷眼自動追擊，大招「奧義・夢想真說」拔出無想之一太刀。',
+    trait: '原神・稻妻的雷神！長柄薙刀的廣範圍斬擊，「惡曜開眼」雷眼自動追擊，大招「奧義・夢想真說」拔出無想之一太刀。',
     portrait: { bg: '#2e1065', hair: '#3b0764', outfit: '#ddd6fe', accent: '#a855f7', eye: '#f0abfc' },
     preset: { body: '#ddd6fe', hair: '#3b0764', accent: '#a855f7', bladeColor: '#e9d5ff', prop: 'spear', style: 'sword' },
     kit: {
@@ -482,7 +485,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'acheron', name: 'ACHERON 黃泉', short: 'ACHERON', color: '#7c3aed', partnerOf: 'firefly',
     scale: 1.02, speedMult: 1.08, damageMult: 1.1, weightMult: 0.96, extraJumps: 1,
-    trait: '🗡️ 崩壞：星穹鐵道・雷屬性虛無的居合劍客！紫藍長髮、黑白衣裝，大招「幻朧・紅色的夢的哭聲」化為銀白長髮、血色彼岸花斬風暴。',
+    trait: '崩壞：星穹鐵道・雷屬性虛無的居合劍客！紫藍長髮、黑白衣裝，大招「幻朧・紅色的夢的哭聲」化為銀白長髮、血色彼岸花斬風暴。',
     portrait: { bg: '#1e1b4b', hair: '#5b21b6', outfit: '#111827', accent: '#6366f1', eye: '#a78bfa' },
     preset: { body: '#111827', hair: '#5b21b6', accent: '#6366f1', bladeColor: '#7c3aed', prop: 'katana', style: 'sword' },
     kit: {
@@ -498,13 +501,13 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'miku', name: 'MIKU 初音未來', short: 'MIKU', color: '#39c5bb', partnerOf: 'kotone',
     scale: 1.04, speedMult: 1.02, damageMult: 0.96, weightMult: 0.92, extraJumps: 2,
-    trait: '🎤 VOCALOID・電子歌姬！青綠雙馬尾、手持大蔥，用歌曲化為音符與光束作戰，大招是投影屏幕演唱會《Miku Expo》。',
+    trait: 'VOCALOID・電子歌姬！青綠雙馬尾、手持大蔥，用歌曲化為音符與光束作戰，大招是投影屏幕演唱會《Miku Expo》。',
     portrait: { bg: '#042f2e', hair: '#39c5bb', outfit: '#1f2937', accent: '#39c5bb', eye: '#2dd4bf', twintails: true },
     preset: { body: '#1f2937', hair: '#39c5bb', accent: '#39c5bb', prop: 'mic', style: 'idol', twintails: true },
     kit: {
       a1: '大蔥突刺', a2: '蔥舞連打', tilts: ['蔥揮橫掃', '節拍上挑', '踏拍下踢'],
       s1: { name: 'モニタリング（監視之眼）', projColor: '#39c5bb', pierce: true, speed: 21 },
-      side: 'Ievan Polkka・蔥舞突進', up: 'Tell Your World・光之升空', down: 'LOVELY♥CAVITY（愛心地雷）',
+      side: 'Ievan Polkka・蔥舞突進', up: 'Tell Your World・光之升空', down: 'LOVELYCAVITY（愛心地雷）',
       s2: { name: 'いますぐ輪廻（Retry Now・倒帶）', kind: 'proj', color: '#5eead4' },
       smashes: ['大蔥重揮', '高音上衝', '低音震地'],
       ult: { name: '《Mesmerizer》與 Teto 的合唱 LIVE！', kind: 'rain', color: '#2dd4bf' },
@@ -514,7 +517,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'teto', name: 'TETO 重音テト', short: 'TETO', color: '#d6405a', partnerOf: 'kotone',
     scale: 1.0, speedMult: 1.04, damageMult: 1.1, weightMult: 1.0, extraJumps: 1,
-    trait: '🥖 UTAU・自稱31歲的嵌合體！赤褐色鑽頭雙馬尾、豎瞳血紅眼，揮舞法式長棍麵包，口頭禪「君はじつに馬鹿だな」，大招《Mesmerizer》。',
+    trait: 'UTAU・自稱31歲的嵌合體！赤褐色鑽頭雙馬尾、豎瞳血紅眼，揮舞法式長棍麵包，口頭禪「君はじつに馬鹿だな」，大招《Mesmerizer》。',
     portrait: { bg: '#3b0a14', hair: '#b4373f', outfit: '#7f1d1d', accent: '#d6405a', eye: '#ef4444', twintails: true },
     preset: { body: '#7f1d1d', hair: '#b4373f', accent: '#d6405a', prop: 'spear', style: 'spear', twintails: true },
     kit: {
@@ -530,7 +533,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'chess', name: 'CHESS 西洋棋', short: 'CHESS', color: '#e5e7eb', partnerOf: 'yugi',
     scale: 1.02, speedMult: 1.0, damageMult: 1.05, weightMult: 1.05, extraJumps: 1,
-    trait: '♟️ 西洋棋！用「換子」在兵、騎士、主教、城堡、皇后五種棋子型態間切換，每種型態的特招都不同（棋子走法化為招式）。',
+    trait: '西洋棋！用「換子」在兵、騎士、主教、城堡、皇后五種棋子型態間切換，每種型態的特招都不同（棋子走法化為招式）。',
     portrait: { bg: '#18181b', hair: '#f4f4f5', outfit: '#27272a', accent: '#e5e7eb', eye: '#a1a1aa', shortHair: true },
     preset: { body: '#27272a', hair: '#f4f4f5', accent: '#e5e7eb', prop: 'spear', style: 'martial', shortHair: true },
     kit: {
@@ -578,7 +581,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'chisato', name: 'CHISATO 錦木千束', short: 'CHISATO', color: '#ef4444', partnerOf: 'kotone',
     scale: 1.0, speedMult: 1.1, damageMult: 1.08, weightMult: 1.0, extraJumps: 2,
-    trait: '🔫 Lycoris Recoil・歷代最強 Lycoris！白髮右側紮起、紅絲帶，持 Detonics 1911 發射非致命橡膠彈，洞察力能看穿射擊時機近距離閃避子彈，座右銘「想做的事最·優·先！」。',
+    trait: 'Lycoris Recoil・歷代最強 Lycoris！白髮右側紮起、紅絲帶，持 Detonics 1911 發射非致命橡膠彈，洞察力能看穿射擊時機近距離閃避子彈，座右銘「想做的事最·優·先！」。',
     portrait: { bg: '#450a0a', hair: '#f5f0e0', outfit: '#dc2626', accent: '#fecaca', eye: '#ef4444', shortHair: true },
     preset: { body: '#dc2626', hair: '#e5e7eb', accent: '#fecaca', prop: 'rifle', style: 'gun', shortHair: true },
     kit: {
@@ -594,7 +597,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'takina', name: 'TAKINA 井之上瀧奈', short: 'TAKINA', color: '#3b82f6', partnerOf: 'kotone',
     scale: 1.0, speedMult: 1.0, damageMult: 1.12, weightMult: 1.04, extraJumps: 1,
-    trait: '🎯 Lycoris Recoil・機械般精準的射手！黑長髮、藍色制服，冷靜果斷，用消音手槍與 KRISS Vector 百發百中。',
+    trait: 'Lycoris Recoil・機械般精準的射手！黑長髮、藍色制服，冷靜果斷，用消音手槍與 KRISS Vector 百發百中。',
     portrait: { bg: '#0b1d3a', hair: '#0f172a', outfit: '#1d4ed8', accent: '#93c5fd', eye: '#7c3aed' },
     preset: { body: '#1d4ed8', hair: '#0f172a', accent: '#93c5fd', prop: 'rifle', style: 'gun' },
     kit: {
@@ -610,7 +613,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'bocchi', name: 'BOCCHI 後藤一里', short: 'BOCCHI', color: '#f472b6', partnerOf: 'kotone',
     scale: 0.98, speedMult: 1.0, damageMult: 1.16, weightMult: 1.0, extraJumps: 2,
-    trait: '🎸 孤獨搖滾！粉色運動服的社恐吉他手「波奇」，緊張時會躲進角落、融化崩壞，但一握起吉他就化為吉他英雄，滑音與失控的演奏震撼全場。',
+    trait: '孤獨搖滾！粉色運動服的社恐吉他手「波奇」，緊張時會躲進角落、融化崩壞，但一握起吉他就化為吉他英雄，滑音與失控的演奏震撼全場。',
     portrait: { bg: '#500724', hair: '#f9a8d4', outfit: '#f472b6', accent: '#38bdf8', eye: '#38bdf8' },
     preset: { body: '#f472b6', hair: '#f9a8d4', accent: '#fde047', style: 'idol' },
     kit: {
@@ -626,7 +629,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'nijika', name: 'NIJIKA 伊地知虹夏', short: 'NIJIKA', color: '#facc15', partnerOf: 'kotone',
     scale: 1.0, speedMult: 1.04, damageMult: 1.16, weightMult: 1.1, extraJumps: 1,
-    trait: '🥁 孤獨搖滾！結束樂隊的鼓手兼隊長，頭頂有一根會隨心情變化的呆毛（做題時會晃動），用 Pearl／TAMA 鼓組帶領隊伍，元氣、溫柔又是樂隊裡唯一的正常人。',
+    trait: '孤獨搖滾！結束樂隊的鼓手兼隊長，頭頂有一根會隨心情變化的呆毛（做題時會晃動），用 Pearl／TAMA 鼓組帶領隊伍，元氣、溫柔又是樂隊裡唯一的正常人。',
     portrait: { bg: '#422006', hair: '#f6d44a', outfit: '#f8fafc', accent: '#dc2626', eye: '#c2410c' },
     preset: { body: '#f8fafc', hair: '#f6d44a', accent: '#dc2626', style: 'martial' },
     kit: {
@@ -642,7 +645,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'ryo', name: 'RYO 山田凉', short: 'RYO', color: '#38bdf8', partnerOf: 'kotone',
     scale: 1.04, speedMult: 0.98, damageMult: 1.2, weightMult: 1.1, extraJumps: 1,
-    trait: '🎶 孤獨搖滾！冷靜寡言的貝斯手兼作曲，家境富裕卻常缺錢，一談搖滾就滔滔不絕，據說吃野草過活。',
+    trait: '孤獨搖滾！冷靜寡言的貝斯手兼作曲，家境富裕卻常缺錢，一談搖滾就滔滔不絕，據說吃野草過活。',
     portrait: { bg: '#0b1d3a', hair: '#2f4fb5', outfit: '#f1f5f9', accent: '#1e3a8a', eye: '#a3b83a', shortHair: true },
     preset: { body: '#f1f5f9', hair: '#2f4fb5', accent: '#1e3a8a', style: 'martial', shortHair: true },
     kit: {
@@ -658,7 +661,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'kita', name: 'KITA 喜多郁代', short: 'KITA', color: '#ef4444', partnerOf: 'kotone',
     scale: 1.0, speedMult: 1.08, damageMult: 1.16, weightMult: 1.04, extraJumps: 2,
-    trait: '🌟 孤獨搖滾！開朗活潑的現充吉他手，「喜多喜多」是她的招牌，陽角力高到連同伴都被照亮，吉他技術正在飛速成長，也是結束樂隊的主唱。',
+    trait: '孤獨搖滾！開朗活潑的現充吉他手，「喜多喜多」是她的招牌，陽角力高到連同伴都被照亮，吉他技術正在飛速成長，也是結束樂隊的主唱。',
     portrait: { bg: '#450a0a', hair: '#ef4a3a', outfit: '#f5ead6', accent: '#dc2626', eye: '#84cc16' },
     preset: { body: '#f5ead6', hair: '#ef4a3a', accent: '#dc2626', style: 'idol' },
     kit: {
@@ -674,7 +677,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'kikuri', name: 'KIKURI 廣井菊里', short: 'KIKURI', color: '#a855f7', partnerOf: 'kotone',
     scale: 1.04, speedMult: 0.96, damageMult: 1.2, weightMult: 1.16, extraJumps: 1,
-    trait: '🍶 孤獨搖滾！SICK HACK 的貝斯手兼主唱，酒是她的人格開關，醉酒時大膽混沌，認真時可靠得驚人，用三味線風格撥片彈貝斯。',
+    trait: '孤獨搖滾！SICK HACK 的貝斯手兼主唱，酒是她的人格開關，醉酒時大膽混沌，認真時可靠得驚人，用三味線風格撥片彈貝斯。',
     portrait: { bg: '#2e1065', hair: '#a8246b', outfit: '#6b8e4e', accent: '#111827', eye: '#8b5cf6', bobHair: true },
     preset: { body: '#6b8e4e', hair: '#a8246b', accent: '#111827', style: 'martial' },
     kit: {
@@ -690,7 +693,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'miyo', name: 'MIYO 斎森美世', short: 'MIYO', color: '#f9a8d4', partnerOf: 'kaoruko',
     scale: 0.98, speedMult: 1.0, damageMult: 1.1, weightMult: 0.94, extraJumps: 2,
-    trait: '💍 我的幸福婚約・夢見之力的繼承者！出身薄刃家，能進入他人夢境、操控思想甚至預知未來，喜歡貓和小鳥，在清霞的守護下找回自信。',
+    trait: '我的幸福婚約・夢見之力的繼承者！出身薄刃家，能進入他人夢境、操控思想甚至預知未來，喜歡貓和小鳥，在清霞的守護下找回自信。',
     portrait: { bg: '#4a1d3a', hair: '#3b1f33', outfit: '#fbcfe8', accent: '#f9a8d4', eye: '#6b5b95' },
     preset: { body: '#fbcfe8', hair: '#3b1f33', accent: '#f9a8d4', prop: 'orb', style: 'mage' },
     kit: {
@@ -706,7 +709,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'kiyoka', name: 'KIYOKA 久堂清霞', short: 'KIYOKA', color: '#60a5fa', partnerOf: 'kaoruko',
     scale: 1.04, speedMult: 1.05, damageMult: 1.1, weightMult: 1.04, extraJumps: 1,
-    trait: '⚡ 我的幸福婚約・當代最強的異能者！陸軍對異特務小隊隊長，長髮，操縱雷之異能與火之異能，對式神等法術也頗有造詣，對美世格外溫柔。',
+    trait: '我的幸福婚約・當代最強的異能者！陸軍對異特務小隊隊長，長髮，操縱雷之異能與火之異能，對式神等法術也頗有造詣，對美世格外溫柔。',
     portrait: { bg: '#0b1d3a', hair: '#e8e2cf', outfit: '#1e293b', accent: '#facc15', eye: '#64748b' },
     preset: { body: '#1e293b', hair: '#e8e2cf', accent: '#facc15', bladeColor: '#93c5fd', prop: 'katana', style: 'sword' },
     kit: {
@@ -722,7 +725,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'maomao', name: 'MAOMAO 猫猫', short: 'MAOMAO', color: '#a3e635', partnerOf: 'kaoruko',
     scale: 0.94, speedMult: 1.04, damageMult: 1.0, weightMult: 0.92, extraJumps: 2,
-    trait: '🌿 藥屋少女的呢喃・花街出身的藥師！臉上雀斑其實是點上去的，左手綁著繃帶，身體習慣了毒藥，擅長推理，滿心好奇與實驗精神。',
+    trait: '藥屋少女的呢喃・花街出身的藥師！臉上雀斑其實是點上去的，左手綁著繃帶，身體習慣了毒藥，擅長推理，滿心好奇與實驗精神。',
     portrait: { bg: '#14532d', hair: '#1f4d3a', outfit: '#d9e08a', accent: '#fb923c', eye: '#60a5fa', bobHair: true },
     preset: { body: '#d9e08a', hair: '#1f4d3a', accent: '#fb923c', prop: 'needle', style: 'mage', shortHair: true },
     kit: {
@@ -738,7 +741,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'jinshi', name: 'RENSHI 壬氏', short: 'RENSHI', color: '#fbbf24', partnerOf: 'kaoruko',
     scale: 1.02, speedMult: 1.04, damageMult: 1.06, weightMult: 1.0, extraJumps: 1,
-    trait: '👑 藥屋少女的呢喃・後宮中擁有無上權力的宦官！擁有倾國之貌，實為先帝之子，需要每晚服藥維持身份，必要時親率禁軍出陣。',
+    trait: '藥屋少女的呢喃・後宮中擁有無上權力的宦官！擁有倾國之貌，實為先帝之子，需要每晚服藥維持身份，必要時親率禁軍出陣。',
     portrait: { bg: '#2e1065', hair: '#4c2a6e', outfit: '#1f2937', accent: '#a78bfa', eye: '#7f1d1d' },
     preset: { body: '#1f2937', hair: '#4c2a6e', accent: '#a78bfa', prop: 'spear', style: 'martial' },
     kit: {
@@ -754,7 +757,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'rayman', name: 'RAYMAN 雷射人', short: 'RAYMAN', color: '#f59e0b', partnerOf: 'mario',
     scale: 1.0, speedMult: 1.12, damageMult: 1.1, weightMult: 0.92, extraJumps: 2,
-    trait: '🏃 Rayman Run・沒有手腳的傳奇英雄！手腳與身體分離漂浮，會拳擊、用頭髮螺旋槳滑翔、跑牆與衝刺，一路收集 Lums。',
+    trait: 'Rayman Run・沒有手腳的傳奇英雄！手腳與身體分離漂浮，會拳擊、用頭髮螺旋槳滑翔、跑牆與衝刺，一路收集 Lums。',
     portrait: { bg: '#78350f', hair: '#f59e0b', outfit: '#7c3aed', accent: '#dc2626', eye: '#ffffff' },
     preset: { body: '#7c3aed', hair: '#f59e0b', accent: '#dc2626', style: 'martial' },
     kit: {
@@ -770,7 +773,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'minion', name: 'MINION 小小兵', short: 'MINION', color: '#facc15', partnerOf: 'tom',
     scale: 0.9, speedMult: 1.1, damageMult: 1.06, weightMult: 0.88, extraJumps: 2,
-    trait: '🍌 小小兵・香蕉狂熱的黃色小傢伙！戴護目鏡、穿吊帶褲，講著「Bello!」「Banana!」的小小兵語，一群一起行動，只想追隨最壞的壞蛋。',
+    trait: '小小兵・香蕉狂熱的黃色小傢伙！戴護目鏡、穿吊帶褲，講著「Bello!」「Banana!」的小小兵語，一群一起行動，只想追隨最壞的壞蛋。',
     portrait: { bg: '#713f12', hair: '#facc15', outfit: '#3b82f6', accent: '#e5e7eb', eye: '#ffffff', shortHair: true },
     preset: { body: '#facc15', hair: '#facc15', accent: '#3b82f6', style: 'martial', shortHair: true },
     kit: {
@@ -786,7 +789,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'tomori', name: 'TOMORI 高松燈', short: 'TOMORI', color: '#77bbdd', partnerOf: 'kotone',
     scale: 0.96, speedMult: 1.0, damageMult: 1.14, weightMult: 0.94, extraJumps: 2,
-    trait: '🌟 MyGO!!!!!・主唱高松燈！羽丘的怪女生，把迷惘與孤獨化為歌詞與吶喊，笨拙卻直率，一開口就牽動全場。',
+    trait: 'MyGO!!!!!・主唱高松燈！羽丘的怪女生，把迷惘與孤獨化為歌詞與吶喊，笨拙卻直率，一開口就牽動全場。',
     portrait: { bg: '#0c2a3d', hair: '#9790a4', outfit: '#f1f5f9', accent: '#77bbdd', eye: '#f9a8d4', bobHair: true },
     preset: { body: '#f1f5f9', hair: '#9790a4', accent: '#77bbdd', prop: 'mic', style: 'idol' },
     kit: {
@@ -802,7 +805,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'anon', name: 'ANON 千早愛音', short: 'ANON', color: '#ff8899', partnerOf: 'kotone',
     scale: 1.0, speedMult: 1.08, damageMult: 1.14, weightMult: 1.0, extraJumps: 2,
-    trait: '🎀 MyGO!!!!!・吉他手千早愛音！歸國子女、前學生會長，愛趕流行愛出風頭，行動力滿點，起名品味爆炸。',
+    trait: 'MyGO!!!!!・吉他手千早愛音！歸國子女、前學生會長，愛趕流行愛出風頭，行動力滿點，起名品味爆炸。',
     portrait: { bg: '#4a1226', hair: '#ff9fb2', outfit: '#f5f5f4', accent: '#ff8899', eye: '#9ca3af', glasses: true },
     preset: { body: '#f5f5f4', hair: '#ff9fb2', accent: '#ff8899', style: 'idol' },
     kit: {
@@ -818,7 +821,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'rana', name: 'RANA 要樂奈', short: 'RANA', color: '#77dd77', partnerOf: 'kotone',
     scale: 0.92, speedMult: 1.14, damageMult: 1.12, weightMult: 0.9, extraJumps: 2,
-    trait: '🐈 MyGO!!!!!・吉他手要樂奈！像野貓一樣神出鬼沒，看一眼樂譜就能完美彈出，愛抹茶、愛貓，只因為「有趣」就加入樂隊。',
+    trait: 'MyGO!!!!!・吉他手要樂奈！像野貓一樣神出鬼沒，看一眼樂譜就能完美彈出，愛抹茶、愛貓，只因為「有趣」就加入樂隊。',
     portrait: { bg: '#12301a', hair: '#d4d4d8', outfit: '#e7e5e4', accent: '#77dd77', eye: '#60a5fa', ears: true, shortHair: true },
     preset: { body: '#e7e5e4', hair: '#d4d4d8', accent: '#77dd77', prop: 'ears', style: 'martial', shortHair: true },
     kit: {
@@ -834,7 +837,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'soyo', name: 'SOYO 長崎爽世', short: 'SOYO', color: '#ffdd88', partnerOf: 'kotone',
     scale: 1.04, speedMult: 0.98, damageMult: 1.14, weightMult: 1.08, extraJumps: 1,
-    trait: '🎵 MyGO!!!!!・貝斯手長崎爽世！月之森的大姐姐，溫柔可靠擅長調停，卻藏著腹黑與沉重的一面，思考時會擺出碇司令的手勢。',
+    trait: 'MyGO!!!!!・貝斯手長崎爽世！月之森的大姐姐，溫柔可靠擅長調停，卻藏著腹黑與沉重的一面，思考時會擺出碇司令的手勢。',
     portrait: { bg: '#3b2a08', hair: '#8b5a2b', outfit: '#f5f0e6', accent: '#ffdd88', eye: '#60a5fa' },
     preset: { body: '#f5f0e6', hair: '#8b5a2b', accent: '#ffdd88', style: 'martial' },
     kit: {
@@ -850,7 +853,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'taki', name: 'TAKI 椎名立希', short: 'TAKI', color: '#7777aa', partnerOf: 'kotone',
     scale: 1.0, speedMult: 1.02, damageMult: 1.2, weightMult: 1.06, extraJumps: 1,
-    trait: '🥁 MyGO!!!!!・鼓手兼作曲椎名立希！不苟言笑的獨狼，嘴毒又怪力，嚴格對待自己與他人，只有在燈面前才會軟化。',
+    trait: 'MyGO!!!!!・鼓手兼作曲椎名立希！不苟言笑的獨狼，嘴毒又怪力，嚴格對待自己與他人，只有在燈面前才會軟化。',
     portrait: { bg: '#1a1a33', hair: '#2b2230', outfit: '#e5e7eb', accent: '#7777aa', eye: '#a78bfa' },
     preset: { body: '#e5e7eb', hair: '#2b2230', accent: '#7777aa', style: 'martial' },
     kit: {
@@ -866,7 +869,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'uika', name: 'UIKA 三角初華', short: 'UIKA', color: '#bb9955', partnerOf: 'kotone',
     scale: 1.0, speedMult: 1.04, damageMult: 1.16, weightMult: 1.0, extraJumps: 2,
-    trait: '🌼 Ave Mujica・主唱兼吉他手 Doloris！偶像 sumimi 的初華，單純又膽小，對祥子有著沉重的忠誠，面具紋樣是代表悲傷的萬壽菊。',
+    trait: 'Ave Mujica・主唱兼吉他手 Doloris！偶像 sumimi 的初華，單純又膽小，對祥子有著沉重的忠誠，面具紋樣是代表悲傷的萬壽菊。',
     portrait: { bg: '#3a2c0c', hair: '#f4d27a', outfit: '#1f1f2a', accent: '#bb9955', eye: '#a78bfa' },
     preset: { body: '#1f1f2a', hair: '#f4d27a', accent: '#bb9955', prop: 'mic', style: 'idol' },
     kit: {
@@ -882,7 +885,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'mutsumi', name: 'MUTSUMI 若葉睦', short: 'MUTSUMI', color: '#779977', partnerOf: 'kotone',
     scale: 0.96, speedMult: 1.0, damageMult: 1.14, weightMult: 0.96, extraJumps: 2,
-    trait: '🌿 Ave Mujica・吉他手 Mortis！平時沉默寡言的園藝少女，舞台上戴著代表死亡的雛菊面具，雙重人格，演奏沉穩堅定。',
+    trait: 'Ave Mujica・吉他手 Mortis！平時沉默寡言的園藝少女，舞台上戴著代表死亡的雛菊面具，雙重人格，演奏沉穩堅定。',
     portrait: { bg: '#0f2a1c', hair: '#bfe3c0', outfit: '#1f1f2a', accent: '#779977', eye: '#f5d06a' },
     preset: { body: '#1f1f2a', hair: '#bfe3c0', accent: '#779977', style: 'idol' },
     kit: {
@@ -898,7 +901,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'umiri', name: 'UMIRI 八幡海鈴', short: 'UMIRI', color: '#44778f', partnerOf: 'kotone',
     scale: 1.04, speedMult: 0.98, damageMult: 1.18, weightMult: 1.1, extraJumps: 1,
-    trait: '🥀 Ave Mujica・貝斯手 Timoris！曾同時擔任 30 個樂團支援樂手的職業級貝斯手，冷靜沉穩又可靠，面具紋樣是代表恐懼的彼岸花。',
+    trait: 'Ave Mujica・貝斯手 Timoris！曾同時擔任 30 個樂團支援樂手的職業級貝斯手，冷靜沉穩又可靠，面具紋樣是代表恐懼的彼岸花。',
     portrait: { bg: '#0c1c26', hair: '#1c2330', outfit: '#1f1f2a', accent: '#44778f', eye: '#34d399' },
     preset: { body: '#1f1f2a', hair: '#1c2330', accent: '#44778f', style: 'martial' },
     kit: {
@@ -914,7 +917,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'nyamu', name: 'NYAMU 祐天寺若麥', short: 'NYAMU', color: '#aa4477', partnerOf: 'kotone',
     scale: 1.0, speedMult: 1.06, damageMult: 1.14, weightMult: 1.0, extraJumps: 2,
-    trait: '🦋 Ave Mujica・鼓手 Amoris！自稱「喵姆親」的人氣美妝網紅，打鼓華麗又特別，貓系又自來熟，面具紋樣是代表愛的蝴蝶蘭。',
+    trait: 'Ave Mujica・鼓手 Amoris！自稱「喵姆親」的人氣美妝網紅，打鼓華麗又特別，貓系又自來熟，面具紋樣是代表愛的蝴蝶蘭。',
     portrait: { bg: '#3a0f26', hair: '#b58bd6', outfit: '#1f1f2a', accent: '#aa4477', eye: '#f9a8d4', bobHair: true },
     preset: { body: '#1f1f2a', hair: '#b58bd6', accent: '#aa4477', style: 'idol', shortHair: true },
     kit: {
@@ -930,7 +933,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'sakiko', name: 'SAKIKO 豐川祥子', short: 'SAKIKO', color: '#7799cc', partnerOf: 'kotone',
     scale: 0.98, speedMult: 0.98, damageMult: 1.2, weightMult: 0.98, extraJumps: 2,
-    trait: '🎹 Ave Mujica・鍵盤手 Oblivionis！豐川集團千金，白祥與黑祥的反差讓人又愛又恨，負責作曲與劇本，面具象徵代表遺忘的「Oblivionis」。',
+    trait: 'Ave Mujica・鍵盤手 Oblivionis！豐川集團千金，白祥與黑祥的反差讓人又愛又恨，負責作曲與劇本，面具象徵代表遺忘的「Oblivionis」。',
     portrait: { bg: '#14233d', hair: '#4a6fa5', outfit: '#1f1f2a', accent: '#7799cc', eye: '#f59e0b', twintails: true },
     preset: { body: '#1f1f2a', hair: '#4a6fa5', accent: '#7799cc', prop: 'orb', style: 'mage', twintails: true },
     kit: {
@@ -946,7 +949,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'wheelchair', name: 'WHEELCHAIR 輪椅人', short: 'WHEELCHAIR', color: '#60a5fa', partnerOf: 'tom',
     scale: 1.0, speedMult: 1.1, damageMult: 1.1, weightMult: 1.0, extraJumps: 1,
-    trait: '♿ Happy Wheels・輪椅人！只有一台輪椅和滿腔勇氣，專走坡道、陷阱與鋸片地形，還能把輪椅加速成火箭——結果多半很慘。',
+    trait: 'Happy Wheels・輪椅人！只有一台輪椅和滿腔勇氣，專走坡道、陷阱與鋸片地形，還能把輪椅加速成火箭——結果多半很慘。',
     portrait: { bg: '#1e3a5f', hair: '#7c4a1e', outfit: '#dc2626', accent: '#60a5fa', eye: '#111827', shortHair: true },
     preset: { body: '#dc2626', hair: '#7c4a1e', accent: '#60a5fa', style: 'martial', shortHair: true },
     kit: {
@@ -962,7 +965,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'segway', name: 'SEGWAY 賽格威人', short: 'SEGWAY', color: '#facc15', partnerOf: 'tom',
     scale: 1.02, speedMult: 1.18, damageMult: 1.1, weightMult: 1.04, extraJumps: 1,
-    trait: '🛴 Happy Wheels・賽格威人！西裝領帶、頭盔安全帽，騎著平衡車高速亂衝，可以連人帶車旋轉撞飛路人。',
+    trait: 'Happy Wheels・賽格威人！西裝領帶、頭盔安全帽，騎著平衡車高速亂衝，可以連人帶車旋轉撞飛路人。',
     portrait: { bg: '#422006', hair: '#7c4a1e', outfit: '#1e3a8a', accent: '#facc15', eye: '#111827', shortHair: true },
     preset: { body: '#1e3a8a', hair: '#7c4a1e', accent: '#facc15', style: 'martial', shortHair: true },
     kit: {
@@ -978,7 +981,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'dad', name: 'DAD 不負責任的老爸', short: 'DAD', color: '#16a34a', partnerOf: 'tom',
     scale: 1.14, speedMult: 0.96, damageMult: 1.2, weightMult: 1.16, extraJumps: 1,
-    trait: '👨‍👦 Happy Wheels・不負責任的老爸！帶著兒子騎腳踏車，兒子會被甩出去也只是剛好——必要時把兒子當武器丟出去。',
+    trait: 'Happy Wheels・不負責任的老爸！帶著兒子騎腳踏車，兒子會被甩出去也只是剛好——必要時把兒子當武器丟出去。',
     portrait: { bg: '#14532d', hair: '#3f3f46', outfit: '#16a34a', accent: '#fbbf24', eye: '#111827', shortHair: true },
     preset: { body: '#16a34a', hair: '#3f3f46', accent: '#fbbf24', style: 'martial', shortHair: true },
     kit: {
@@ -994,7 +997,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'shopper', name: 'SHOPPER 高效購物者', short: 'SHOPPER', color: '#ef4444', partnerOf: 'tom',
     scale: 1.0, speedMult: 1.12, damageMult: 1.12, weightMult: 1.04, extraJumps: 1,
-    trait: '🛒 Happy Wheels・高效購物者！推著超市購物車橫衝直撞，車上還能堆商品——車上的東西會在撞擊時全部噴出去。',
+    trait: 'Happy Wheels・高效購物者！推著超市購物車橫衝直撞，車上還能堆商品——車上的東西會在撞擊時全部噴出去。',
     portrait: { bg: '#450a0a', hair: '#3f3f46', outfit: '#ef4444', accent: '#e5e7eb', eye: '#111827', shortHair: true },
     preset: { body: '#ef4444', hair: '#3f3f46', accent: '#e5e7eb', style: 'martial', shortHair: true },
     kit: {
@@ -1008,10 +1011,10 @@ export const PARTNERS: PartnerSpec[] = [
     flags: ['martial', 'trap'],
   },
   {
-    id: 'chatgpt', name: 'ChatGPT', short: 'CHATGPT', color: '#fafafa', partnerOf: 'vaus',
-    scale: 0.96, speedMult: 1.04, damageMult: 1.04, weightMult: 0.96, extraJumps: 3,
-    trait: '🤖 OpenAI・全能聊天機器人！逐字串流彈幕、重新生成傳送與「幻覺」陷阱。',
-    portrait: { bg: '#18181b', hair: '#fafafa', outfit: '#f4f4f5', accent: '#a1a1aa', eye: '#09090b', shortHair: true },
+    id: 'chatgpt', name: 'ChatGPT', short: 'CHATGPT', color: '#ffffff', partnerOf: 'vaus',
+    scale: 0.96, speedMult: 1.08, damageMult: 1.15, weightMult: 1.02, extraJumps: 3,
+    trait: 'OpenAI・全能聊天機器人！逐字串流彈幕、重新生成傳送與「幻覺」陷阱。',
+    portrait: { bg: '#ffffff', hair: '#fafafa', outfit: '#f4f4f5', accent: '#a1a1aa', eye: '#09090b', shortHair: true },
     preset: { body: '#f4f4f5', hair: '#18181b', accent: '#a1a1aa', prop: 'orb', style: 'mage', shortHair: true },
     kit: {
       a1: '提示詞連擊', a2: '串流輸出', tilts: ['Token 橫掃', '上下文上挑', '溫度下壓'],
@@ -1025,8 +1028,8 @@ export const PARTNERS: PartnerSpec[] = [
   },
   {
     id: 'claude', name: 'Claude', short: 'CLAUDE', color: '#d97757', partnerOf: 'pong',
-    scale: 0.96, speedMult: 1.02, damageMult: 1.06, weightMult: 1.0, extraJumps: 3,
-    trait: '🧡 Anthropic・以 Claude Code 吉祥物「Clawd」登場！可蓄力的「深思」光束、憲法護欄反擊與延伸思考千斬。',
+    scale: 0.96, speedMult: 1.05, damageMult: 1.14, weightMult: 1.04, extraJumps: 3,
+    trait: 'Anthropic・以 Claude Code 吉祥物「Clawd」登場！可蓄力的「深思」光束、憲法護欄反擊與延伸思考千斬。',
     portrait: { bg: '#431407', hair: '#fde8d8', outfit: '#d97757', accent: '#fdba74', eye: '#431407', bobHair: true },
     preset: { body: '#d97757', hair: '#fde8d8', accent: '#fdba74', prop: 'book', style: 'mage' },
     kit: {
@@ -1042,7 +1045,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'gemini', name: 'Gemini', short: 'GEMINI', color: '#4285f4', partnerOf: 'invader',
     scale: 0.96, speedMult: 1.08, damageMult: 1.04, weightMult: 0.94, extraJumps: 4,
-    trait: '✨ Google・雙子星多模態！雙星彈幕、多模態突進與長上下文跳躍。',
+    trait: 'Google・雙子星多模態！雙星彈幕、多模態突進與長上下文跳躍。',
     portrait: { bg: '#1e1b4b', hair: '#c7d2fe', outfit: '#4285f4', accent: '#a78bfa', eye: '#1e1b4b', twintails: true },
     preset: { body: '#4285f4', hair: '#c7d2fe', accent: '#a78bfa', prop: 'orb', style: 'mage', twintails: true },
     kit: {
@@ -1058,7 +1061,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'grok', name: 'Grok', short: 'GROK', color: '#a1a1aa', partnerOf: 'paddle',
     scale: 0.98, speedMult: 1.1, damageMult: 1.08, weightMult: 1.02, extraJumps: 3,
-    trait: '🌌 xAI・不加濾鏡的叛逆 AI！毒舌光束、即時推文突刺與 Colossus 全彈發射。',
+    trait: 'xAI・不加濾鏡的叛逆 AI！毒舌光束、即時推文突刺與 Colossus 全彈發射。',
     portrait: { bg: '#fafafa', hair: '#27272a', outfit: '#09090b', accent: '#a1a1aa', eye: '#f4f4f5', shortHair: true },
     preset: { body: '#09090b', hair: '#27272a', accent: '#a1a1aa', prop: 'rifle', style: 'gun', shortHair: true },
     kit: {
@@ -1074,7 +1077,7 @@ export const PARTNERS: PartnerSpec[] = [
   {
     id: 'pig', name: 'PIG 綠豬', short: 'PIG', color: '#84cc16', partnerOf: 'chuck',
     scale: 1.04, speedMult: 0.98, damageMult: 1.04, weightMult: 1.12, extraJumps: 2,
-    trait: '🐷 Angry Birds・偷鳥蛋的綠豬！丟 TNT 炸藥桶、滾木衝撞，躲在木頭堡壘裡很難纏。',
+    trait: 'Angry Birds・偷鳥蛋的綠豬！丟 TNT 炸藥桶、滾木衝撞，躲在木頭堡壘裡很難纏。',
     portrait: { bg: '#7dd3fc', hair: '#84cc16', outfit: '#65a30d', accent: '#bef264', eye: '#111827', shortHair: true },
     preset: { body: '#84cc16', hair: '#65a30d', accent: '#bef264', prop: 'orb', style: 'martial', shortHair: true },
     kit: {
@@ -1086,6 +1089,406 @@ export const PARTNERS: PartnerSpec[] = [
       ult: { name: '豬王寶座！TNT 大轟炸', kind: 'barrage', color: '#ef4444' },
     },
     flags: ['martial', 'trap', 'ranged'],
+  },
+  {
+    id: 'neon', name: 'NEON 尼恩', short: 'NEON', color: '#38bdf8', partnerOf: 'rapi',
+    scale: 0.94, speedMult: 1.06, damageMult: 1.08, weightMult: 0.94, extraJumps: 3,
+    trait: 'NIKKE・反擊部隊「火力至上」間諜（笨蛋）！5連霰彈掃射、後座力躍升與全爆裂巨砲！',
+    portrait: { bg: '#0c4a6e', hair: '#cbd5e1', outfit: '#1e3a8a', accent: '#38bdf8', eye: '#38bdf8', bobHair: true, glasses: true },
+    preset: { body: '#1e3a8a', hair: '#cbd5e1', accent: '#38bdf8', prop: 'rifle', style: 'gun' },
+    kit: {
+      a1: '霰彈槍托敲擊', a2: '近距離零距離轟擊', tilts: ['火力橫掃', '對空仰射', '戰術滑射'],
+      s1: { name: '尼恩特製彈（5連扇形散彈）', projColor: '#fb923c', explode: 1.5, speed: 22 },
+      side: '火力推進衝鋒', up: '霰彈後座力跳躍', down: '間諜閃光爆裂雷',
+      s2: { name: '火力萬歲！全爆裂齊射', kind: 'proj', color: '#f97316' },
+      smashes: ['零距離連發重砲', '火力突破衝天槍擊', '全彈霰彈震波'],
+      ult: { name: '火力至上！FIREPOWER MAX！', kind: 'barrage', color: '#fb923c' },
+    },
+    flags: ['gun', 'ranged', 'trap'],
+  },
+  {
+    id: 'syuen', name: 'SYUEN 舒恩', short: 'SYUEN', color: '#e879f9', partnerOf: 'anis',
+    scale: 0.86, speedMult: 1.12, damageMult: 1.0, weightMult: 0.82, extraJumps: 3,
+    trait: 'NIKKE・米西利斯「雌小鬼CEO」！驚慌消音鳥亂射、逃命電梯暴衝、軌道雷射與召喚 Doro 化墨提斯！',
+    portrait: { bg: '#3b0764', hair: '#d8b4fe', outfit: '#f8fafc', accent: '#e879f9', eye: '#a855f7', bobHair: true },
+    preset: { body: '#f8fafc', hair: '#d8b4fe', accent: '#e879f9', prop: 'rifle', style: 'gun' },
+    kit: {
+      a1: '傲嬌高跟踩踏', a2: '急躁胡亂揮槍', tilts: ['本小姐橫掃', '尖叫上抬射', '跺腳震地'],
+      s1: { name: '驚慌亂射（消音鳥連彈！）', projColor: '#e879f9', speed: 24 },
+      side: '裝甲電梯緊急暴衝', up: '米西利斯無人機急拉升空', down: '企業權威封鎖區',
+      s2: { name: '總裁緊急呼叫（軌道雷射）', kind: 'proj', color: '#22d3ee' },
+      smashes: ['給我滾開啦爆擊！', '企業權威上鉤', '惱羞成怒跺地轟'],
+      ult: { name: '救命啊墨提斯！！（Doro 化突擊！）', kind: 'barrage', color: '#e879f9' },
+    },
+    flags: ['gun', 'ranged', 'trap'],
+  },
+  {
+    id: 'klee', name: 'KLEE 可莉', short: 'KLEE', color: '#ef4444', partnerOf: 'lumine',
+    scale: 0.84, speedMult: 1.08, damageMult: 1.12, weightMult: 0.84, extraJumps: 3,
+    trait: '原神・西風騎士團「火花騎士」逃跑的太陽！三連彈跳「蹦蹦炸彈」、滿地定時詭雷陷阱與全自動「轟轟火花」雷射轟炸！',
+    portrait: { bg: '#450a0a', hair: '#fef3c7', outfit: '#dc2626', accent: '#fde047', eye: '#dc2626', ears: true, twintails: true },
+    preset: { body: '#dc2626', hair: '#fef3c7', accent: '#fde047', prop: 'orb', style: 'mage', twintails: true },
+    kit: {
+      a1: '砰砰禮物投擲', a2: '火花爆裂連投', tilts: ['四葉草火花掃', '蹦蹦上拋爆', '重磅詭雷壓'],
+      s1: { name: '蹦蹦炸彈（彈跳＋定時分裂詭雷）', projColor: '#ef4444', explode: 2.3, speed: 15 },
+      side: '嘟嘟可飛撲衝撞', up: '爆裂火花火箭跳', down: '定時詭雷地雷陣',
+      s2: { name: '重擊・火花四葉草轟擊光束', kind: 'proj', color: '#fde047' },
+      smashes: ['最大火力砰砰炸彈', '沖天火花禮炮', '雙倍蹦蹦震地'],
+      ult: { name: '轟轟火花！全場自動追蹤爆裂光束', kind: 'barrage', color: '#ef4444' },
+    },
+    flags: ['caster', 'ranged', 'trap'],
+  },
+  {
+    id: 'zhongli', name: 'ZHONGLI 鍾離', short: 'ZHONGLI', color: '#f59e0b', partnerOf: 'hutao',
+    scale: 1.05, speedMult: 1.0, damageMult: 1.12, weightMult: 1.18, extraJumps: 2,
+    trait: '原神・往生堂客卿「岩王帝君」摩拉克斯！貫虹之槊踢槍連斬、玉璋護盾岩脊共鳴與石化全場的「天星」隕石！',
+    portrait: { bg: '#451a03', hair: '#27272a', outfit: '#422006', accent: '#f59e0b', eye: '#fbbf24', shortHair: true },
+    preset: { body: '#422006', hair: '#27272a', accent: '#f59e0b', bladeColor: '#fbbf24', prop: 'spear', style: 'spear', shortHair: true },
+    kit: {
+      a1: '岩雨六段槍擊', a2: '旋槍踢擊（貫虹之槊）', tilts: ['玉璋橫掃槍', '磐岩挑空槍', '震地掃堂槍'],
+      s1: { name: '地心・岩脊共鳴波', projColor: '#f59e0b', pierce: true, explode: 1.9, speed: 20 },
+      side: '岩雨化槍突進（旋轉飛槍）', up: '岩柱登天躍', down: '地心・磐岩共鳴柱陣',
+      s2: { name: '地心・玉璋護盾（霸體護盾＋震退反擊）', kind: 'ring', color: '#fbbf24' },
+      smashes: ['貫虹破山擊', '昇龍岩脊穿', '天動萬象震地'],
+      ult: { name: '天星！（天動萬象・巨型石化隕石墜落）', kind: 'burst', color: '#f59e0b' },
+    },
+    flags: ['charge', 'counter', 'trap'],
+  },
+  {
+    id: 'taiki', name: 'TAIKI 豬股大喜', short: 'TAIKI', color: '#0ea5e9', partnerOf: 'kaoruko',
+    scale: 1.0, speedMult: 1.12, damageMult: 1.04, weightMult: 0.96, extraJumps: 3,
+    trait: '青春之箱・榮明學園羽球社一年級！正統羽球跳殺、魚躍救球平抽、高遠球、網前放小球與切球殺球連段！',
+    portrait: { bg: '#0c4a6e', hair: '#1c1917', outfit: '#4ec5df', accent: '#dc2626', eye: '#78350f', shortHair: true },
+    preset: { body: '#4ec5df', hair: '#1c1917', accent: '#f8fafc', prop: 'bat', style: 'martial', shortHair: true },
+    kit: {
+      a1: '平抽球（Drive）', a2: '反手推球（Push）', tilts: ['網前撲球', '挑高球（Lift）', '滑步救球'],
+      s1: { name: '跳殺（Jump Smash）', projColor: '#38bdf8', speed: 29 },
+      side: '魚躍救球・反擊平抽', up: '高遠球起跳・頭頂攔殺', down: '網前搓球・放小球',
+      s2: { name: '調動連段：切球 → 平抽 → 對角殺球！', kind: 'proj', color: '#0ea5e9' },
+      smashes: ['全力直線殺球', '頭頂高空攔擊', '場邊滑步大反抽'],
+      ult: { name: '「打進全國大賽！」決勝分極限羽球連殺', kind: 'barrage', color: '#0ea5e9' },
+    },
+    flags: ['martial', 'ranged'],
+  },
+  {
+    id: 'chinatsu', name: 'CHINATSU 鹿野千夏', short: 'CHINATSU', color: '#f97316', partnerOf: 'kaoruko',
+    scale: 0.98, speedMult: 1.08, damageMult: 1.08, weightMult: 0.98, extraJumps: 3,
+    trait: '青春之箱・榮明學園籃球社王牌學姊！精準三分弧線跳投、切入變向突破與冬季大賽壓哨絕殺！',
+    portrait: { bg: '#0c4a6e', hair: '#9a653f', outfit: '#4ec5df', accent: '#fde68a', eye: '#78350f', bobHair: true },
+    preset: { body: '#4ec5df', hair: '#9a653f', accent: '#fde68a', prop: 'orb', style: 'martial' },
+    kit: {
+      a1: '運球護球撞', a2: '轉身過人掌', tilts: ['跨下運球掃', '高舉封阻蓋帽', '低位卡位掃'],
+      s1: { name: '三分弧線跳投', projColor: '#f97316', explode: 2.1, speed: 17 },
+      side: '切入變向突破', up: '籃板起跳灌籃', down: '假動作後撤步跳投',
+      s2: { name: '冬季大賽王牌三分領域', kind: 'zone', color: '#fb923c' },
+      smashes: ['雙手暴扣重擊', '空中接力上籃', '禁區卡位震地'],
+      ult: { name: '「冬季大賽壓哨絕殺！」綻放三分球', kind: 'barrage', color: '#f97316' },
+    },
+    flags: ['martial', 'ranged', 'trap'],
+  },
+  {
+    id: 'hina', name: 'HINA 蝶野雛', short: 'HINA', color: '#f472b6', partnerOf: 'kaoruko',
+    scale: 0.94, speedMult: 1.14, damageMult: 1.02, weightMult: 0.9, extraJumps: 4,
+    trait: '青春之箱・榮明學園韻律體操部王牌！高機動彩帶前衝斬、呼拉圈翻騰踢、偷吃鯛魚燒回復與全國級華麗體操連舞！',
+    portrait: { bg: '#0c4a6e', hair: '#fb7185', outfit: '#f8fafc', accent: '#1e293b', eye: '#e11d48', bobHair: true },
+    preset: { body: '#f8fafc', hair: '#fb7185', accent: '#2dd4bf', prop: 'orb', style: 'idol' },
+    kit: {
+      a1: '彩帶輕舞掃', a2: '體操迴旋踢', tilts: ['絲帶弧線揮', '優雅劈腿踢', '地板翻滾掃'],
+      s1: { name: '彩帶旋風前衝斬', projColor: '#f472b6', pierce: true, speed: 22 },
+      side: '呼拉圈翻騰疾衝踢', up: '空中轉體三圈半', down: '偷偷吃鯛魚燒（回血＋震波）',
+      s2: { name: '韻律彩帶圓舞旋風突進', kind: 'ring', color: '#f9a8d4' },
+      smashes: ['華麗彩帶重鞭', '芭蕾飛躍上踢', '旋轉落地震波'],
+      ult: { name: '「全國大賽・努力到最後一刻」彩帶極限連舞', kind: 'rush', color: '#f472b6' },
+    },
+    flags: ['martial'],
+  },
+  {
+    id: 'march7th', name: 'MARCH 7TH 三月七', short: 'MARCH 7TH', color: '#f472b6', partnerOf: 'stelle',
+    scale: 0.95, speedMult: 1.08, damageMult: 1.08, weightMult: 0.94, extraJumps: 3,
+    trait: '崩壞：星穹鐵道・星穹列車看板娘！下+特招切換三種命途：【存護・冰】六相冰弓盾反、【巡獵・虛數】仙舟雙劍連斬、【長夜月・記憶冰】召喚憶靈「長夜」！',
+    portrait: { bg: '#1e1b4b', hair: '#fbcfe8', outfit: '#f8fafc', accent: '#38bdf8', eye: '#f472b6', bobHair: true },
+    preset: { body: '#f8fafc', hair: '#fbcfe8', accent: '#38bdf8', bladeColor: '#7dd3fc', prop: 'orb', style: 'idol' },
+    kit: {
+      a1: '六相冰矢／雙劍快斬', a2: '相機閃光連擊', tilts: ['冰晶橫掃', '星穹挑空斬', '冰霜滑踢'],
+      s1: { name: '六相冰箭／仙舟雙劍氣／長夜星芒', projColor: '#38bdf8', pierce: true, speed: 23 },
+      side: '相機閃光突進／雙劍疾刺／霜月瞬步', up: '六相冰階躍升', down: '命途切換（存護⇄巡獵⇄長夜月）',
+      s2: { name: '可愛即是正義（冰盾／師父請喝茶／召喚長夜）', kind: 'ring', color: '#38bdf8' },
+      smashes: ['極凍破盾箭', '仙舟雙劍昇龍', '長夜冰爆震地'],
+      ult: { name: '「冰刻箭雨之時 × 長夜月降臨！」', kind: 'barrage', color: '#38bdf8' },
+    },
+    flags: ['caster', 'ranged', 'counter'],
+  },
+  // ── NIKKE：小美人魚（賽蓮 / Siren）──
+  {
+    id: 'siren', name: 'SIREN 小美人魚', short: 'SIREN', color: '#38bdf8', partnerOf: 'rapi',
+    scale: 0.96, speedMult: 1.04, damageMult: 1.06, weightMult: 0.94, extraJumps: 3,
+    trait: '勝利女神：妮姬・遠古故事部隊朝聖者！手持衝鋒槍與夢幻泡泡、言靈控場與「賽蓮之歌」全場氣絕爆裂！',
+    portrait: { bg: '#082f49', hair: '#7dd3fc', outfit: '#e0f2fe', accent: '#38bdf8', eye: '#38bdf8' },
+    preset: { body: '#e0f2fe', hair: '#7dd3fc', accent: '#38bdf8', prop: 'orb', style: 'idol' },
+    kit: {
+      a1: '泡泡衝鋒槍點射', a2: '泡沫波動連擊', tilts: ['水波橫掃', '泡泡升空打', '海沫下掃'],
+      s1: { name: '泡泡指令（泡沫連射彈）', projColor: '#38bdf8', explode: 2.0, speed: 19 },
+      side: '泡泡滑步衝刺', up: '巨型泡泡浮空躍', down: '言靈「禁止移動」（泡泡爆發氣絕）',
+      s2: { name: '泡泡波紋領域', kind: 'zone', color: '#7dd3fc' },
+      smashes: ['言靈衝擊波', '海潮泡柱', '深海泡沫爆'],
+      ult: { name: '爆裂技能「賽蓮之歌」！', kind: 'barrage', color: '#38bdf8' },
+    },
+    flags: ['ranged', 'caster'],
+  },
+  // ── 守望傳說：守護者（騎士）──
+  {
+    id: 'guardian', name: 'GUARDIAN 守護者騎士', short: 'GUARDIAN', color: '#facc15', partnerOf: 'lumine',
+    scale: 0.96, speedMult: 1.04, damageMult: 1.08, weightMult: 1.02, extraJumps: 2,
+    trait: '守望傳說・坎特伯雷王國的笨臉騎士！下＋特招可在「利貝拉單手劍＆盾」與「利貝拉 Type.B 雷霆長弓（蓄力射擊）」雙型態間切換！',
+    portrait: { bg: '#1e3a8a', hair: '#fde047', outfit: '#e2e8f0', accent: '#dc2626', eye: '#22c55e', bobHair: true },
+    preset: { body: '#e2e8f0', hair: '#fde047', accent: '#dc2626', bladeColor: '#fde047', prop: 'katana', style: 'sword' },
+    kit: {
+      a1: '利貝拉斬擊', a2: '騎士盾牌連打', tilts: ['長劍橫斬', '雷光上挑', '踏盾下劈'],
+      s1: { name: '利貝拉・雷霆劍氣', projColor: '#facc15', pierce: true, speed: 22 },
+      side: '守護者衝鋒盾擊', up: '騎士飛躍旋斬', down: '神聖雷落（落雷轟擊）',
+      s2: { name: '坎特伯雷守護結界', kind: 'ring', color: '#fde047' },
+      smashes: ['冠軍之劍重劈', '雷霆昇龍斬', '盾擊震地'],
+      ult: { name: '武器技能「冠軍之劍・雷霆裁決」！', kind: 'omnislash', color: '#facc15' },
+    },
+    flags: ['charge'],
+  },
+  // ── 空洞騎士：小騎士（The Knight）──
+  {
+    id: 'hkKnight', name: 'KNIGHT 小騎士', short: 'KNIGHT', color: '#e2e8f0', partnerOf: 'chihiro',
+    scale: 0.84, speedMult: 1.12, damageMult: 1.06, weightMult: 0.86, extraJumps: 3,
+    trait: '空洞騎士・聖巢的空洞容器！揮舞純粹骨釘、復仇之魂白波、蛾翼披風暗影衝刺、荒蕪俯衝與虛空君主！',
+    portrait: { bg: '#09090b', hair: '#f8fafc', outfit: '#334155', accent: '#e2e8f0', eye: '#09090b', horns: true },
+    preset: { body: '#334155', hair: '#f8fafc', accent: '#e2e8f0', bladeColor: '#f1f5f9', prop: 'katana', style: 'sword', shortHair: true },
+    kit: {
+      a1: '骨釘快斬', a2: '骨釘二連劈', tilts: ['骨釘橫切', '上劈骨釘', '下劈彈跳（Pogo）'],
+      s1: { name: '復仇之魂（Vengeful Spirit）', projColor: '#f8fafc', pierce: true, speed: 25 },
+      side: '暗影披風瞬衝（Shade Cloak）', up: '深淵尖嘯（Abyss Shriek）', down: '荒蕪俯衝（Desolate Dive）',
+      s2: { name: '聚集靈魂（Focus 回血＋衝擊）', kind: 'ring', color: '#e2e8f0' },
+      smashes: ['強力斬（Great Slash）', '旋風斬（Cyclone Slash）', '衝刺斬（Dash Slash）'],
+      ult: { name: '「虛空君主・萬影吞噬」！', kind: 'omnislash', color: '#64748b' },
+    },
+    flags: ['tpSide', 'charge'],
+  },
+  // ── 空洞騎士：絲之歌：大黃蜂（Hornet）──
+  {
+    id: 'hornet', name: 'HORNET 大黃蜂', short: 'HORNET', color: '#ef4444', partnerOf: 'chihiro',
+    scale: 0.96, speedMult: 1.18, damageMult: 1.06, weightMult: 0.88, extraJumps: 4,
+    trait: '空洞騎士：絲之歌・紡都的紅披風女獵手！極速骨針突刺、絲線拉扯衝鋒、蛛絲風暴（Gossamer Storm）與 SHAW！',
+    portrait: { bg: '#18181b', hair: '#f8fafc', outfit: '#dc2626', accent: '#ef4444', eye: '#09090b', horns: true },
+    preset: { body: '#dc2626', hair: '#f8fafc', accent: '#ef4444', bladeColor: '#e2e8f0', prop: 'spear', style: 'spear', shortHair: true },
+    kit: {
+      a1: '骨針快刺', a2: '絲線連挑', tilts: ['骨針橫掃', '對空挑刺', '空中斜下突刺'],
+      s1: { name: '骨針投擲（絲線貫穿拉回）', projColor: '#f8fafc', pierce: true, speed: 27 },
+      side: 'SHAW！極速突刺（Lunge）', up: '絲線鉤爪飛躍', down: '反擊架勢（Parry）',
+      s2: { name: '蛛絲風暴（Gossamer Storm）', kind: 'ring', color: '#f8fafc' },
+      smashes: ['絲線重貫穿', '紅披風升空斬', '千絲爆裂'],
+      ult: { name: '「紡都絲之歌・SHAW 終結連舞」！', kind: 'omnislash', color: '#ef4444' },
+    },
+    flags: ['tpSide', 'counter'],
+  },
+  // ── Blasphemous：懺悔者（The Penitent One）──
+  {
+    id: 'penitent', name: 'PENITENT 懺悔者', short: 'PENITENT', color: '#b91c1c', partnerOf: 'chihiro',
+    scale: 1.04, speedMult: 0.96, damageMult: 1.14, weightMult: 1.08, extraJumps: 2,
+    trait: 'Blasphemous・沉默悲傷兄弟會的懺悔者！頭戴荊棘尖錐鐵盔、揮舞「孽刃（Mea Culpa）」與奇蹟禱文「聖光天罰」！',
+    portrait: { bg: '#1c1917', hair: '#78716c', outfit: '#44403c', accent: '#b91c1c', eye: '#ef4444', shortHair: true },
+    preset: { body: '#44403c', hair: '#78716c', accent: '#b91c1c', bladeColor: '#dc2626', prop: 'katana', style: 'sword', shortHair: true },
+    kit: {
+      a1: '孽刃斬擊', a2: '荊棘重劈', tilts: ['孽刃橫斬', '對空贖罪斬', '滑鏟突刺'],
+      s1: { name: '血之懺悔（鮮血飛刃）', projColor: '#dc2626', pierce: true, speed: 22 },
+      side: '神聖突進刺（Sacred Thrust）', up: '荊棘升空斬', down: '虔誠格擋反擊',
+      s2: { name: '禱文「聖光天罰（Debla of the Lights）」', kind: 'ring', color: '#facc15' },
+      smashes: ['孽刃處決重斬', '鮮血沖天劈', '奇蹟震地'],
+      ult: { name: '「奇蹟之光・聖光天罰審判」！', kind: 'barrage', color: '#fde047' },
+    },
+    flags: ['charge', 'counter'],
+  },
+  // ── JOJO：喬瑟夫・喬斯達（Joseph Joestar）──
+  {
+    id: 'joseph', name: 'JOSEPH 喬瑟夫・喬斯達', short: 'JOSEPH', color: '#22c55e', partnerOf: 'josuke',
+    scale: 1.08, speedMult: 1.06, damageMult: 1.12, weightMult: 1.04, extraJumps: 2,
+    trait: 'JOJO的奇妙冒險・第二部主角！波紋疾走、鋼鐵波紋球（Clacker Volley）、湯姆森衝鋒槍與紫色隱者！',
+    portrait: { bg: '#14532d', hair: '#451a03', outfit: '#166534', accent: '#facc15', eye: '#38bdf8', shortHair: true },
+    preset: { body: '#166534', hair: '#451a03', accent: '#facc15', prop: 'orb', style: 'martial', shortHair: true },
+    kit: {
+      a1: '波紋直拳', a2: '你的下一句話是…連擊', tilts: ['圍巾甩擊', '波紋上勾拳', '滑步踢'],
+      s1: { name: '波紋鋼球（Clacker Volley）', projColor: '#facc15', explode: 2.0, speed: 21 },
+      side: '波紋疾走（Overdrive 突進）', up: '紫色隱者藤蔓鉤升', down: '「你的下一句話是…」預讀反擊',
+      s2: { name: '波紋呼吸充能（回血＋電光）', kind: 'ring', color: '#fde047' },
+      smashes: ['湯姆森衝鋒槍掃射', '波紋昇龍重拳', '鋼球震地爆'],
+      ult: { name: '「波紋疾走 × 湯姆森全彈傾瀉」！', kind: 'barrage', color: '#facc15' },
+    },
+    flags: ['martial', 'counter', 'ranged'],
+  },
+  // ── 海綿寶寶：海綿寶寶（SpongeBob）──
+  {
+    id: 'spongebob', name: 'SPONGEBOB 海綿寶寶', short: 'SPONGEBOB', color: '#facc15', partnerOf: 'minion',
+    scale: 0.92, speedMult: 1.12, damageMult: 1.02, weightMult: 0.88, extraJumps: 4,
+    trait: '海綿寶寶・比奇堡蟹堡王首席廚師！金鍋鏟揮擊、七彩大泡泡、空手道手刀與搖滾巨星「傻傻呆呆」吉他光束！',
+    portrait: { bg: '#0284c7', hair: '#fde047', outfit: '#f8fafc', accent: '#ef4444', eye: '#38bdf8', shortHair: true },
+    preset: { body: '#fde047', hair: '#fde047', accent: '#ef4444', prop: 'bat', style: 'martial', shortHair: true },
+    kit: {
+      a1: '金鍋鏟拍擊', a2: '空手道紅手套連打', tilts: ['鍋鏟橫掃', '水母網撈擊', '海綿滑踢'],
+      s1: { name: '吹泡泡攻擊（漂浮大泡泡）', projColor: '#7dd3fc', explode: 2.1, speed: 15 },
+      side: '空手道飛踢突進', up: '水母飄浮升空', down: '海綿吸水膨脹震波',
+      s2: { name: '美味蟹堡拋投（補血／炸敵）', kind: 'proj', color: '#fbbf24' },
+      smashes: ['金鍋鏟大翻面', '空手道破空掌', '泡泡大爆發'],
+      ult: { name: '「I\'m a Goofy Goober!」搖滾吉他光束！', kind: 'barrage', color: '#facc15' },
+    },
+    flags: ['martial', 'ranged'],
+  },
+  // ── 海綿寶寶：派大星（Patrick Star）──
+  {
+    id: 'patrick', name: 'PATRICK 派大星', short: 'PATRICK', color: '#f472b6', partnerOf: 'minion',
+    scale: 1.08, speedMult: 0.92, damageMult: 1.16, weightMult: 1.24, extraJumps: 2,
+    trait: '海綿寶寶・比奇堡粉紅海星！超大重量、肚皮泰山壓頂、冰淇淋甜筒投擲與把自家大石頭整個砸下來！',
+    portrait: { bg: '#0369a1', hair: '#f472b6', outfit: '#a3e635', accent: '#a855f7', eye: '#0f172a', shortHair: true },
+    preset: { body: '#f472b6', hair: '#f472b6', accent: '#a3e635', prop: 'bat', style: 'martial', shortHair: true },
+    kit: {
+      a1: '海星大巴掌', a2: '傻笑重頭槌', tilts: ['粗臂橫甩', '雙手上舉砸', '肚皮掃擊'],
+      s1: { name: '巨無霸冰淇淋投擲', projColor: '#f9a8d4', explode: 2.2, speed: 16 },
+      side: '派大星翻滾肉彈衝撞', up: '海星大彈跳', down: '肚皮泰山壓頂（Belly Flop）',
+      s2: { name: '大石頭之家重壓', kind: 'ring', color: '#78716c' },
+      smashes: ['美乃滋罐重砸', '海星沖天頂', '大石頭震地'],
+      ult: { name: '「這裡是派大星！」巨型石頭屋隕石轟炸！', kind: 'rain', color: '#f472b6' },
+    },
+    flags: ['martial', 'charge'],
+  },
+  // ── Subway Surfers：Jake ──
+  {
+    id: 'jake', name: 'JAKE 地鐵跑酷', short: 'JAKE', color: '#ef4444', partnerOf: 'rayman',
+    scale: 0.95, speedMult: 1.2, damageMult: 1.04, weightMult: 0.92, extraJumps: 4,
+    trait: 'Subway Surfers・地鐵塗鴉跑酷少年！懸浮滑板高速衝刺、噴漆罐炸彈、彈簧鞋超級跳躍與噴射背包飛天！',
+    portrait: { bg: '#0f172a', hair: '#d97706', outfit: '#f8fafc', accent: '#ef4444', eye: '#0284c7', shortHair: true },
+    preset: { body: '#f8fafc', hair: '#ef4444', accent: '#38bdf8', prop: 'orb', style: 'martial', shortHair: true },
+    kit: {
+      a1: '滑板拍擊', a2: '跑酷迴旋踢', tilts: ['滑板橫掃', '彈簧鞋上踢', '鐵軌滑鏟'],
+      s1: { name: '塗鴉噴漆罐投擲', projColor: '#38bdf8', explode: 2.2, speed: 19 },
+      side: '懸浮滑板（Hoverboard）極速衝刺', up: '噴射背包（Jetpack）彩虹升空', down: '超級運動鞋（Super Sneakers）震地跳',
+      s2: { name: '金幣磁鐵吸力場', kind: 'zone', color: '#facc15' },
+      smashes: ['懸浮滑板重揮', '噴射衝天踢', '塗鴉彩爆'],
+      ult: { name: '「地鐵全速衝浪・彩虹噴射大暴走」！', kind: 'rush', color: '#ef4444' },
+    },
+    flags: ['martial', 'ranged'],
+  },
+  // ── Subway Surfers：保安 Ted Lutz（搭檔警犬 Dog）──
+  {
+    id: 'tedlutz', name: 'TED LUTZ 保安＆Dog', short: 'TED LUTZ', color: '#65a30d', partnerOf: 'rayman',
+    scale: 1.08, speedMult: 0.98, damageMult: 1.12, weightMult: 1.18, extraJumps: 2,
+    trait: 'Subway Surfers・地鐵保安與他的忠犬搭檔 Dog！吹哨召喚 Dog 狂追撲咬、強力手電筒猛擊與警衛衝鋒抓捕！',
+    portrait: { bg: '#1a2e05', hair: '#65a30d', outfit: '#7c942d', accent: '#bef264', eye: '#18181b', shortHair: true },
+    preset: { body: '#7c942d', hair: '#65a30d', accent: '#bef264', prop: 'bat', style: 'martial', shortHair: true },
+    kit: {
+      a1: '手電筒敲擊', a2: '保安鐵拳連打', tilts: ['手電筒橫掃', '警帽頭槌', '攔截滑步'],
+      s1: { name: '吹哨！警犬 Dog 撲咬突擊', projColor: '#f5efe0', speed: 21 },
+      side: '「站住！」保安全力衝鋒', up: '與 Dog 合力飛躍抓捕', down: '吹哨召喚 Dog 巡場追擊',
+      s2: { name: '召喚搭檔「Dog」並肩作戰！', kind: 'ring', color: '#dc2626' },
+      smashes: ['強光手電筒重擊', '警衛擒拿上拋', '保安重踏震地'],
+      ult: { name: '「地鐵全面封鎖！Ted Lutz ＆ Dog 猛追逮捕」！', kind: 'rush', color: '#65a30d' },
+    },
+    flags: ['martial'],
+  },
+  // ── Slay the Spire 2：愚者（Fool）──
+  {
+    id: 'stsFool', name: 'FOOL 愚者', short: 'FOOL', color: '#eab308', partnerOf: 'yugi',
+    scale: 1.0, speedMult: 1.04, damageMult: 1.1, weightMult: 1.02, extraJumps: 2,
+    trait: 'Slay the Spire 2・黃衣雙角小丑面具弓手！拉開長弓射出螢光綠魔箭、靈巧翻滾連射與詭計箭雨！',
+    portrait: { bg: '#422006', hair: '#eab308', outfit: '#ca8a04', accent: '#4ade80', eye: '#4ade80', shortHair: true },
+    preset: { body: '#eab308', hair: '#eab308', accent: '#4ade80', bladeColor: '#4ade80', prop: 'katana', style: 'sword', shortHair: true },
+    kit: {
+      a1: '弓身揮擊', a2: '綠箭近射', tilts: ['順劈箭掃', '上挑箭刺', '翻滾飛踢'],
+      s1: { name: '蓄力翡翠長箭（按住拉弓蓄力！）', projColor: '#4ade80', pierce: true, speed: 25 },
+      side: '高塔卡牌・雜技翻滾（Acrobatics）', up: '鉤索躍升射擊', down: '高塔卡牌・蒺藜毒陣（Caltrops）',
+      s2: { name: '高塔卡牌・翡翠箭雨（Arrow Storm）', kind: 'proj', color: '#4ade80' },
+      smashes: ['滿弓綠能貫穿箭', '昇空連射', '詭計震盪箭'],
+      ult: { name: '「愚者滿弓・翡翠箭雨大終結」！', kind: 'omnislash', color: '#4ade80' },
+    },
+    flags: ['charge'],
+  },
+  // ── Slay the Spire 2：儲君（The Regent）──
+  {
+    id: 'stsRegent', name: 'REGENT 儲君', short: 'REGENT', color: '#d97706', partnerOf: 'yugi',
+    scale: 1.02, speedMult: 1.06, damageMult: 1.1, weightMult: 0.98, extraJumps: 3,
+    trait: 'Slay the Spire 2・端坐蟹足暗石王座的四角星首王儲！操控「星星（Stars）」施放星塵轟炸、星光裁決與萬星加冕！',
+    portrait: { bg: '#1e1b4b', hair: '#d97706', outfit: '#2563eb', accent: '#fde047', eye: '#fde047' },
+    preset: { body: '#2563eb', hair: '#d97706', accent: '#fde047', bladeColor: '#fde047', prop: 'orb', style: 'mage' },
+    kit: {
+      a1: '星輝揮斬', a2: '王權連擊', tilts: ['星弧橫掃', '王座上挑', '王者之踢'],
+      s1: { name: '星塵轟炸（消耗星星連射）', projColor: '#fde047', explode: 2.1, speed: 22 },
+      side: '星軌王權突進', up: '星辰躍升', down: '星輝加護（凝聚星星）',
+      s2: { name: '銀河王座領域（星雨追擊）', kind: 'zone', color: '#fbbf24' },
+      smashes: ['王者聖光重擊', '流星昇龍破', '星穹震地'],
+      ult: { name: '「萬星加冕・儲君星塵大審判」！', kind: 'rain', color: '#fde047' },
+    },
+    flags: ['caster', 'ranged'],
+  },
+  // ── Slay the Spire 2：故障機器人（The Defect）──
+  {
+    id: 'stsDefect', name: 'DEFECT 故障機器人', short: 'DEFECT', color: '#0ea5e9', partnerOf: 'yugi',
+    scale: 1.0, speedMult: 1.0, damageMult: 1.08, weightMult: 1.04, extraJumps: 3,
+    trait: 'Slay the Spire 2・金銅裂冠青藍披肩的覺醒自動機兵！引導雷電／冰霜／黑暗法球環繞作戰，雙重釋放與「超能光束」橫掃全場！',
+    portrait: { bg: '#0c4a6e', hair: '#d4a843', outfit: '#0e7490', accent: '#38bdf8', eye: '#38bdf8', shortHair: true },
+    preset: { body: '#0e7490', hair: '#d4a843', accent: '#38bdf8', prop: 'orb', style: 'mage', shortHair: true },
+    kit: {
+      a1: '爪擊（Claw）', a2: '電弧連爪', tilts: ['核心橫掃', '靜電上挑', '冰霜下砸'],
+      s1: { name: '雷電法球釋放（Zap）', projColor: '#38bdf8', pierce: true, speed: 24 },
+      side: '電漿推進衝刺', up: '冰霜噴射升空', down: '引導法球（召喚自動追蹤電球）',
+      s2: { name: '雙重釋放（Dualcast 爆裂法球）', kind: 'proj', color: '#facc15' },
+      smashes: ['分裂光束', '冰川昇空破', '黑暗法球引爆'],
+      ult: { name: '「超能光束（Hyperbeam）」全輸出貫穿！', kind: 'barrage', color: '#38bdf8' },
+    },
+    flags: ['caster', 'ranged'],
+  },
+  // ── Slay the Spire 2：亡靈契約師（The Necrobinder）──
+  {
+    id: 'stsNecro', name: 'NECROBINDER 亡靈契約師', short: 'NECRO', color: '#ec4899', partnerOf: 'yugi',
+    scale: 0.98, speedMult: 1.02, damageMult: 1.1, weightMult: 0.92, extraJumps: 3,
+    trait: 'Slay the Spire 2・藍焰骷髏身姿、手持巨型死神鐮刀並與白骨左手「Osty」訂下契約的巫妖！施加「厄運（Doom）」與靈魂收割！',
+    portrait: { bg: '#1e1b4b', hair: '#0284c7', outfit: '#4c0519', accent: '#f472b6', eye: '#38bdf8' },
+    preset: { body: '#4c0519', hair: '#0284c7', accent: '#f472b6', prop: 'spear', style: 'spear' },
+    kit: {
+      a1: '亡靈靈火揮擊', a2: 'Osty 骨爪連拍', tilts: ['幽魂橫掃', '骨手上撈', '墓地掘擊'],
+      s1: { name: '厄運詛咒彈（Doom）', projColor: '#a855f7', explode: 2.1, speed: 19 },
+      side: 'Osty 白骨左手猛衝！', up: '靈魂漂浮升空', down: '召喚 Osty 追擊協戰',
+      s2: { name: '墓地契約領域（靈魂收割）', kind: 'zone', color: '#9333ea' },
+      smashes: ['Osty 巨掌重壓', '冥火沖天', '厄運引爆'],
+      ult: { name: '「厄運歸零・Osty 冥界大收割」！', kind: 'rain', color: '#a855f7' },
+    },
+    flags: ['caster', 'ranged'],
+  },
+  // ── Limbus Company：Don Quixote（唐吉訶德）──
+  {
+    id: 'donquixote', name: 'DON QUIXOTE 唐吉訶德', short: 'DON', color: '#facc15', partnerOf: 'acheron',
+    scale: 0.94, speedMult: 1.16, damageMult: 1.1, weightMult: 0.92, extraJumps: 3,
+    trait: 'Limbus Company・第三號罪人！穿著跑鞋駑駘（Rocinante）與金色騎士長槍衝鋒，解放血紅 E.G.O「桑丘之血（La Sangre de Sancho）」！',
+    portrait: { bg: '#451a03', hair: '#fde047', outfit: '#18181b', accent: '#ef4444', eye: '#facc15', bobHair: true },
+    preset: { body: '#18181b', hair: '#fde047', accent: '#ef4444', bladeColor: '#fde047', prop: 'spear', style: 'spear' },
+    kit: {
+      a1: '正義槍刺', a2: '駑駘飛踢連擊', tilts: ['長槍橫掃', '騎士挑空槍', '滑步下刺'],
+      s1: { name: '血紅長槍貫穿波', projColor: '#ef4444', pierce: true, speed: 25 },
+      side: '前進吧，駑駘！（極速長槍突進）', up: '正義飛躍貫天槍', down: '收尾人正義宣誓（增傷震波）',
+      s2: { name: 'E.G.O「桑丘之血」鮮血槍陣', kind: 'ring', color: '#dc2626' },
+      smashes: ['全力騎士突刺', '金光沖天槍', '血槍砸地'],
+      ult: { name: 'E.G.O「La Sangre de Sancho（桑丘之血）」！', kind: 'omnislash', color: '#dc2626' },
+    },
+    flags: ['tpSide', 'charge'],
+  },
+  // ── Well Dweller：微光（Glimmer）──
+  {
+    id: 'glimmer', name: 'GLIMMER 微光', short: 'GLIMMER', color: '#fb923c', partnerOf: 'chihiro',
+    scale: 0.78, speedMult: 1.16, damageMult: 1.04, weightMult: 0.8, extraJumps: 4,
+    trait: 'Well Dweller・手持燃燒火柴的小鳥騎士！揮舞火柴點燃黑暗、拋擲燃燒瓶砸擊敵人並引發火海，以微光劃破深井黑夜！',
+    portrait: { bg: '#09090b', hair: '#1e293b', outfit: '#334155', accent: '#fb923c', eye: '#fef08a', shortHair: true },
+    preset: { body: '#1e293b', hair: '#0f172a', accent: '#fb923c', bladeColor: '#f97316', prop: 'katana', style: 'sword', shortHair: true },
+    kit: {
+      a1: '火柴快揮', a2: '火星二連點燃', tilts: ['火柴橫掃', '火焰上挑', '空中火柴下劈'],
+      s1: { name: '投擲火柴（燃燒飛矢）', projColor: '#fb923c', explode: 1.9, speed: 22 },
+      side: '微光振翅火衝', up: '火柴彈跳躍升', down: '點燃深井火花',
+      s2: { name: '燃燒瓶投擲（砸擊起火！）', kind: 'proj', color: '#f97316' },
+      smashes: ['烈焰火柴重劈', '火羽升空斬', '爆裂火星震'],
+      ult: { name: '「破曉微光・深井烈焰大爆發」！', kind: 'burst', color: '#fb923c' },
+    },
+    flags: ['ranged', 'martial'],
   },
 ]
 

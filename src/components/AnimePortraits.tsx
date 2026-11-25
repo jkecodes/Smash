@@ -29,6 +29,19 @@ export function AnimePortrait({ id, p, uid }: { id: CharacterId; p: AnimePortrai
       {id === 'acheron' && <path d="M12,102 L108,16" stroke="#ef4444" strokeWidth="4" opacity="0.75" />}
       {id === 'hakuri' && <circle cx="60" cy="56" r="42" fill="none" stroke="#38bdf8" strokeWidth="2.5" opacity="0.5" />}
       {id === 'chihiro' && <path d="M14,88 Q26,76 38,88 Q26,98 14,88 Z" fill="#ef4444" opacity="0.75" />}
+      {id === 'hibari' && (
+        <>
+          {/* 雲雀（單行本第 3 集封面）：背後斜揹黑白纏布長槍 ＋ 右上方淡粉紅皺褶髮圈高馬尾 */}
+          <line x1="34" y1="7" x2="108" y2="79" stroke="#18181b" strokeWidth="7.5" strokeLinecap="round" />
+          <line x1="88" y1="59" x2="105" y2="76" stroke="#f8fafc" strokeWidth="5.8" strokeDasharray="4 2.8" strokeLinecap="round" />
+          <path d="M78,26 Q62,4 28,15 Q16,20 12,28 Q32,20 56,28 Q68,31 76,34 Z" fill="#271714" />
+          <path d="M72,26 Q52,12 22,22 Q45,20 68,30 Z" fill="#f59e0b" opacity="0.88" />
+          <circle cx="80" cy="28" r="7.5" fill="#fbcfe8" stroke="#f472b6" strokeWidth="1.2" />
+          <circle cx="76" cy="23" r="3.4" fill="#fdf2f8" />
+          <circle cx="84" cy="25" r="3.4" fill="#fdf2f8" />
+          <circle cx="85" cy="31" r="3.2" fill="#fbcfe8" />
+        </>
+      )}
 
       {/* 背後髮型與特製雙馬尾／鑽頭／飛機頭 */}
       {id === 'josuke' ? (
@@ -36,7 +49,15 @@ export function AnimePortrait({ id, p, uid }: { id: CharacterId; p: AnimePortrai
       ) : p.shortHair ? (
         <path d="M31,56 L24,36 L38,22 L52,14 L64,20 L76,14 L87,26 L96,38 L89,56 Z" fill={p.hair} />
       ) : p.bobHair ? (
-        <path d="M28,46 C28,16 92,16 92,46 L94,82 L26,82 Z" fill={p.hair} />
+        <>
+          <path d="M28,46 C28,16 92,16 92,46 L94,82 L26,82 Z" fill={p.hair} />
+          {id === 'hibari' && (
+            <>
+              <path d="M27,48 Q26,68 35,78 L39,72 Q34,61 35,48 Z" fill="#f59e0b" />
+              <path d="M93,48 Q94,68 85,78 L81,72 Q86,61 85,48 Z" fill="#f59e0b" />
+            </>
+          )}
+        </>
       ) : (
         <path d="M24,46 C24,16 96,16 96,46 L98,108 L22,108 Z" fill={p.hair} />
       )}
@@ -118,6 +139,24 @@ export function AnimePortrait({ id, p, uid }: { id: CharacterId; p: AnimePortrai
       {id === 'rapi' && (
         <path d="M36,34 C38,14 86,16 86,34 Z" fill="#991b1b" stroke="#7f1d1d" strokeWidth="1.5" />
       )}
+      {id === 'neon' && (
+        <path d="M35,34 C37,15 84,15 84,33 Z" fill="#1e293b" stroke="#38bdf8" strokeWidth="1.4" />
+      )}
+      {id === 'klee' && (
+        <>
+          <ellipse cx="60" cy="34" rx="34" ry="9" fill="#b91c1c" stroke="#7f1d1d" strokeWidth="1.6" />
+          <path d="M34,34 C36,11 84,11 86,34 Z" fill="#dc2626" />
+          <circle cx="80" cy="27" r="5.5" fill="#fef3c7" />
+          <circle cx="80" cy="27" r="2.2" fill="#fde047" />
+        </>
+      )}
+      {id === 'zhongli' && (
+        <>
+          <polygon points="60,18 55,28 60,33 65,28" fill="#f59e0b" />
+          <circle cx="36" cy="64" r="2.6" fill="#fbbf24" />
+          <line x1="36" y1="66" x2="36" y2="75" stroke="#fde047" strokeWidth="1.8" />
+        </>
+      )}
       {id === 'erika' && (
         <path d="M36,34 Q60,20 84,34" fill="none" stroke="#f8fafc" strokeWidth="5.5" strokeDasharray="5 3" />
       )}
@@ -164,12 +203,27 @@ export function AnimePortrait({ id, p, uid }: { id: CharacterId; p: AnimePortrai
           <ellipse cx="71" cy="59" rx="5.8" ry="6.2" fill="#ffffff" />
           <ellipse cx="49.5" cy="59.5" rx="4.1" ry="5" fill={p.eye} />
           <ellipse cx="70.5" cy="59.5" rx="4.1" ry="5" fill={p.eye} />
+          {id === 'hibari' && (
+            <>
+              <ellipse cx="49.5" cy="61.5" rx="2.8" ry="2.2" fill="#fbbf24" opacity="0.88" />
+              <ellipse cx="70.5" cy="61.5" rx="2.8" ry="2.2" fill="#fbbf24" opacity="0.88" />
+            </>
+          )}
           <circle cx="49.5" cy="60" r="2" fill={id === 'hutao' ? '#fef08a' : '#09090b'} />
           <circle cx="70.5" cy="60" r="2" fill={id === 'hutao' ? '#fef08a' : '#09090b'} />
           <circle cx="51.2" cy="57.2" r="1.45" fill="#ffffff" />
           <circle cx="72.2" cy="57.2" r="1.45" fill="#ffffff" />
           <path d="M43,54.5 Q49,51.5 55,55" fill="none" stroke="#18181b" strokeWidth="1.8" strokeLinecap="round" />
           <path d="M65,55 Q71,51.5 77,54.5" fill="none" stroke="#18181b" strokeWidth="1.8" strokeLinecap="round" />
+          {p.glasses && (
+            <g>
+              <rect x="38.5" y="53" width="19.5" height="12" rx="2" fill="rgba(255,255,255,0.14)" stroke="#e2e8f0" strokeWidth="1.7" />
+              <rect x="62" y="53" width="19.5" height="12" rx="2" fill="rgba(255,255,255,0.14)" stroke="#e2e8f0" strokeWidth="1.7" />
+              <line x1="58" y1="58.5" x2="62" y2="58.5" stroke="#e2e8f0" strokeWidth="1.6" />
+              <line x1="34" y1="57" x2="38.5" y2="58" stroke="#cbd5e1" strokeWidth="1.4" />
+              <line x1="81.5" y1="58" x2="86" y2="57" stroke="#cbd5e1" strokeWidth="1.4" />
+            </g>
+          )}
         </>
       )}
 
@@ -179,14 +233,36 @@ export function AnimePortrait({ id, p, uid }: { id: CharacterId; p: AnimePortrai
           <circle cx="78" cy="66" r="1.1" fill="#9a3412" /><circle cx="74" cy="68" r="1.1" fill="#9a3412" />
         </>
       )}
+      {id === 'hibari' && (
+        <path d="M35,54 Q31,74 49,79 Q36,71 38,54 Z" fill="#271714" />
+      )}
       {p.scar && (
         <path d="M68,48 L77,67" stroke="#ef4444" strokeWidth="2.5" strokeLinecap="round" />
       )}
-      <path d="M55,74 Q60,77 65,74" fill="none" stroke="#a66253" strokeWidth="1.4" strokeLinecap="round" />
+      {id === 'hibari' ? (
+        <g>
+          <path d="M51,71 Q60,70 69,71 Q68,81 60,81 Q52,81 51,71 Z" fill="#9f1239" stroke="#18181b" strokeWidth="0.9" />
+          <path d="M52.5,71.8 Q60,71 67.5,71.8 L66.5,74.8 L53.5,74.8 Z" fill="#ffffff" />
+          <ellipse cx="60" cy="78.2" rx="4.5" ry="2.1" fill="#fb7185" />
+        </g>
+      ) : (
+        <path d="M55,74 Q60,77 65,74" fill="none" stroke="#a66253" strokeWidth="1.4" strokeLinecap="round" />
+      )}
 
       {/* 身體服裝、領飾與前緣小特效 */}
       <path d="M30,84 L90,84 L98,120 L22,120 Z" fill={p.outfit} />
       <polygon points="47,84 60,104 73,84" fill={p.accent} />
+      {id === 'hibari' && (
+        <>
+          {/* 寬鬆鮮紅連帽領 ＋ 白色襯衫翻領 ＋ 飄逸洋紅領帶 */}
+          <path d="M27,92 Q36,80 48,86 L45,100 L26,101 Z" fill="#b91c1c" />
+          <path d="M93,92 Q84,80 72,86 L75,100 L94,101 Z" fill="#b91c1c" />
+          <polygon points="48,84 55,95 60,87 65,95 72,84" fill="#ffffff" stroke="#18181b" strokeWidth="0.9" />
+          <path d="M58,90 L53,115 L45,119 L59,105 L63,90 Z" fill="#db2777" stroke="#9d174d" strokeWidth="0.8" />
+          <path d="M47,98 L47,120" stroke="#18181b" strokeWidth="2.4" />
+          <path d="M73,98 L73,120" stroke="#cbd5e1" strokeWidth="1.4" />
+        </>
+      )}
       {id === 'deku' && <rect x="42" y="80" width="36" height="8" rx="3" fill="#facc15" />}
       {id === 'josuke' && (
         <>

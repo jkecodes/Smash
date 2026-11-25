@@ -24,7 +24,7 @@ export const BAND_INSTRUMENT_IDS = new Set([
 
 function Drumsticks({ stick, accent }: { stick: string; accent: string }) {
   return (
-    <group position={[0, -0.02, 0.34]} rotation={[0.9, 0, 0]}>
+    <group position={[0, -0.26, 0.08]} rotation={[1.0, 0, 0]}>
       <mesh position={[-0.05, 0.2, 0]} rotation={[0, 0, 0.12]}><cylinderGeometry args={[0.018, 0.026, 0.62, 8]} /><meshStandardMaterial color={stick} /></mesh>
       <mesh position={[0.05, 0.2, 0]} rotation={[0, 0, -0.12]}><cylinderGeometry args={[0.018, 0.026, 0.62, 8]} /><meshStandardMaterial color={stick} /></mesh>
       <mesh position={[-0.09, 0.5, 0]}><sphereGeometry args={[0.032, 8, 8]} /><meshStandardMaterial color={accent} emissive={accent} emissiveIntensity={0.45} /></mesh>
@@ -39,7 +39,7 @@ export function BandInstrument({ id }: { id: string }) {
   if (id === 'nyamu') return <Drumsticks stick="#f472b6" accent="#a855f7" />
   if (id === 'tomori') {
     return (
-      <group position={[0, -0.02, 0.28]}>
+      <group position={[0, -0.26, 0.09]}>
         {/* 舞台麥克風 */}
         <group rotation={[0.7, 0, 0]}>
           <mesh><cylinderGeometry args={[0.026, 0.022, 0.26, 8]} /><meshStandardMaterial color="#1e293b" /></mesh>
@@ -55,7 +55,7 @@ export function BandInstrument({ id }: { id: string }) {
   }
   if (id === 'sakiko') {
     return (
-      <group position={[0, 0.02, 0.32]} rotation={[0.32, 0, 0]}>
+      <group position={[0, -0.24, 0.16]} rotation={[0.32, 0, 0]}>
         {/* 哥德黑金浮空迷你鍵盤 */}
         <mesh><boxGeometry args={[0.48, 0.06, 0.22]} /><meshStandardMaterial color="#0f172a" metalness={0.5} roughness={0.3} /></mesh>
         <mesh position={[0, 0.035, 0.01]}><boxGeometry args={[0.42, 0.02, 0.16]} /><meshStandardMaterial color="#f8fafc" emissive="#7799cc" emissiveIntensity={0.35} /></mesh>
@@ -67,7 +67,7 @@ export function BandInstrument({ id }: { id: string }) {
   const s = SPEC[id]
   if (!s) return null
   return (
-    <group position={[0, -0.02, 0.3]} rotation={[0.9, 0, 0]}>
+    <group position={[0, -0.26, 0.09]} rotation={[1.0, 0, 0]}>
       {/* 琴身 */}
       <mesh position={[0, -0.02, 0]}><boxGeometry args={[0.3, 0.34, 0.07]} /><meshStandardMaterial color={s.body} roughness={0.4} /></mesh>
       <mesh position={[0, -0.06, 0.04]}><boxGeometry args={[0.1, 0.14, 0.02]} /><meshStandardMaterial color={s.trim} /></mesh>

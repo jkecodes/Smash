@@ -449,6 +449,7 @@ if (d) {
       ...d, id, name: `${pl.name}「${label}」`,
       cooldownMs: o.cd, startupMs: o.startup, activeMs: o.active, recoveryMs: o.recovery,
       damage: pl.dmg, knockback: pl.kb, applyStatus: pl.status,
+      hitbox: undefined,
       hooks: {
         onStart(c: SkillContext) {
           const b = boostOf(c, kingMult(pl.name))
@@ -460,7 +461,7 @@ if (d) {
           c.fx({ kind: 'ring', pos: at(c, 0.3, 0.5), color: SWORD_LOOK[pl.name]?.color ?? pl.color, ttl: 360, radius: 1.5, plane: 'vertical' })
         },
         onActive(c: SkillContext) {
-          c.fx({ kind: 'text', pos: [c.caster.pos[0], c.caster.pos[1] + 1.6, 0], color: SWORD_LOOK[pl.name]?.color ?? pl.color, ttl: 900, text: `${SWORD_LOOK[pl.name]?.emoji ?? pl.emoji} ${pl.name}「${label}」` })
+          if (!id.startsWith('hakuri.side')) c.fx({ kind: 'text', pos: [c.caster.pos[0], c.caster.pos[1] + 1.6, 0], color: SWORD_LOOK[pl.name]?.color ?? pl.color, ttl: 900, text: `${SWORD_LOOK[pl.name]?.emoji ?? pl.emoji} ${pl.name}「${label}」` })
           ;(o.run ?? pl.run)(c)
         },
       },
@@ -512,7 +513,7 @@ for (const sid of ['hakuri.s1', 'hakuri.side', 'hakuri.s2']) {
       if ((zouTier[c.caster.id] ?? 0) > 0) return
       const it = held[c.caster.id] ?? MUNDANE[1]
       if (!MUNDANE.includes(it)) return
-      c.fx({ kind: 'text', pos: [c.caster.pos[0], c.caster.pos[1] + 1.6, 0], color: it.color, ttl: 700, text: `${it.emoji} ${it.name}` })
+      if (sid !== 'hakuri.side') c.fx({ kind: 'text', pos: [c.caster.pos[0], c.caster.pos[1] + 1.6, 0], color: it.color, ttl: 700, text: `${it.emoji} ${it.name}` })
       it.run({ ...c, strike: (o) => c.strike(o) })
     },
   }
@@ -524,7 +525,7 @@ for (const sid of ['hakuri.s1', 'hakuri.side', 'hakuri.s2']) {
   const u = getSkill('hakuri.ult')
   if (u) {
     Object.assign(u, {
-      name: '「藏」收容・亞空間', charge: undefined, projectile: undefined, chain: undefined, hitbox: undefined, noAim: undefined, applyStatus: undefined,
+      name: '「藏」收容・亞空間', ultStyle: 'barrage', charge: undefined, projectile: undefined, chain: undefined, hitbox: undefined, noAim: undefined, applyStatus: undefined,
       startupMs: 520, activeMs: 900, recoveryMs: 700, damage: 0, knockback: { dir: [0, 0.2, 1], base: 0, scaling: 0, hitstunMs: 0 },
       hooks: {
         onStart(c: SkillContext) {

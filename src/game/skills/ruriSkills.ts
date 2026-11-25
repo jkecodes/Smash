@@ -11,13 +11,13 @@ import type { SkillContext, Vec3 } from '../types'
  *  · 鬼火：用特招會累積，滿了身邊就會燃起環繞的鬼火——傷害、攻擊範圍提升，近戰命中會點燃，
  *    身邊的敵人會被鬼火燒到，三種特招也都變強（火更長、雷更多、冰更大）。
  */
-const FIRE_MS = 2400
-const REGEN = 0.16 // 每秒補回的火力
-const REGEN_SPIRIT = 0.3
-const DRAIN = 0.42 // 每秒消耗（噴滿約 2.4 秒）
-const DRAIN_SPIRIT = 0.26
-const SPIRIT_MS = 14000
-const LOCK_RANGE = 14 // 落雷鎖定敵人的最遠距離
+const FIRE_MS = 2600
+const REGEN = 0.25 // 每秒補回的火力（強化回復速度，更符合原作隨時吐火的體質）
+const REGEN_SPIRIT = 0.45
+const DRAIN = 0.32 // 每秒消耗（噴滿約 3.1 秒）
+const DRAIN_SPIRIT = 0.2
+const SPIRIT_MS = 18000
+const LOCK_RANGE = 18 // 落雷鎖定敵人的最遠距離
 
 const yawOf = (c: SkillContext) => Math.atan2(c.forward[0], c.forward[2])
 const at = (c: SkillContext, y: number, fwd: number): Vec3 => {
@@ -80,23 +80,35 @@ function gain(c: SkillContext, n: number) {
       if (c.scratch.tick > 0) return
       c.scratch.tick = 90
       if (power < 0.04) return // 沒火了
-      gain(c, 1.4)
+      gain(c, 2.2)
       const sk = c.caster.skill
       if (sk) {
-        sk.dmgMult = (c.scratch.baseD ?? 1) * (0.35 + 0.65 * power)
-        sk.kbMult = (c.scratch.baseK ?? 1) * (0.35 + 0.65 * power)
+        sk.dmgMult = (c.scratch.baseD ?? 1) * (0.48 + 0.68 * power)
+        sk.kbMult = (c.scratch.baseK ?? 1) * (0.45 + 0.65 * power)
         sk.hitSet.clear()
       }
-      const wide = sp ? 1.3 : 1
-      const len = (1.2 + 3.6 * power) * wide
-      c.strike({ offset: [0, 0.3, 0.9 + len * 0.5], radius: (0.55 + 0.75 * power) * wide, length: len })
+      c.def.applyStatus = power > 0.35 ? { kind: 'burn', ms: sp ? 1600 : 1100 } : undefined
+      const wide = sp ? 1.35 : 1.08
+      const len = (1.5 + 3.8 * power) * wide
+      c.strike({ offset: [0, 0.3, 0.9 + len * 0.5], radius: (0.6 + 0.8 * power) * wide, length: len })
       const hot = power > 0.5
       const col = sp ? (hot ? '#67e8f9' : '#818cf8') : hot ? '#fb923c' : '#f87171'
-      c.fx({ kind: 'beam', pos: at(c, 0.3, 0.7), yaw: yawOf(c), length: len, radius: (0.18 + 0.32 * power) * wide, color: col, ttl: 140 })
-      c.fx({ kind: 'burst', pos: at(c, 0.3, 0.7 + len), color: sp ? '#a5f3fc' : hot ? '#fde047' : '#f97316', ttl: 260, count: Math.max(2, Math.round(10 * power)), speed: 2 + 5 * power, size: 0.08 + 0.12 * power })
+      // 翻湧的龍之吐息：錐形擴散火流＋沿火舌分段竄出的火團與火星，視覺上就像真的從嘴裡噴出熊熊烈火
+      c.fx({ kind: 'beam', pos: at(c, 0.3, 0.65), yaw: yawOf(c), length: len, radius: (0.24 + 0.38 * power) * wide, color: col, ttl: 165 })
+      for (const frac of [0.35, 0.7, 1.0]) {
+        c.fx({
+          kind: 'burst',
+          pos: at(c, 0.3 + frac * 0.18 * power, 0.65 + len * frac),
+          color: sp ? (frac > 0.6 ? '#67e8f9' : '#e0f2fe') : (frac < 0.45 ? '#fef08a' : hot ? '#fb923c' : '#ef4444'),
+          ttl: 240,
+          count: Math.max(3, Math.round(7 * power)),
+          speed: 2.5 + 4.5 * power,
+          size: (0.11 + 0.14 * frac * power) * wide,
+        })
+      }
     }
     hooks.onActive = (c) => {
-      // 太快放開：噴一小口火（耗 12% 火力）
+      // 太快放開：噴一小口火球與火舌（耗 12% 火力）
       if (c.chargeRatio < 0.12) {
         const id = c.caster.id
         const f = getFuel(id)
@@ -106,7 +118,8 @@ function gain(c: SkillContext, n: number) {
         if (sk) { sk.dmgMult = (c.scratch.baseD ?? 1) * (0.5 + 0.5 * f); sk.hitSet.clear() }
         const wide = isSpirit(id) ? 1.3 : 1
         c.strike({ offset: [0, 0.3, 1.9], radius: 1.0 * wide, length: 3.2 * wide })
-        c.fx({ kind: 'beam', pos: at(c, 0.3, 0.7), yaw: yawOf(c), length: 4 * wide, radius: 0.4, color: isSpirit(id) ? '#67e8f9' : '#fb923c', ttl: 160 })
+        c.fx({ kind: 'beam', pos: at(c, 0.3, 0.65), yaw: yawOf(c), length: 3.8 * wide, radius: 0.45, color: isSpirit(id) ? '#67e8f9' : '#fb923c', ttl: 190 })
+        c.fx({ kind: 'burst', pos: at(c, 0.3, 2.2), color: isSpirit(id) ? '#a5f3fc' : '#fde047', ttl: 280, count: 14, speed: 6, size: 0.18 })
         gain(c, 3)
       }
     }
@@ -151,6 +164,7 @@ function gain(c: SkillContext, n: number) {
           for (const off of xs) {
             const x = tx + off
             c.strike({ offset: [0, ty - c.caster.pos[1], (x - c.caster.pos[0]) * fd], radius: sp ? 1.5 : 1.2 })
+            c.fx({ kind: 'summon', model: 'bolt', pos: [x, ty - 0.3, 0], color: sp ? '#67e8f9' : '#fde047', ttl: 420, size: 0.95, dir: 2 })
             c.fx({ kind: 'pillar', pos: [x, ty, 0], color: sp ? '#67e8f9' : '#fde047', ttl: 340, radius: 1.1 })
             c.fx({ kind: 'ring', pos: [x, ty - 0.4, 0], color: '#fef08a', ttl: 360, radius: 1.8 })
             c.fx({ kind: 'burst', pos: [x, ty, 0], color: '#fef9c3', ttl: 420, count: 14, speed: 6, size: 0.16 })

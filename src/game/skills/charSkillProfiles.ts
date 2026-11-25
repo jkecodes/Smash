@@ -1,4 +1,4 @@
-﻿import type { SkillContext, Vec3 } from '../types'
+import type { SkillContext, Vec3 } from '../types'
 
 export interface CharSkillProfile {
   /** 普攻啟動／收招速度倍率（<1 更快，>1 更重） */
@@ -44,7 +44,7 @@ export const CHAR_PROFILES: Record<string, CharSkillProfile> = {
   deku: { speed: 0.94, reach: 1.05, lunge: 3.6, upPop: 0.48, jabTrait: 'spark', sideSpeed: 28, sideColor: '#4ade80', upRise: 20.5 },
   bakugo: { speed: 0.9, reach: 1.05, lunge: 3.4, jabTrait: 'explode', sideSpeed: 29, sideColor: '#f97316', upRise: 21.5, downRadius: 2.6 },
   yodaka: { speed: 0.82, reach: 1.1, lunge: 3.8, upPop: 0.45, sideSpeed: 30, sideColor: '#38bdf8', upRise: 20 },
-  hibari: { speed: 0.8, reach: 1.02, lunge: 4.0, upPop: 0.48, sideSpeed: 31, sideColor: '#94a3b8', upRise: 20.5 },
+  hibari: { speed: 0.8, reach: 1.02, lunge: 4.0, upPop: 0.48, sideSpeed: 31, sideColor: '#ef4444', upRise: 20.5 },
   kaoruko: { speed: 0.98, reach: 0.95, lunge: 1.0, jabTrait: 'heal', sideSpeed: 22, sideColor: '#f9a8d4', upRise: 18 },
   rintaro: { speed: 1.08, reach: 1.15, lunge: 2.5, upPop: 0.4, sideSpeed: 24, sideColor: '#fda4af', upRise: 17.5, downRadius: 2.3 },
   akira: { speed: 0.95, reach: 1.0, lunge: -1.5, upPop: 0.55, jabTrait: 'kite', sideSpeed: 23, sideColor: '#f472b6', upRise: 18.5 },

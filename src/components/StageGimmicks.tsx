@@ -19,28 +19,23 @@ export function StageGimmickView({ stage }: { stage: StageDef }) {
     const gp = gimmickPosAt(stage, g, runtime.stageTime) // 放在會動層板上的道具／彈跳墊要跟著層板走
     if (g.kind === 'bumper' && mainRef.current) {
       bumpRef.current?.position.set(gp[0], gp[1], 0)
-      const s = 1 + Math.sin(t * 5) * 0.08
-      mainRef.current.scale.set(s, 1, s)
-    } else if (g.kind === 'portal') {
-      if (mainRef.current) mainRef.current.rotation.z = t * 2.2
-      if (subRef.current) subRef.current.rotation.z = -t * 2.2
-    } else if (g.kind === 'pickup' && mainRef.current) {
-      mainRef.current.visible = gimmickRuntime.pickupReady
-      mainRef.current.position.x = gp[0]
-      mainRef.current.position.y = gp[1] + Math.sin(t * 3.2) * 0.18
-      ringRef.current?.position.set(gp[0], gp[1] - 0.35, 0)
-      mainRef.current.rotation.y = t * 2.0
+      const pulse = gimmickRuntime.bumpPulse || 0
+      const s = 1 + Math.sin(t * 5) * 0.08 + pulse * 0.38
+      const sy = 1 + pulse * 0.55
+      mainRef.current.scale.set(s, sy, s)
     } else if (g.kind === 'hazard') {
       if (mainRef.current) {
-        mainRef.current.visible = gimmickRuntime.hazardState !== 'idle'
+        mainRef.current.visible = gimmickRuntime.hazardState === 'active' || (g.mode === 'pull' && gimmickRuntime.hazardState === 'warn')
         mainRef.current.position.set(gimmickRuntime.hazardPos[0], gimmickRuntime.hazardPos[1], 0)
-        mainRef.current.rotation.z = t * 3.5
-        mainRef.current.rotation.y = t * 2.0
+        const sc = g.mode === 'pull' && gimmickRuntime.hazardState === 'warn' ? 0.45 + Math.sin(t * 18) * 0.12 : 1
+        mainRef.current.scale.setScalar(sc)
+        mainRef.current.rotation.z = t * 3.8
+        mainRef.current.rotation.y = t * 2.4
       }
       if (warnRef.current) {
-        warnRef.current.visible = g.mode === 'bomb' && gimmickRuntime.hazardState === 'warn'
-        warnRef.current.position.set(gimmickRuntime.hazardPos[0], Math.max(0.08, gimmickRuntime.hazardPos[1] - 0.5), 0)
-        const pulse = 0.8 + Math.sin(t * 16) * 0.25
+        warnRef.current.visible = (g.mode === 'bomb' || g.mode === 'pull') && gimmickRuntime.hazardState === 'warn'
+        warnRef.current.position.set(gimmickRuntime.hazardPos[0], g.mode === 'pull' ? gimmickRuntime.hazardPos[1] : Math.max(0.08, gimmickRuntime.hazardPos[1] - 0.5), 0)
+        const pulse = 0.82 + Math.sin(t * 18) * 0.24
         warnRef.current.scale.set(pulse, pulse, 1)
       }
     } else if (g.kind === 'wind' && mainRef.current) {
@@ -57,7 +52,7 @@ export function StageGimmickView({ stage }: { stage: StageDef }) {
     }
   })
 
-  if (!g) return null
+  if (!g || g.kind === 'pickup' || g.kind === 'portal') return null
 
   if (g.kind === 'bumper') {
     return (
@@ -81,67 +76,6 @@ export function StageGimmickView({ stage }: { stage: StageDef }) {
           </mesh>
         </group>
       </group>
-    )
-  }
-
-  if (g.kind === 'portal') {
-    const posB = g.pos2 ?? [-g.pos[0], g.pos[1]]
-    return (
-      <>
-        <group ref={mainRef} position={[g.pos[0], g.pos[1], 0]}>
-          <mesh>
-            <torusGeometry args={[g.radius * 0.88, 0.1, 10, 24]} />
-            <meshBasicMaterial color={g.color} />
-          </mesh>
-          <mesh rotation={[0.45, 0, 0]}>
-            <torusGeometry args={[g.radius * 0.64, 0.05, 8, 20]} />
-            <meshBasicMaterial color="#ffffff" transparent opacity={0.75} />
-          </mesh>
-          <mesh>
-            <circleGeometry args={[g.radius * 0.78, 24]} />
-            <meshBasicMaterial color={g.color} transparent opacity={0.36} side={THREE.DoubleSide} />
-          </mesh>
-        </group>
-        <group ref={subRef} position={[posB[0], posB[1], 0]}>
-          <mesh>
-            <torusGeometry args={[g.radius * 0.88, 0.1, 10, 24]} />
-            <meshBasicMaterial color={g.color} />
-          </mesh>
-          <mesh rotation={[-0.45, 0, 0]}>
-            <torusGeometry args={[g.radius * 0.64, 0.05, 8, 20]} />
-            <meshBasicMaterial color="#ffffff" transparent opacity={0.75} />
-          </mesh>
-          <mesh>
-            <circleGeometry args={[g.radius * 0.78, 24]} />
-            <meshBasicMaterial color={g.color} transparent opacity={0.36} side={THREE.DoubleSide} />
-          </mesh>
-        </group>
-      </>
-    )
-  }
-
-  if (g.kind === 'pickup') {
-    return (
-      <>
-        <mesh ref={ringRef} position={[g.pos[0], g.pos[1] - 0.35, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[g.radius * 0.55, g.radius * 0.9, 24]} />
-          <meshBasicMaterial color={g.color} transparent opacity={0.45} side={THREE.DoubleSide} />
-        </mesh>
-        <mesh position={[g.pos[0], g.pos[1] + 0.15, 0]}>
-          <cylinderGeometry args={[g.radius * 0.45, g.radius * 0.65, 1.1, 16, 1, true]} />
-          <meshBasicMaterial color={g.color} transparent opacity={0.14} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} depthWrite={false} />
-        </mesh>
-        <group ref={mainRef} position={[g.pos[0], g.pos[1], 0]}>
-          <mesh>
-            <octahedronGeometry args={[g.radius * 0.65, 0]} />
-            <meshStandardMaterial color={g.color} emissive={g.color} emissiveIntensity={0.85} />
-          </mesh>
-          <mesh rotation={[0.55, 0.3, 0]}>
-            <torusGeometry args={[g.radius * 0.85, 0.045, 8, 20]} />
-            <meshBasicMaterial color="#ffffff" transparent opacity={0.8} />
-          </mesh>
-        </group>
-      </>
     )
   }
 

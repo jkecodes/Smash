@@ -1,4 +1,7 @@
+import { create } from 'zustand'
 import { useGameStore } from './store'
+import { useNetStore } from './net'
+import { useLangStore } from './i18n'
 import { ALL_FIGHTER_IDS, type Btn, type FighterId } from './types'
 
 type Map_ = Record<'left' | 'right' | 'up' | 'down' | Btn, string[]>
@@ -9,9 +12,9 @@ const emptyKeyMap = (): Map_ => ({
 const KEYMAP: Record<FighterId, Map_> = {
   p1: {
     left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'],
-    jump: ['Space', 'KeyW'], attack: ['KeyJ'], skill1: ['KeyK'], skill2: [], ult: ['KeyI'], shield: ['ShiftLeft', 'KeyO'], grab: ['KeyE'],
+    jump: ['Space', 'KeyW'], attack: ['ArrowLeft'], skill1: ['ArrowDown'], skill2: [], ult: [], shield: ['ShiftLeft', 'ArrowUp'], grab: ['ArrowRight'],
   },
-  p2: emptyKeyMap(), // 鍵盤只給 P1（WASD＋JKIO）；其他玩家用手把
+  p2: emptyKeyMap(), // 鍵盤只給 P1（WASD＋方向鍵）；其他玩家用手把
   p3: emptyKeyMap(),
   p4: emptyKeyMap(),
   p5: emptyKeyMap(),
@@ -19,6 +22,68 @@ const KEYMAP: Record<FighterId, Map_> = {
   p7: emptyKeyMap(),
   p8: emptyKeyMap(),
 }
+// ---- 鍵盤按鍵綁定（只有 P1 用鍵盤）：可在設定裡改，存在 localStorage ----
+export type KeyAction = 'left' | 'right' | 'up' | 'down' | 'jump' | 'attack' | 'skill1' | 'shield' | 'grab'
+export const KEY_ACTIONS: { id: KeyAction; label: string }[] = [
+  { id: 'left', label: '向左' }, { id: 'right', label: '向右' }, { id: 'up', label: '向上' }, { id: 'down', label: '向下／穿台' },
+  { id: 'jump', label: '跳躍' }, { id: 'attack', label: '普攻' }, { id: 'skill1', label: '特招' },
+  { id: 'shield', label: '防禦' }, { id: 'grab', label: '抓取' },
+]
+export const KEYBIND_KEY = 'smash.keybinds.v2'
+const DEFAULT_P1: Map_ = { ...KEYMAP.p1 }
+export const prevent = new Set<string>()
+export const emitControlsUpdated = () => {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('smash-controls-updated'))
+}
+const rebuildPrevent = () => {
+  prevent.clear()
+  for (const c of Object.values(KEYMAP).flatMap((m) => Object.values(m).flat())) prevent.add(c)
+}
+export function applyKeyBinds(custom: Partial<Record<KeyAction, string>>) {
+  const m: Map_ = { ...DEFAULT_P1 }
+  for (const a of KEY_ACTIONS) { const c = custom[a.id]; if (c) m[a.id] = [c] }
+  KEYMAP.p1 = m
+  rebuildPrevent()
+}
+export function getKeyBinds(): Partial<Record<KeyAction, string[]>> { return KEYMAP.p1 }
+export function getCustomKeyBinds(): Partial<Record<KeyAction, string>> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEYBIND_KEY) ?? '{}')
+    return raw && typeof raw === 'object' ? (raw as Partial<Record<KeyAction, string>>) : {}
+  } catch { return {} }
+}
+export function setCustomKeyBinds(custom: Partial<Record<KeyAction, string>>) {
+  const clean: Partial<Record<KeyAction, string>> = {}
+  for (const a of KEY_ACTIONS) {
+    const v = custom[a.id]
+    if (typeof v === 'string' && v) clean[a.id] = v
+  }
+  try { localStorage.setItem(KEYBIND_KEY, JSON.stringify(clean)) } catch { /* ignore */ }
+  applyKeyBinds(clean)
+  emitControlsUpdated()
+}
+export function setKeyBind(a: KeyAction, code: string) {
+  let cur: Partial<Record<KeyAction, string>> = getCustomKeyBinds()
+  // 同一顆鍵不可同時綁兩個動作：把別的動作原本的綁定換成這個動作的舊鍵（互換）
+  const old = KEYMAP.p1[a]?.[0]
+  for (const x of KEY_ACTIONS) if (x.id !== a && KEYMAP.p1[x.id]?.includes(code)) { if (old) cur[x.id] = old; else delete cur[x.id] }
+  cur[a] = code
+  setCustomKeyBinds(cur)
+}
+export function resetKeyBinds() { try { localStorage.removeItem(KEYBIND_KEY) } catch { /* ignore */ } applyKeyBinds({}); emitControlsUpdated() }
+export function keyLabel(code: string): string {
+  if (code.startsWith('Key')) return code.slice(3)
+  if (code.startsWith('Digit')) return code.slice(5)
+  const lang = useLangStore.getState().lang
+  const m: Record<string, string> = lang === 'ja'
+    ? { Space: 'スペース', ShiftLeft: '左Shift', ShiftRight: '右Shift', ControlLeft: '左Ctrl', ControlRight: '右Ctrl', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Period: '.', Comma: ',', Slash: '/', Semicolon: ';', Quote: "'", Enter: 'Enter', Tab: 'Tab' }
+    : lang === 'en'
+      ? { Space: 'Space', ShiftLeft: 'L-Shift', ShiftRight: 'R-Shift', ControlLeft: 'L-Ctrl', ControlRight: 'R-Ctrl', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Period: '.', Comma: ',', Slash: '/', Semicolon: ';', Quote: "'", Enter: 'Enter', Tab: 'Tab' }
+      : { Space: '空白鍵', ShiftLeft: '左Shift', ShiftRight: '右Shift', ControlLeft: '左Ctrl', ControlRight: '右Ctrl', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Period: '.', Comma: ',', Slash: '/', Semicolon: ';', Quote: "'", Enter: 'Enter', Tab: 'Tab' }
+  return m[code] ?? code
+}
+try { applyKeyBinds(JSON.parse(localStorage.getItem(KEYBIND_KEY) ?? '{}')) } catch { rebuildPrevent() }
+
 const KEY_FALLBACK: Record<string, string> = {
   a: 'KeyA', d: 'KeyD', w: 'KeyW', s: 'KeyS',
   j: 'KeyJ', k: 'KeyK', l: 'KeyL', i: 'KeyI', o: 'KeyO', e: 'KeyE',
@@ -40,7 +105,6 @@ const keys = new Set<string>()
 const justPressedKeys = new Set<string>()
 export const debugKeys = { toggle: false, giveUlt: false, pause: false }
 if (typeof window !== 'undefined') {
-  const prevent = new Set(Object.values(KEYMAP).flatMap((m) => Object.values(m).flat()))
   const resolveCode = (e: KeyboardEvent): string => {
     if (e.code) return e.code
     if (e.key === 'Shift') return e.location === 2 ? 'ShiftRight' : 'ShiftLeft'
@@ -55,8 +119,6 @@ if (typeof window !== 'undefined') {
     if (prevent.has(code) || code === 'Escape' || e.key === 'Shift') e.preventDefault()
     // Esc 由 HUD 的 usePauseControl（capture 階段）直接切換暫停；這裡若也設旗標，會被輪詢再切換一次＝按一下又立刻取消暫停
     if (code === 'KeyP' && !e.repeat) debugKeys.pause = true
-    if (code === 'KeyH' && !e.repeat) debugKeys.toggle = true
-    if (code === 'KeyU' && !e.repeat) debugKeys.giveUlt = true // 測試用：雙方立即獲得大招
     if (code) {
       keys.add(code)
       if (!e.repeat) justPressedKeys.add(code)
@@ -75,7 +137,31 @@ if (typeof window !== 'undefined') {
       keys.delete('ShiftRight')
     }
   })
-  window.addEventListener('blur', () => { keys.clear(); justPressedKeys.clear() })
+  const resetAllInputState = () => {
+    keys.clear()
+    justPressedKeys.clear()
+    for (const id of ALL_FIGHTER_IDS) {
+      for (const b of BTNS) prev[id][b] = false
+      menuPrev[id] = { dx: 0, dy: 0, ok: false, bk: false, a: false, b: false }
+    }
+    padPrev.clear()
+  }
+  window.addEventListener('blur', resetAllInputState)
+  window.addEventListener('focus', () => {
+    resetAllInputState()
+    // 切回遊戲視窗時，若正在對戰中，把殘留在按鈕／輸入框的焦點移開，避免鍵盤與手把被吃掉
+    const g = useGameStore.getState()
+    if (g.phase === 'playing' && !g.paused && document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
+      document.activeElement.blur()
+    }
+  })
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) resetAllInputState()
+    else {
+      resetAllInputState()
+      window.focus()
+    }
+  })
 }
 
 export interface InputFrame {
@@ -97,11 +183,11 @@ function radial(x: number, y: number): [number, number] {
  * 誰先動誰就是 P1：先按鍵盤 → 鍵盤是 P1、手把從 P2 開始；先動手把 → 第 1 支手把就是 P1（鍵盤也可操作 P1）。
  */
 // macOS 裝了 Razer 驅動（Synapse）時，同一支手把會多出一個「Razer DriverKit Virtual…」的虛擬手把，
-// 變成一支手把出現兩個。有其他真手把時，把這種虛擬手把從 getGamepads() 隱藏（位置保留成 null，索引不變）。
+// 變成一支手把出現兩個。只過濾 macOS Razer DriverKit，不隱藏 Windows 的 Steam/DS4Windows 虛擬手把。
 if (typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function' && !(navigator as any).__padFilter) {
   const orig = navigator.getGamepads.bind(navigator)
-  const isVirtual = (p: Gamepad | null) => !!p && /driverkit|virtual/i.test(p.id)
-  ;(navigator as any).__padFilter = true
+  const isVirtual = (p: Gamepad | null) => !!p && /driverkit/i.test(p.id)
+    ; (navigator as any).__padFilter = true
   navigator.getGamepads = () => {
     const all = orig()
     const hasReal = all.some((p) => !!p && p.connected && !isVirtual(p))
@@ -110,13 +196,38 @@ if (typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'functi
 }
 let kbFirst = false
 let padSeen = false
-export const padSlotOffset = () => (kbFirst ? 1 : 0)
+export const padSlotOffset = () => {
+  const n = connected().length
+  if (n > 0) {
+    const net = useNetStore.getState()
+    // 線上房客端只控制自己的單一角色，手把永遠配給本機第 1 格（offset = 0）
+    if (net.role === 'guest') return 0
+    const st = useGameStore.getState()
+    const active = ALL_FIGHTER_IDS.slice(0, st.playerCount)
+    // 只計算「本機」真人玩家人數（排除線上遠端房客），避免朋友一進房就把房主的手把從 P1 擠成 P2！
+    const localHumans = active.filter((id) => st.cpu[id] === 0 && !(net.role === 'host' && net.guests.includes(id))).length
+    // 本機真人玩家比手把多（例如單機雙人 P1 鍵盤＋P2 手把），手把才從 P2 起算
+    if (localHumans > n) return 1
+    // 每位本機真人玩家都夠配一支手把 → 手把直接從 P1 開始
+    if (localHumans >= 2 && n >= localHumans) return 0
+    // 單機時若只有 P2 是本機玩家（P1 是電腦），手把配給 P2
+    if (localHumans === 1 && st.cpu.p1 > 0 && st.cpu.p2 === 0 && !(net.role === 'host' && net.guests.includes('p2'))) return 1
+    // 線上房主只有本機 P1 一位真人時，手把穩穩留在 P1（不受開房／搜尋打字誤觸鍵盤影響）
+    if (net.role === 'host' && localHumans <= 1) return 0
+  }
+  return kbFirst ? 1 : 0
+}
 if (typeof window !== 'undefined') {
-  window.addEventListener('keydown', () => { lastKbAt = performance.now(); if (!padSeen) kbFirst = true })
+  window.addEventListener('keydown', (e) => {
+    lastKbAt = performance.now()
+    // 只有按下實際操作鍵（非 Esc / Alt / Tab / F11 等系統鍵）才視為鍵盤 P1
+    if (prevent.has(e.code)) kbFirst = true
+  })
   setInterval(() => {
     if (padSeen || kbFirst || !navigator.getGamepads) return
     for (const p of navigator.getGamepads()) {
-      if (p?.connected && (p.buttons.some((b) => b.pressed) || p.axes.some((a) => Math.abs(a) > 0.6))) { padSeen = true; return }
+      const stickAxes = p?.mapping === 'standard' ? 4 : 2
+      if (p?.connected && (p.buttons.some((b) => b.pressed) || p.axes.slice(0, stickAxes).some((a) => Math.abs(a) > 0.6))) { padSeen = true; return }
     }
   }, 100)
 }
@@ -125,14 +236,37 @@ if (typeof window !== 'undefined') {
  * 手動手把配對（像 Switch 的「在要使用的手把上按 L+R」）：slot 索引（0=P1）→ 手把在 getGamepads() 中的位置。
  * null ＝ 沒有手動設定，走自動分配。
  */
-let manualAssign: Record<number, number> | null = null
+const MANUAL_ASSIGN_KEY = 'smash.manualAssign.v1'
+let manualAssign: Record<number, number> | null = (() => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(MANUAL_ASSIGN_KEY) ?? 'null')
+    if (!raw || typeof raw !== 'object') return null
+    const clean: Record<number, number> = {}
+    for (const [k, v] of Object.entries(raw)) {
+      const ki = Number(k), vi = Number(v)
+      if (Number.isInteger(ki) && Number.isInteger(vi)) clean[ki] = vi
+    }
+    return Object.keys(clean).length ? clean : null
+  } catch { return null }
+})()
+let draftAssign: Record<number, number> | null = null
 export const getManualAssign = () => manualAssign
-export const setManualAssign = (m: Record<number, number> | null) => { manualAssign = m && Object.keys(m).length ? { ...m } : null }
+export const setManualAssign = (m: Record<number, number> | null) => {
+  manualAssign = m && Object.keys(m).length ? { ...m } : null
+  try {
+    if (manualAssign) localStorage.setItem(MANUAL_ASSIGN_KEY, JSON.stringify(manualAssign))
+    else localStorage.removeItem(MANUAL_ASSIGN_KEY)
+  } catch { /* ignore */ }
+  emitControlsUpdated()
+}
+/** 手把配對畫面開啟中的即時預覽配對表：只讓畫面上已配對的 P1、P2… 對應各自游標 */
+export const setDraftAssign = (m: Record<number, number> | null) => { draftAssign = m ? { ...m } : null }
 const connected = (): Gamepad[] => (typeof navigator === 'undefined' || !navigator.getGamepads ? [] : [...navigator.getGamepads()].filter((p): p is Gamepad => !!p && p.connected))
 /** 某支手把（getGamepads 的位置）對應第幾位玩家（1 起算）；沒配對回傳 null */
 export function padSlotOf(gamepadIndex: number): number | null {
-  if (manualAssign) {
-    for (const [slot, gi] of Object.entries(manualAssign)) if (gi === gamepadIndex) return Number(slot) + 1
+  const table = draftAssign ?? manualAssign
+  if (table) {
+    for (const [slot, gi] of Object.entries(table)) if (gi === gamepadIndex) return Number(slot) + 1
     return null
   }
   const i = connected().findIndex((p) => p.index === gamepadIndex)
@@ -153,6 +287,43 @@ export function connectedPadCount(): number {
   if (typeof navigator === 'undefined' || !navigator.getGamepads) return 0
   return [...navigator.getGamepads()].filter((p) => p && p.connected).length
 }
+/** 手把震動開關（依玩家 P1～P8 分別設定，預設皆開，存在這台裝置） */
+export const RUMBLE_KEY = 'smash.rumble.v1'
+export const RUMBLE_PER_PAD_KEY = 'smash.rumble.perPad.v1'
+const loadPerPadRumble = (): Partial<Record<FighterId, boolean>> => {
+  try { return JSON.parse(localStorage.getItem(RUMBLE_PER_PAD_KEY) ?? '{}') as Partial<Record<FighterId, boolean>> } catch { return {} }
+}
+export const useRumbleStore = create<{
+  on: boolean
+  perPad: Partial<Record<FighterId, boolean>>
+  setOn: (v: boolean) => void
+  isPadOn: (id: FighterId) => boolean
+  setPadOn: (id: FighterId, v: boolean) => void
+  replaceAll: (on: boolean, perPad: Partial<Record<FighterId, boolean>>) => void
+}>((set, get) => ({
+  on: (() => { try { return localStorage.getItem(RUMBLE_KEY) !== '0' } catch { return true } })(),
+  perPad: loadPerPadRumble(),
+  setOn: (on) => {
+    try { localStorage.setItem(RUMBLE_KEY, on ? '1' : '0') } catch { /* ignore */ }
+    set({ on })
+    if (!on) stopAllRumble()
+  },
+  isPadOn: (id) => get().perPad[id] ?? get().on,
+  setPadOn: (id, v) => {
+    const next = { ...get().perPad, [id]: v }
+    try { localStorage.setItem(RUMBLE_PER_PAD_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+    set({ perPad: next })
+    if (!v) stopAllRumble()
+  },
+  replaceAll: (on, perPad) => {
+    try {
+      localStorage.setItem(RUMBLE_KEY, on ? '1' : '0')
+      localStorage.setItem(RUMBLE_PER_PAD_KEY, JSON.stringify(perPad))
+    } catch { /* ignore */ }
+    set({ on, perPad })
+    if (!on) stopAllRumble()
+  },
+}))
 const rumbleTimers: Record<string, ReturnType<typeof setTimeout>> = {}
 let rumbleActive = false
 /** 強制停止所有手把震動（對戰結束／暫停／保險定時停止） */
@@ -167,34 +338,42 @@ export function stopAllRumble() {
   for (const pad of navigator.getGamepads()) {
     const act = (pad as any)?.vibrationActuator
     if (!act) continue
-    act.reset?.().catch?.(() => {})
-    act.playEffect?.('dual-rumble', { duration: 1, strongMagnitude: 0, weakMagnitude: 0 }).catch?.(() => {})
+    act.reset?.().catch?.(() => { })
+    act.playEffect?.('dual-rumble', { duration: 1, strongMagnitude: 0, weakMagnitude: 0 }).catch?.(() => { })
   }
 }
-/** 手把震動（受擊回饋，附帶保險停止計時器避免部分手把驅動持續震動） */
+/** 手把震動（受擊回饋，依該玩家設定，支援 vibrationActuator 與 hapticActuators，附帶保險停止計時器） */
 export function rumble(id: FighterId, strength: number, ms = 120) {
   const gs = useGameStore.getState()
+  if (!useRumbleStore.getState().isPadOn(id)) return
   if (gs.phase !== 'playing' || gs.paused || gs.cpu[id] > 0) return
   const pad: any = padFor(id)
-  const act = pad?.vibrationActuator
-  if (!act?.playEffect) return
-  const m = Math.min(1, Math.max(0, Number.isFinite(strength) ? strength : 0))
-  const dur = Math.min(400, Math.max(30, Math.round(Number.isFinite(ms) ? ms : 120)))
+  if (!pad) return
+  const act = pad.vibrationActuator
+  const hap = pad.hapticActuators?.[0]
+  if (!act?.playEffect && !hap?.pulse) return
+  const m = Math.min(1, Math.max(0.45, Number.isFinite(strength) ? strength : 0)) // 太弱的震動多數手把感覺不到，設下限
+  const dur = Math.min(400, Math.max(80, Math.round(Number.isFinite(ms) ? ms : 120)))
   if (rumbleTimers[id]) clearTimeout(rumbleTimers[id])
   rumbleActive = true
-  act.playEffect('dual-rumble', { duration: dur, strongMagnitude: m, weakMagnitude: m * 0.7 }).catch?.(() => {})
-  rumbleTimers[id] = setTimeout(() => {
-    delete rumbleTimers[id]
-    act.reset?.().catch?.(() => {})
-    act.playEffect?.('dual-rumble', { duration: 1, strongMagnitude: 0, weakMagnitude: 0 }).catch?.(() => {})
-  }, dur + 20)
+  if (act?.playEffect) {
+    const type = Array.isArray(act.effects) && !act.effects.includes('dual-rumble') && act.effects[0] ? act.effects[0] : 'dual-rumble'
+    act.playEffect(type, { startDelay: 0, duration: dur, strongMagnitude: m, weakMagnitude: m * 0.7 }).catch?.(() => { })
+    rumbleTimers[id] = setTimeout(() => {
+      delete rumbleTimers[id]
+      act.reset?.().catch?.(() => { })
+      act.playEffect?.(type, { startDelay: 0, duration: 1, strongMagnitude: 0, weakMagnitude: 0 }).catch?.(() => { })
+    }, dur + 20)
+  } else if (hap?.pulse) {
+    hap.pulse(m, dur).catch?.(() => { })
+  }
 }
 /** 選單用：回傳該玩家手把的「邊緣觸發」操作（左右 dx、上下 dy：上為 -1） */
-const menuPrev = Object.fromEntries(ALL_FIGHTER_IDS.map((id) => [id, { dx: 0, dy: 0, ok: false, bk: false }])) as Record<FighterId, { dx: number; dy: number; ok: boolean; bk: boolean }>
-export function readMenuPad(id: FighterId, legacyConfirm = false): { dx: number; dy: number; confirm: boolean; back: boolean } {
+const menuPrev = Object.fromEntries(ALL_FIGHTER_IDS.map((id) => [id, { dx: 0, dy: 0, ok: false, bk: false, a: false, b: false }])) as Record<FighterId, { dx: number; dy: number; ok: boolean; bk: boolean; a: boolean; b: boolean }>
+export function readMenuPad(id: FighterId, legacyConfirm = false, splitAB = false): { dx: number; dy: number; confirm: boolean; back: boolean; a: boolean; b: boolean } {
   const pad = padFor(id)
-  if (!pad) return { dx: 0, dy: 0, confirm: false, back: false }
-  const [ax, ay] = radial(pad.axes[0] ?? 0, pad.axes[1] ?? 0)
+  if (!pad) return { dx: 0, dy: 0, confirm: false, back: false, a: false, b: false }
+  const [ax, ay] = readPadStick(pad)
   let dx = ax > 0.6 ? 1 : ax < -0.6 ? -1 : 0
   let dy = ay > 0.6 ? 1 : ay < -0.6 ? -1 : 0
   if (Math.abs(ax) > Math.abs(ay)) dy = 0
@@ -204,11 +383,13 @@ export function readMenuPad(id: FighterId, legacyConfirm = false): { dx: number;
   if (pad.buttons[12]?.pressed) dy = -1
   if (pad.buttons[13]?.pressed) dy = 1
   // A（按鈕 0）＝上一步；B（按鈕 1）＝選擇（由虛擬游標點擊處理，避免重複觸發）；Start＝確認
-  const ok = !!(pad.buttons[9]?.pressed || (legacyConfirm && (pad.buttons[0]?.pressed || pad.buttons[1]?.pressed)))
+  const ok = !!(pad.buttons[9]?.pressed || (legacyConfirm && !splitAB && (pad.buttons[0]?.pressed || pad.buttons[1]?.pressed)))
+  const ha = splitAB && !!pad.buttons[0]?.pressed
+  const hb = splitAB && !!pad.buttons[1]?.pressed
   const bk = !legacyConfirm && !!pad.buttons[0]?.pressed
   const p = menuPrev[id]
-  const out = { dx: dx !== p.dx ? dx : 0, dy: dy !== p.dy ? dy : 0, confirm: ok && !p.ok, back: bk && !p.bk }
-  menuPrev[id] = { dx, dy, ok, bk }
+  const out = { dx: dx !== p.dx ? dx : 0, dy: dy !== p.dy ? dy : 0, confirm: ok && !p.ok, back: bk && !p.bk, a: ha && !p.a, b: hb && !p.b }
+  menuPrev[id] = { dx, dy, ok, bk, a: ha, b: hb }
   return out
 }
 const anyKey = (list: string[]) => list.some((c) => keys.has(c))
@@ -225,6 +406,9 @@ export function readInput(id: FighterId): InputFrame {
   let moveY = (anyKey(m.up) ? 1 : 0) - (anyKey(m.down) ? 1 : 0)
   const held = {} as Record<Btn, boolean>
   for (const b of BTNS) held[b] = anyKey(m[b])
+  // 鍵盤的大招併入特招鍵（K）：大招可用時，按特招鍵＝放大招（跟手機版一樣）
+  const kbUltMerge = !!useGameStore.getState().fighters[id]?.ultReady && held.skill1
+  if (kbUltMerge) { held.ult = true; held.skill1 = false }
   // 若另一位玩家是電腦，左右 Shift 皆可作為本機玩家的防禦／閃避鍵
   const cpu = useGameStore.getState().cpu
   if (id === 'p1' && cpu.p2 > 0 && keys.has('ShiftRight')) held.shield = true
@@ -233,18 +417,26 @@ export function readInput(id: FighterId): InputFrame {
   if (pad) {
     const map = loadMap(pad)
     const std = pad.mapping === 'standard'
+    const pid = pad.id.toLowerCase()
+    const singleJoyCon = /057e.*200[67]|200[67].*057e|joy-?con\s*\([lr]\)/i.test(pid)
     let sx = pad.axes[0] ?? 0, sy = pad.axes[1] ?? 0 // sy：向下為正
     if (map.ax) sx = -(pad.axes[map.ax.i] ?? 0) * map.ax.s
     if (map.ay) sy = -(pad.axes[map.ay.i] ?? 0) * map.ay.s
-    const [ax, ay] = radial(sx, sy)
+    let [ax, ay] = radial(sx, sy)
+    // 若只有右搖桿有輸入（例如單支 Joy-Con (R) 或改用右搖桿操控），自動接手移動
+    if (ax === 0 && ay === 0 && std && !map.ax && !map.ay) {
+      ;[ax, ay] = radial(pad.axes[2] ?? 0, pad.axes[3] ?? 0)
+    }
     if (ax !== 0) moveX = ax
     if (ay < -0.7) moveY = 1 // 搖桿上推 = 跳（大亂鬥 tap jump）
     if (ay > 0.5) moveY = -ay
-    if (pad.buttons[14]?.pressed) moveX = -1
-    if (pad.buttons[15]?.pressed) moveX = 1
-    if (pad.buttons[12]?.pressed) moveY = 1
-    if (pad.buttons[13]?.pressed) moveY = -1
-    if (!std && !map.ax) { // 非標準手把（如單支 Joy-Con）：方向鍵常以 axes[9] 的 hat 值回報
+    if (!singleJoyCon) {
+      if (pad.buttons[14]?.pressed) moveX = -1
+      if (pad.buttons[15]?.pressed) moveX = 1
+      if (pad.buttons[12]?.pressed) moveY = 1
+      if (pad.buttons[13]?.pressed) moveY = -1
+    }
+    if (!map.ax) { // 非標準手把（如單支 Joy-Con）：方向鍵常以 axes[9] 的 hat 值回報
       const h = hatDir(pad)
       if (h >= 0) {
         if ([1, 2, 3].includes(h)) moveX = 1
@@ -255,12 +447,21 @@ export function readInput(id: FighterId): InputFrame {
     }
     for (const b of BTNS) {
       const custom = map.btn?.[b]
-      const idxs = custom !== undefined ? [custom] : PAD_BTN[b]
+      // 單支 Joy-Con 橫拿（比照任天堂大亂鬥配置）：SL(4)=抓人、SR(5)=防禦／閃避
+      const defaultIdxs = singleJoyCon
+        ? (b === 'shield' ? [5, 6, 7, 14, 15] : b === 'grab' ? [4] : PAD_BTN[b])
+        : PAD_BTN[b]
+      const idxs = custom !== undefined ? [custom] : defaultIdxs
       if (idxs.some((i) => pad.buttons[i]?.pressed || (pad.buttons[i]?.value ?? 0) > 0.25)) held[b] = true
     }
     // 無論是否自訂按鍵，手把 Left Trigger (6) 與 Right Trigger (7) 皆可觸發防禦
     if (pad.buttons[6]?.pressed || (pad.buttons[6]?.value ?? 0) > 0.25 || pad.buttons[7]?.pressed || (pad.buttons[7]?.value ?? 0) > 0.25) {
       held.shield = true
+    }
+    // 單支 Joy-Con 大招就緒時，按特招鍵也能直接放大招（不必硬壓小搖桿）
+    if (singleJoyCon && !!useGameStore.getState().fighters[id]?.ultReady && held.skill1) {
+      held.ult = true
+      held.skill1 = false
     }
     if (moveY > 0.7) held.jump = true
   }
@@ -276,6 +477,9 @@ export function readInput(id: FighterId): InputFrame {
     pressed[b] = (held[b] && !prev[id][b]) || tapped
     prev[id][b] = held[b]
     for (const c of m[b]) justPressedKeys.delete(c)
+  }
+  if (kbUltMerge && m.skill1.some((c) => keys.has(c))) { // 特招鍵這一下按下去 = 大招這一下，不要同時當成特招
+    if (pressed.skill1) { pressed.ult = true; pressed.skill1 = false }
   }
   return { moveX: Math.max(-1, Math.min(1, moveX)), moveY, held, pressed }
 }
@@ -294,22 +498,79 @@ export interface PadMap {
   ay?: { i: number; s: number }
   btn?: Partial<Record<Btn, number>>
 }
-const MAP_PREFIX = 'smash.padmap:'
+export const MAP_PREFIX = 'smash.padmap:'
 export function loadMap(pad: Gamepad): PadMap {
   try { return JSON.parse(localStorage.getItem(MAP_PREFIX + pad.id) ?? '{}') as PadMap } catch { return {} }
 }
 export function saveMap(pad: Gamepad, m: PadMap) {
   try { localStorage.setItem(MAP_PREFIX + pad.id, JSON.stringify(m)) } catch { /* ignore */ }
+  emitControlsUpdated()
 }
 export function clearMap(pad: Gamepad) {
   try { localStorage.removeItem(MAP_PREFIX + pad.id) } catch { /* ignore */ }
+  emitControlsUpdated()
+}
+export function getAllSavedPadMaps(): Record<string, PadMap> {
+  const out: Record<string, PadMap> = {}
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (!k || !k.startsWith(MAP_PREFIX)) continue
+      const pid = k.slice(MAP_PREFIX.length)
+      const val = JSON.parse(localStorage.getItem(k) ?? '{}') as PadMap
+      if (val && typeof val === 'object') out[pid] = val
+    }
+  } catch { /* ignore */ }
+  return out
+}
+export function setAllSavedPadMaps(maps: Record<string, PadMap>) {
+  try {
+    const existing: string[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (k?.startsWith(MAP_PREFIX)) existing.push(k)
+    }
+    for (const k of existing) localStorage.removeItem(k)
+    for (const [pid, m] of Object.entries(maps)) {
+      if (pid && m && typeof m === 'object') localStorage.setItem(MAP_PREFIX + pid, JSON.stringify(m))
+    }
+  } catch { /* ignore */ }
+  emitControlsUpdated()
 }
 /** 非標準手把的 hat 方向：0=上 1=右上 2=右 3=右下 4=下 5=左下 6=左 7=左上，-1=無 */
 function hatDir(pad: Gamepad): number {
   if (pad.axes.length < 10) return -1
   const h = pad.axes[9]
-  if (h === undefined || h > 1.1) return -1
+  if (h === undefined || h < -1.1 || h > 1.1) return -1
   return Math.round((h + 1) * 3.5)
+}
+/** 讀取手把主搖桿（相容標準手把 axes[0..1]、自訂軸、以及單支 Joy-Con 的 axes[9] hat 方向；y 向下為正） */
+export function readPadStick(pad: Gamepad): [number, number] {
+  const map = loadMap(pad)
+  let sx = pad.axes[0] ?? 0
+  let sy = pad.axes[1] ?? 0
+  if (map.ax) sx = -(pad.axes[map.ax.i] ?? 0) * map.ax.s
+  if (map.ay) sy = -(pad.axes[map.ay.i] ?? 0) * map.ay.s
+  const [rx, ry] = radial(sx, sy)
+  if (rx !== 0 || ry !== 0) return [rx, ry]
+  // 僅在「單支右側 Joy-Con (R)」這種只有右搖桿的裝置上才回退讀取右搖桿；
+  // 雙搖桿手把一律保留左搖桿控制移動／游標、右搖桿控制上下捲動！
+  const isSingleRightJoyCon = /joy-con.*\(?r\)?/i.test(pad.id) && !/l\+r|dual|combined/i.test(pad.id)
+  if (isSingleRightJoyCon && pad.mapping === 'standard' && !map.ax && !map.ay) {
+    const [rx2, ry2] = radial(pad.axes[2] ?? 0, pad.axes[3] ?? 0)
+    if (rx2 !== 0 || ry2 !== 0) return [rx2, ry2]
+  }
+  const h = hatDir(pad)
+  if (h >= 0) {
+    let hx = 0, hy = 0
+    if (h === 1 || h === 2 || h === 3) hx = 1
+    if (h === 5 || h === 6 || h === 7) hx = -1
+    if (h === 7 || h === 0 || h === 1) hy = -1
+    if (h === 3 || h === 4 || h === 5) hy = 1
+    if (hx && hy) { hx *= 0.707; hy *= 0.707 }
+    return [hx, hy]
+  }
+  return [0, 0]
 }
 export function getPad(id: FighterId): Gamepad | null { return padFor(id) }
 export function describePad(id: FighterId): { name: string; kind: PadKind; standard: boolean; custom: boolean } | null {
@@ -374,7 +635,8 @@ export function inputDevice(): 'kb' | 'pad' {
   for (const p of navigator.getGamepads()) {
     if (!p || !p.connected) continue
     any = true
-    if (p.buttons.some((b) => b.pressed) || p.axes.some((a, i) => i < 4 && Math.abs(a) > 0.6)) { lastPadAt = performance.now(); lastPadIndex = p.index }
+    const stickAxes = p.mapping === 'standard' ? 4 : 2
+    if (p.buttons.some((b) => b.pressed) || p.axes.some((a, i) => i < stickAxes && Math.abs(a) > 0.6)) { lastPadAt = performance.now(); lastPadIndex = p.index }
   }
   if (!any) return 'kb'
   return lastPadAt > lastKbAt ? 'pad' : 'kb'
@@ -394,5 +656,35 @@ export function padButtonLabel(b: Btn): string | null {
     ps: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2'],
     nintendo: ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR'],
   }
-  return T[kind][idx] ?? `按鈕${idx}`
+  return T[kind][idx] ?? (useLangStore.getState().lang === 'en' ? `Btn ${idx}` : `ボタン${idx}`).replace(
+    /^ボタン(\d+)$/,
+    useLangStore.getState().lang === 'ja' ? `ボタン${idx}` : `按鈕${idx}`,
+  )
+}
+
+/** 手把設定／配對畫面「測試震動」：可指定玩家 id 或手把 index，未指定則測試全部已連線手把；回傳支援震動的手把數 */
+export function rumbleTest(target?: FighterId | number): number {
+  if (typeof navigator === 'undefined' || !navigator.getGamepads) return 0
+  const list: (Gamepad | null)[] =
+    typeof target === 'string'
+      ? [padFor(target)]
+      : typeof target === 'number'
+        ? [navigator.getGamepads()[target] ?? null]
+        : [...navigator.getGamepads()]
+  let n = 0
+  for (const pad of list) {
+    if (!pad || !pad.connected) continue
+    const act = (pad as any)?.vibrationActuator
+    const hap = (pad as any)?.hapticActuators?.[0]
+    if (!act?.playEffect && !hap?.pulse) continue
+    n++
+    rumbleActive = true
+    if (act?.playEffect) {
+      const type = Array.isArray(act.effects) && !act.effects.includes('dual-rumble') && act.effects[0] ? act.effects[0] : 'dual-rumble'
+      act.playEffect(type, { startDelay: 0, duration: 400, strongMagnitude: 1, weakMagnitude: 0.8 }).catch?.(() => { })
+    } else if (hap?.pulse) {
+      hap.pulse(1, 400).catch?.(() => { })
+    }
+  }
+  return n
 }

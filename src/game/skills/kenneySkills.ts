@@ -1,5 +1,5 @@
 import { registerSkill } from './registry'
-import type { SkillContext, SkillDef } from '../types'
+import type { FighterId, FighterState, SkillContext, SkillDef, Vec3 } from '../types'
 
 type P3 = [number, number, number]
 const yawOf = (c: SkillContext) => Math.atan2(c.forward[0], c.forward[2])
@@ -83,30 +83,114 @@ reg({
   },
 })
 reg({
-  id: 'knight.judgment', name: '聖光審判', energyCost: 0, requiresUlt: true, startupMs: 700, activeMs: 200, recoveryMs: 500,
-  hitbox: { offset: [0, 0, 0], radius: 3.2, manual: true }, damage: 15,
-  knockback: { dir: [0, 1, 0], base: 25, scaling: 14, hitstunMs: 1300 },
+  id: 'knight.judgment', name: '聖光審判', energyCost: 0, requiresUlt: true, ultStyle: 'catch',
+  startupMs: 180, activeMs: 1300, recoveryMs: 380,
+  hitbox: { offset: [0, 0.2, 1.1], radius: 2.6, manual: true }, damage: 6,
+  knockback: { dir: [0, 0.2, 0.15], base: 2.0, scaling: 0.3, hitstunMs: 580 },
   hooks: {
-    onStart(c) { c.setGravityScale(0.2); c.setVelocity(0, 6, 0) },
-    onTick(c) {
-      if (c.phase === 'recovery') return
-      c.setInvulnerable(120)
-      const t = c.nearestEnemy()
-      if (t && c.phase === 'startup') { // 預警圈鎖定在敵人腳下
-        c.scratch.w = (c.scratch.w ?? 0) - c.dt * 1000
-        if (c.scratch.w <= 0) { c.scratch.w = 90; c.fx({ kind: 'ring', pos: [t.pos[0], 0.05, 0], color: '#ffe48a', ttl: 200, radius: 1.6 }) }
-        c.scratch.tx = t.pos[0]
-      }
+    onStart(c) {
+      c.setGravityScale(0.16)
+      c.setVelocity(0, 1.8, 0)
+      c.scratch.caught = [] as FighterId[]
+      c.scratch.stage = 'catch'
     },
     onActive(c) {
-      const tx: number = c.scratch.tx ?? c.caster.pos[0]
-      // 光柱落在鎖定位置：以局部座標換算判定中心
-      c.strike({ offset: [0, -c.caster.pos[1] + 0.5, (tx - c.caster.pos[0]) * c.forward[0]] })
-      const g: P3 = [tx, 0.05, 0]
-      c.fx({ kind: 'pillar', pos: g, color: '#ffe48a', ttl: 700, radius: 2.2 })
-      c.fx({ kind: 'ring', pos: g, color: '#ffffff', ttl: 600, radius: 3.4 })
-      c.fx({ kind: 'burst', pos: g, color: '#fff1b8', ttl: 900, count: 70, speed: 10, size: 0.25 })
-      c.shake(1)
+      c.setLocalVelocity(0, 0.6, 20)
+      slash(c, '#ffe48a', { r: 2.6, tilt: 0.35, ttl: 260 })
+    },
+    onHit(c, tgt) {
+      if (c.scratch.stage !== 'catch') return
+      const caught = c.scratch.caught as FighterId[]
+      if (!caught.includes(tgt.id)) {
+        caught.push(tgt.id)
+        c.fx({ kind: 'ring', pos: [tgt.pos[0], tgt.pos[1] + 0.2, 0], color: '#ffe48a', ttl: 340, radius: 2.0, plane: 'vertical' })
+        c.fx({ kind: 'burst', pos: [tgt.pos[0], tgt.pos[1] + 0.2, 0], color: '#fff1b8', ttl: 320, count: 16, speed: 6, size: 0.18 })
+        c.holdTarget(tgt, [c.caster.pos[0] + c.forward[0] * (1.8 + (caught.length - 1) * 0.7), Math.max(1.8, c.caster.pos[1] + 0.5), 0], 500)
+      }
+    },
+    onTick(c) {
+      if (c.phase === 'recovery') return
+      c.setInvulnerable(140)
+      if (c.phase !== 'active') return
+
+      const caughtIds = (c.scratch.caught ?? []) as FighterId[]
+      if (c.scratch.stage === 'catch') {
+        if (c.phaseMs < 260) {
+          c.setLocalVelocity(0, 0.2, 20)
+          trail(c, 34, '#ffe48a', 230)
+          c.strike({ offset: [0, 0.2, 1.0], radius: 2.6 })
+          const living = c.enemies()
+          caughtIds.forEach((id, idx) => {
+            const t = living.find((e) => e.id === id)
+            if (t) c.holdTarget(t, [c.caster.pos[0] + c.forward[0] * (1.8 + idx * 0.7), Math.max(1.8, c.caster.pos[1] + 0.5), 0], 500)
+          })
+          return
+        }
+
+        const living = c.enemies()
+        const caughtTargets = caughtIds.map((id) => living.find((e) => e.id === id)).filter((e): e is FighterState => !!e)
+        if (caughtTargets.length === 0) {
+          c.setVelocity(c.forward[0] * 3.5, 0, 0)
+          c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#94a3b8', ttl: 260, radius: 1.8, plane: 'vertical' })
+          c.fx({ kind: 'text', pos: [c.caster.pos[0], c.caster.pos[1] + 1.4, 0], color: '#cbd5e1', ttl: 600, text: 'MISS' })
+          c.endActive()
+          return
+        }
+
+        const ax = c.caster.pos[0] + c.forward[0] * 2.0
+        const ay = Math.max(2.0, c.caster.pos[1] + 0.5)
+        c.setVelocity(0, 0, 0)
+        c.scratch.anchor = [ax, ay, 0]
+        c.scratch.stage = 'combo'
+        c.scratch.comboMs = 0
+        c.scratch.hitTimer = 0
+        caughtTargets.forEach((t, idx) => {
+          c.holdTarget(t, [ax + (idx - (caughtTargets.length - 1) / 2) * 1.0, ay, 0], 520)
+        })
+        c.triggerUltCutin(caughtTargets.length)
+        return
+      }
+
+      if (c.scratch.stage === 'combo') {
+        c.setVelocity(0, 0, 0)
+        c.scratch.comboMs = (c.scratch.comboMs ?? 0) + c.dt * 1000
+        const living = c.enemies()
+        const targets = caughtIds.map((id) => living.find((e) => e.id === id)).filter((e): e is FighterState => !!e)
+        if (targets.length === 0) { c.endActive(); return }
+
+        const [ax, ay] = c.scratch.anchor as Vec3
+        const slotPos = (idx: number): Vec3 => [ax + (idx - (targets.length - 1) / 2) * 1.0, ay, 0]
+
+        if (c.scratch.comboMs < 720) {
+          targets.forEach((t, idx) => c.holdTarget(t, slotPos(idx), 420))
+          c.scratch.hitTimer = (c.scratch.hitTimer ?? 0) - c.dt * 1000
+          if (c.scratch.hitTimer <= 0) {
+            c.scratch.hitTimer = 180
+            targets.forEach((t, idx) => {
+              c.fx({ kind: 'ring', pos: [t.pos[0], 0.05, 0], color: '#ffe48a', ttl: 240, radius: 1.8 })
+              c.fx({ kind: 'pillar', pos: [t.pos[0], 0.05, 0], color: '#fff1b8', ttl: 220, radius: 1.1 })
+              c.fx({ kind: 'burst', pos: [t.pos[0], t.pos[1] + 0.2, 0], color: '#ffffff', ttl: 220, count: 14, speed: 6, size: 0.16 })
+              c.hitTarget(t, { damage: 5.5, kb: { dir: [0, 0.2, 0.1], base: 0.8, scaling: 0.1, hitstunMs: 420 } })
+              c.holdTarget(t, slotPos(idx), 420)
+            })
+            c.shake(0.35)
+          }
+          return
+        }
+
+        if (!c.scratch.finished) {
+          c.scratch.finished = true
+          for (const t of targets) {
+            const g: P3 = [t.pos[0], 0.05, 0]
+            c.fx({ kind: 'pillar', pos: g, color: '#ffe48a', ttl: 740, radius: 2.4 })
+            c.fx({ kind: 'ring', pos: g, color: '#ffffff', ttl: 620, radius: 3.8 })
+            c.fx({ kind: 'burst', pos: [t.pos[0], t.pos[1], 0], color: '#fff1b8', ttl: 900, count: 65, speed: 12, size: 0.25 })
+            c.hitTarget(t, { damage: 19, kb: { dir: [0, 1, 0.25], base: 26, scaling: 17, hitstunMs: 1350 } })
+          }
+          c.shake(1.25)
+          c.endActive()
+        }
+      }
     },
     onEnd(c) { c.setGravityScale(1) },
   },

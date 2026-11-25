@@ -3,7 +3,12 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { ultScene, type UltSceneState, type UltTheme } from '../game/ultScene'
 
-const MAX = 160
+const IS_MOBILE_ULT = typeof window !== 'undefined' && (
+  window.matchMedia?.('(pointer: coarse)').matches ||
+  window.innerWidth < 900 ||
+  (navigator.maxTouchPoints ?? 0) > 0
+)
+const MAX = IS_MOBILE_ULT ? 72 : 160
 const rnd = (a: number, b: number) => a + Math.random() * (b - a)
 
 interface P { x: number; y: number; z: number; a: number; r: number; v: number; ph: number }
@@ -27,6 +32,8 @@ export function UltScene3D() {
   const inst = useRef<THREE.InstancedMesh>(null)
   const rings = useRef<THREE.Group>(null)
   const shockRef = useRef<THREE.Mesh>(null)
+  const shockRef2 = useRef<THREE.Mesh>(null)
+  const groundRingRef = useRef<THREE.Mesh>(null)
   const raysRef = useRef<THREE.Group>(null)
   const shown = useRef<UltSceneState | null>(null)
   const parts = useRef<P[]>([])
@@ -63,7 +70,14 @@ export function UltScene3D() {
     }
     if (dome.current) {
       dome.current.position.copy(state.camera.position)
-      ;(dome.current.material as THREE.MeshBasicMaterial).opacity = 0.78 * fade
+      const domeMat = dome.current.material as THREE.MeshBasicMaterial
+      domeMat.opacity = Math.min(0.92, 0.88 * fade)
+      if (age < 220) {
+        col.set(th.sky).lerp(new THREE.Color(sc.color), (1 - age / 220) * 0.45)
+        domeMat.color.copy(col)
+      } else {
+        domeMat.color.set(th.sky)
+      }
     }
     if (rings.current) {
       rings.current.visible = !!th.rings
@@ -82,16 +96,33 @@ export function UltScene3D() {
       shockRef.current.visible = age < 560
       shockRef.current.scale.setScalar(1 + shT * 27)
       const sm = shockRef.current.material as THREE.MeshBasicMaterial
-      sm.opacity = (1 - shT) * 0.72
+      sm.opacity = (1 - shT) * 0.78
       sm.color.set(sc.color)
     }
+    if (shockRef2.current) {
+      const a2 = age - 140
+      const shT2 = Math.max(0, Math.min(1, a2 / 620))
+      shockRef2.current.visible = a2 > 0 && a2 < 630
+      shockRef2.current.scale.setScalar(1 + shT2 * 30)
+      const sm2 = shockRef2.current.material as THREE.MeshBasicMaterial
+      sm2.opacity = (1 - shT2) * 0.65
+      sm2.color.set('#fde047')
+    }
+    if (groundRingRef.current) {
+      const pulse = 1 + Math.sin(state.clock.elapsedTime * 6) * 0.08 + Math.max(0, 1 - age / 480) * 0.35
+      groundRingRef.current.scale.setScalar(pulse)
+      groundRingRef.current.rotation.z = -state.clock.elapsedTime * 0.8
+      const gm = groundRingRef.current.material as THREE.MeshBasicMaterial
+      gm.opacity = 0.62 * fade
+      gm.color.set(sc.color)
+    }
     if (raysRef.current) {
-      raysRef.current.rotation.z = state.clock.elapsedTime * 0.18
-      const rayBoost = age < 600 ? 0.26 * (1 - age / 600) : 0.08 + 0.04 * Math.sin(state.clock.elapsedTime * 4)
+      raysRef.current.rotation.z = state.clock.elapsedTime * 0.22
+      const rayBoost = age < 450 ? 0.36 * (1 - age / 450) + 0.08 : 0.11 + 0.05 * Math.sin(state.clock.elapsedTime * 5)
       raysRef.current.children.forEach((c, idx) => {
         const rm = (c as THREE.Mesh).material as THREE.MeshBasicMaterial
         rm.opacity = rayBoost * fade
-        rm.color.set(idx % 2 === 0 ? sc.color : '#ffffff')
+        rm.color.set(idx % 3 === 0 ? sc.color : idx % 3 === 1 ? '#ffffff' : '#fde047')
       })
     }
 
@@ -136,12 +167,20 @@ export function UltScene3D() {
         <ringGeometry args={[0.85, 1.0, 48]} />
         <meshBasicMaterial transparent opacity={0} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} depthWrite={false} fog={false} />
       </mesh>
+      <mesh ref={shockRef2} position={[0, 5.5, -10]} visible={false}>
+        <ringGeometry args={[0.88, 1.0, 48]} />
+        <meshBasicMaterial transparent opacity={0} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} depthWrite={false} fog={false} />
+      </mesh>
+      <mesh ref={groundRingRef} position={[0, 0.25, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[8.5, 13.5, 64]} />
+        <meshBasicMaterial transparent opacity={0} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} depthWrite={false} fog={false} />
+      </mesh>
       <group ref={raysRef} position={[0, 6, -18]}>
-        {Array.from({ length: 12 }, (_, i) => {
-          const a = (i / 12) * Math.PI * 2
+        {Array.from({ length: 18 }, (_, i) => {
+          const a = (i / 18) * Math.PI * 2
           return (
             <mesh key={i} position={[Math.cos(a) * 14, Math.sin(a) * 14, 0]} rotation={[0, 0, a]}>
-              <planeGeometry args={[28, i % 2 === 0 ? 1.15 : 0.65]} />
+              <planeGeometry args={[32, i % 3 === 0 ? 1.35 : 0.72]} />
               <meshBasicMaterial transparent opacity={0} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} depthWrite={false} fog={false} />
             </mesh>
           )

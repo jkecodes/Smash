@@ -2,9 +2,23 @@ import { useEffect, useRef, useState } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { RetroAvatar, isRetroAvatar } from './RetroAvatar'
+import { StagePreview } from './StagePreview'
+import { VictorySignature3D } from './VictorySignature3D'
+import { STAGES, type StageId } from '../game/stages'
+import { PARTNERS } from '../game/partners'
+import { themeKeyFor } from '../game/ultScene'
 import { cutsceneStyleOf } from '../game/victoryLines'
+import { resolveVictoryQuote, speakQuote } from '../game/ultLines'
 import { sfx } from '../game/audio'
+import { useGameStore } from '../game/store'
 import type { CharacterId, FighterId } from '../game/types'
+
+function homeStageFor(charId: CharacterId): StageId | null {
+  if (charId in STAGES) return charId as StageId
+  const partner = PARTNERS.find((p) => p.id === charId)
+  if (partner?.partnerOf && partner.partnerOf in STAGES) return partner.partnerOf as StageId
+  return null
+}
 
 const DURATION_MS = 4400
 const SETTLE_AT_MS = 3700 // 這之後開始縮到結算畫面的頒獎台位置
@@ -58,7 +72,7 @@ function Actor({ id, charId, motion, color, stageColors, instant, onFirstFrame }
     const p = motionAt(motion, t)
     if (rig.current) {
       rig.current.position.set(p.x, p.y, 0)
-      rig.current.rotation.set(p.rx, p.ry, p.rz)
+      rig.current.rotation.set(p.rx, charId === 'chatgpt' ? (p.ry - 0.25) * 0.35 : p.ry, p.rz)
       rig.current.scale.setScalar(p.s)
       rig.current.visible = p.vis
     }
@@ -92,9 +106,11 @@ function Actor({ id, charId, motion, color, stageColors, instant, onFirstFrame }
           <mesh position={[0, 1.105, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[0.5, 24]} /><meshBasicMaterial color="#052e16" /></mesh>
         </group>
       )}
+      {/* 光環縮小到不會超出畫布上緣（原本頂端會被切成平的） */}
+      <group scale={0.76}><VictorySignature3D charId={charId} color={color} instant={instant} /></group>
       <group ref={rig}>
         {isRetroAvatar(charId) ? (
-          <RetroAvatar id={id} charId={charId} />
+          <RetroAvatar id={id} charId={charId} preview />
         ) : (
           <group>
             <mesh position={[0, 0.15, 0]}><boxGeometry args={[0.8, 0.26, 0.32]} /><meshStandardMaterial color="#00f0f0" emissive="#06b6d4" emissiveIntensity={0.45} /></mesh>
@@ -248,12 +264,26 @@ function FxLayer({ kind, color, front }: { kind: number; color: string; front?: 
 /** 結算前的勝利／MVP 專屬過場：每個角色的（進場動作 × 背景特效 × 台詞）都不同 */
 export function VictoryCutscene({ id, charId, name, color, label, stageColors, played, targetRef, onSettleStart, onLine, onSettled }: { id: FighterId; charId: CharacterId; name: string; color: string; label: string; stageColors?: { main: string; surface: string; edge: string }; played: boolean; targetRef?: React.RefObject<HTMLDivElement | null>; onSettleStart?: () => void; onLine?: (line: string) => void; onSettled: () => void }) {
   const style = cutsceneStyleOf(charId)
-  const [line] = useState(() => style.lines[Math.floor(Math.random() * style.lines.length)]) // 每次結算從 3 句以上隨機抽一句（只抽一次，重繪不會換）
+  const homeStage = homeStageFor(charId)
+  const themeKey = themeKeyFor(charId)
+  const [quote] = useState(() => {
+    // 台詞不再用 Math.random：改由「角色＋這場的戰績」算出固定的一句，所有玩家（含連線房客）看到的都一樣；不同場戰績不同，所以每場仍會換
+    const st = useGameStore.getState().fighters[id]?.stats
+    let h = 7
+    for (const ch of `${charId}|${st?.kos ?? 0}|${Math.round(st?.damageDealt ?? 0)}|${st?.damageTaken ?? 0}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+    return resolveVictoryQuote(charId, style.lines[h % style.lines.length])
+  })
+  const line = quote.main
   // played＝這場結算已經播過過場（例如從統計頁切回來）：直接以頒獎台的最終狀態出現，不再重播
   const [settle, setSettle] = useState(played)
   // 3D 畫布（模型／著色器）第一次真的畫出畫面才開始計時：載入較慢的角色（例如剛編譯完著色器）不會在動畫還沒出現時就被計時器縮到頒獎台
   const [ready, setReady] = useState(played)
   useEffect(() => { onLine?.(line) }, [line])
+  useEffect(() => {
+    if (played || !ready) return
+    const timer = window.setTimeout(() => speakQuote(charId, quote.orig ?? quote.speakText, quote.speakLang), 560)
+    return () => window.clearTimeout(timer)
+  }, [played, ready]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (played) return; const t = window.setTimeout(() => setReady(true), 6000); return () => window.clearTimeout(t) }, [played])
   const [fxOn, setFxOn] = useState(!played)
   const doneRef = useRef(played)
@@ -324,11 +354,90 @@ export function VictoryCutscene({ id, charId, name, color, label, stageColors, p
       {!settle && (
         <div className="pointer-events-auto absolute inset-0 z-40" onClick={() => finish()} />
       )}
-      {/* 背景與特效：縮小階段平滑淡出，同時讓結算卡片滑入接軌 */}
+      {/* 背景與特效：角色原作舞台背景 ＋ 依角色世界主題搭配專屬氛圍光影（收尾平滑淡出） */}
       <div
-        className="pointer-events-none absolute inset-0 z-[15]"
-        style={{ transition: `opacity ${ease}`, opacity: settle ? 0 : 1, background: `radial-gradient(ellipse at 50% 48%, ${color}38 0%, rgba(2,6,23,0.92) 72%)` }}
+        className="pointer-events-none absolute inset-0 z-[15] overflow-hidden"
+        style={{
+          transition: `opacity ${ease}`,
+          opacity: settle ? 0 : 1,
+          background: themeKey === 'ink'
+            ? `radial-gradient(ellipse at 50% 45%, rgba(255,255,255,0.14) 0%, #09090b 65%, #000000 100%)`
+            : `radial-gradient(ellipse at 50% 45%, ${color}42 0%, #09090b 68%, #000000 100%)`,
+          filter: themeKey === 'ink' ? 'grayscale(0.9) contrast(1.35)' : undefined,
+        }}
       >
+        {homeStage && (
+          <StagePreview
+            id={homeStage}
+            className="pointer-events-none absolute left-1/2 top-1/2 h-[max(100%,52vw)] w-[max(100%,208vh)] -translate-x-1/2 -translate-y-1/2 opacity-35 blur-[1.5px]"
+          />
+        )}
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background: `radial-gradient(circle at 50% 44%, transparent 18%, rgba(0,0,0,0.68) 74%, rgba(0,0,0,0.92) 100%)`,
+          }}
+        />
+        {/* 依所屬世界主題呈現吻合的環境光效 */}
+        {themeKey === 'ink' && (
+          <div
+            className="pointer-events-none absolute inset-0 opacity-45"
+            style={{
+              backgroundImage: 'repeating-linear-gradient(-16deg, rgba(255,255,255,0.09) 0px 2px, transparent 2px 18px)',
+            }}
+          />
+        )}
+        {themeKey === 'stage' && (
+          <>
+            <div
+              className="pointer-events-none absolute -left-24 -top-16 h-[135%] w-72 origin-top-left rotate-[24deg] opacity-35"
+              style={{ background: `linear-gradient(180deg, ${color}88 0%, transparent 82%)` }}
+            />
+            <div
+              className="pointer-events-none absolute -right-24 -top-16 h-[135%] w-72 origin-top-right -rotate-[24deg] opacity-35"
+              style={{ background: `linear-gradient(180deg, #fde04788 0%, transparent 82%)` }}
+            />
+          </>
+        )}
+        {themeKey === 'cards' && (
+          <div
+            className="pointer-events-none absolute inset-0 opacity-35"
+            style={{
+              backgroundImage: `linear-gradient(${color}33 1px, transparent 1px), linear-gradient(90deg, ${color}33 1px, transparent 1px)`,
+              backgroundSize: '48px 48px',
+            }}
+          />
+        )}
+        {(themeKey === 'arcade' || themeKey === 'blocks') && (
+          <div
+            className="pointer-events-none absolute inset-0 opacity-30"
+            style={{
+              backgroundImage: `repeating-linear-gradient(0deg, ${color}30 0px 1px, transparent 1px 24px), repeating-linear-gradient(90deg, ${color}30 0px 1px, transparent 1px 24px)`,
+            }}
+          />
+        )}
+        {(themeKey === 'void' || themeKey === 'galaxy' || themeKey === 'violet' || themeKey === 'blackhole') && (
+          <div
+            className="pointer-events-none absolute inset-0 opacity-55"
+            style={{
+              background: `radial-gradient(circle at 28% 36%, ${color}44 0%, transparent 45%), radial-gradient(circle at 72% 38%, rgba(168,85,247,0.35) 0%, transparent 48%)`,
+            }}
+          />
+        )}
+        {/* 勝利聚光光束與斜切動態背景光帶 */}
+        <div
+          className="pointer-events-none absolute inset-0 opacity-45"
+          style={{
+            backgroundImage: `repeating-conic-gradient(from 0deg at 50% 52%, ${color}22 0deg 8deg, transparent 8deg 24deg)`,
+          }}
+        />
+        <div
+          className="pointer-events-none absolute -inset-x-20 top-1/2 h-40 -translate-y-1/2 -rotate-12 opacity-30"
+          style={{
+            background: `linear-gradient(90deg, transparent 0%, ${color}88 30%, #ffffff55 50%, ${color}88 70%, transparent 100%)`,
+            boxShadow: `0 0 60px ${color}`,
+          }}
+        />
         {fxOn && ready && <FxLayer kind={style.fx} color={color} />}
       </div>
       {/* 角色＋台座：直接定位在右側玻璃展台內側上方（z-25），收尾時平順縮進結算展台框 */}
@@ -336,7 +445,7 @@ export function VictoryCutscene({ id, charId, name, color, label, stageColors, p
         className="pointer-events-none absolute left-0 top-0 z-[25]"
         style={{ width: view.W, height: view.H, transformOrigin: '0 0', willChange: 'transform', transition: played ? 'none' : `transform ${ease}`, transform: settle ? finalTransform() : 'none' }}
       >
-        <Canvas camera={{ position: [0, 1.05, 4.75], fov: 40 }} gl={{ alpha: true, antialias: true }}>
+        <Canvas camera={{ position: [0, 1.05, 4.75], fov: 40 }} dpr={[1, 1.5]} gl={{ alpha: true, antialias: true }}>
           <ambientLight intensity={0.95} />
           <directionalLight position={[3, 6, 4]} intensity={1.7} color="#fffbeb" />
           <pointLight position={[-3, 2, 2]} intensity={1.2} color={color} />
@@ -349,26 +458,103 @@ export function VictoryCutscene({ id, charId, name, color, label, stageColors, p
           {fxOn && ready && <FxLayer kind={11} color={color} front />}
         </div>
       )}
-      {/* 標題與台詞（選角／選地圖同款黑曜石玻璃卡片風格；收尾淡出並由結算主卡無縫接續） */}
+      {/* 標題與角色專屬勝利台詞動畫（逐字彈跳浮現＋流光對話匣＋角色代表色引號與音波脈動；收尾淡出並由結算主卡無縫接續） */}
       {!played && ready && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[38] pb-7 pt-16" style={{ transition: 'opacity 360ms ease-out', opacity: settle ? 0 : 1, background: 'linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.55) 65%, transparent 100%)' }}>
-          <div className="mx-auto flex w-full flex-col items-center px-4 text-center">
-            <span className="animate-[vcUp_0.5s_ease-out_both] rounded-full border border-yellow-300/60 bg-black/70 px-3.5 py-0.5 text-xs font-black tracking-[0.28em] text-yellow-300 uppercase backdrop-blur-sm">
-              {label} // VICTORY
-            </span>
-            <div className="mt-1 animate-[vcUp_0.6s_ease-out_0.15s_both] text-4xl font-black italic tracking-tight text-white drop-shadow-[0_4px_12px_rgba(0,0,0,0.95)] sm:text-6xl">
-              {name}
+        <div
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-[38] pb-6 pt-20"
+          style={{
+            transition: 'opacity 380ms ease-out, transform 380ms ease-out',
+            opacity: settle ? 0 : 1,
+            transform: settle ? 'translateY(14px) scale(0.96)' : 'none',
+            background: 'linear-gradient(to top, rgba(2,6,23,0.96) 0%, rgba(2,6,23,0.68) 62%, transparent 100%)',
+          }}
+        >
+          <div className="mx-auto flex w-full max-w-[100vw] flex-col items-center px-4 text-center">
+            <div className="animate-[vcUp_0.45s_cubic-bezier(.2,.85,.3,1)_both] flex items-center gap-2 rounded-full border-2 border-yellow-300/75 bg-black/80 px-4 py-0.5 text-xs font-black tracking-[0.28em] text-yellow-300 uppercase shadow-[0_0_24px_rgba(250,204,21,0.35)] backdrop-blur-md">
+              <span className="inline-block h-2 w-2 rounded-full bg-yellow-300 animate-ping" />
+              <span>{label} // VICTORY</span>
             </div>
             <div
-              className="mt-2.5 animate-[vcUp_0.6s_ease-out_1.2s_both] inline-block whitespace-nowrap rounded-xl border border-white/15 bg-black/55 px-5 py-2 font-bold text-white/95 backdrop-blur-md shadow-xl"
-              style={{ fontSize: `min(1.45rem, calc(88vw / ${Math.max(8, line.length + 3)}))` }}
+              className="mt-1 animate-[vcNameSlam_0.55s_cubic-bezier(.18,.88,.28,1.12)_0.12s_both] text-4xl font-black italic tracking-tight text-white drop-shadow-[0_6px_18px_rgba(0,0,0,0.98)] sm:text-6xl"
+              style={{ WebkitTextStroke: '2px rgba(0,0,0,0.85)', paintOrder: 'stroke fill' }}
             >
-              「{line}」
+              {name}
+            </div>
+
+            {/* 角色勝利台詞動態演出框：黑金圓角對話框 ＋ 逐字波浪彈出 ＋ 『…』重點高亮 */}
+            <div
+              className="relative mt-3 animate-[vcBoxOpen_0.55s_cubic-bezier(.16,.84,.3,1)_0.52s_both] max-w-[calc(100vw-2rem)] overflow-hidden rounded-3xl border bg-black/90 px-6 py-4 backdrop-blur-md"
+              style={{
+                borderColor: `${color}cc`,
+              }}
+            >
+              {/* 斜向掃過台詞框的流光條 */}
+              <div
+                className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 -skew-x-12 animate-[vcSheen_2.4s_ease-in-out_0.9s_infinite]"
+                style={{ background: `linear-gradient(90deg, transparent, ${color}33, rgba(255,255,255,0.22), transparent)` }}
+              />
+              {/* 左側角色色條與右下音波律動指示 */}
+              <div className="pointer-events-none absolute inset-y-2 left-1.5 w-1 rounded-full" style={{ backgroundColor: color, boxShadow: `0 0 10px ${color}` }} />
+              <div className="pointer-events-none absolute right-2.5 bottom-1.5 flex items-end gap-0.5 opacity-75">
+                {[0, 1, 2, 3].map((bi) => (
+                  <span
+                    key={bi}
+                    className="inline-block w-1 rounded-full animate-[vcWave_0.7s_ease-in-out_infinite]"
+                    style={{ height: '10px', backgroundColor: color, animationDelay: `${bi * 0.12}s` }}
+                  />
+                ))}
+              </div>
+
+              {quote.orig && (
+                <div className="mb-1.5 text-xs sm:text-sm font-bold tracking-wider text-yellow-200/90 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]">
+                  「{quote.orig}」
+                </div>
+              )}
+
+              <div className="relative flex items-start justify-center gap-1.5 text-base sm:text-2xl font-black leading-relaxed tracking-wide text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">
+                <span className="select-none text-xl sm:text-3xl font-black leading-none" style={{ color, textShadow: `0 0 14px ${color}` }}>
+                  「
+                </span>
+                <span className="inline-block text-left sm:text-center">
+                  {(() => {
+                    let inQuote = false
+                    return Array.from(line).map((ch, idx) => {
+                      if (ch === '『') inQuote = true
+                      const isAccent = inQuote || ch === '！' || ch === '!' || ch === '☆' || ch === '？'
+                      if (ch === '』') inQuote = false
+                      const delay = (0.64 + idx * 0.034).toFixed(3)
+                      return (
+                        <span
+                          key={idx}
+                          className="inline-block animate-[vcCharPop_0.36s_cubic-bezier(.2,.9,.3,1.25)_both]"
+                          style={{
+                            animationDelay: `${delay}s`,
+                            color: isAccent ? '#fde047' : '#ffffff',
+                            textShadow: isAccent ? `0 0 14px ${color}, 0 2px 4px #000` : '0 2px 6px rgba(0,0,0,0.95)',
+                          }}
+                        >
+                          {ch === ' ' ? '\u00A0' : ch}
+                        </span>
+                      )
+                    })
+                  })()}
+                </span>
+                <span className="select-none self-end text-xl sm:text-3xl font-black leading-none" style={{ color, textShadow: `0 0 14px ${color}` }}>
+                  」
+                </span>
+              </div>
             </div>
           </div>
         </div>
       )}
-      <style>{`@keyframes vcUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}`}</style>
+      <style>{`
+        @keyframes vcUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+        @keyframes vcNameSlam{0%{opacity:0;transform:translateY(16px) scale(1.28) skewX(-10deg);filter:brightness(2)}60%{opacity:1;transform:translateY(-2px) scale(0.97) skewX(-4deg)}100%{opacity:1;transform:none;filter:brightness(1)}}
+        @keyframes vcBoxOpen{0%{opacity:0;transform:translateY(22px) scaleX(0.72) scaleY(0.85)}65%{opacity:1;transform:translateY(-2px) scaleX(1.02) scaleY(1.01)}100%{opacity:1;transform:none}}
+        @keyframes vcCharPop{0%{opacity:0;transform:translateY(12px) scale(0.45);filter:brightness(2.2)}65%{opacity:1;transform:translateY(-3px) scale(1.12)}100%{opacity:1;transform:translateY(0) scale(1);filter:brightness(1)}}
+        @keyframes vcSheen{0%{transform:translateX(0) skewX(-16deg)}100%{transform:translateX(550%) skewX(-16deg)}}
+        @keyframes vcWave{0%,100%{transform:scaleY(0.45)}50%{transform:scaleY(1.35)}}
+      `}</style>
     </div>
   )
 }

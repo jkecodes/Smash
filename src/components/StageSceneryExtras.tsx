@@ -9,13 +9,13 @@ export { StageBackdrop, StageBasePedestal }
 export type Biome = 'shrine' | 'forest' | 'city' | 'concert' | 'cosmos' | 'cyber' | 'castle'
 
 const BIOME_GROUPS: Record<Biome, string> = {
-  shrine: 'reimu youmu yodaka chihiro hutao rover jinhsi ryu seija',
-  forest: 'marisa arisa lumine kong diddy mario red steve creeper chuck spe suzuka',
-  city: 'gojo deku ruri kaoruko akira ellen chunli crossy frogger tom ben omnom rapi anis',
-  concert: 'saki kotone',
+  shrine: 'reimu youmu yodaka chihiro hutao rover jinhsi ryu seija miyo maomao',
+  forest: 'marisa arisa lumine kong diddy mario red steve creeper chuck spe suzuka rayman duo',
+  city: 'gojo deku ruri kaoruko akira ellen chunli crossy frogger tom ben omnom rapi anis josuke chisato wheelchair',
+  concert: 'saki kotone miku bocchi tomori sakiko',
   cosmos: 'stelle firefly invader vaus miyabi ichi',
-  cyber: 'tetro pacman blinky pong kaiba snake bomber',
-  castle: 'yugi erika luigi nona',
+  cyber: 'tetro pacman blinky pong kaiba snake bomber chatgpt minion',
+  castle: 'yugi erika luigi nona chess',
 }
 
 const BIOME_MAP: Partial<Record<StageId, Biome>> = {}
@@ -544,6 +544,204 @@ export function UpgradedAnimeDecor({ stage }: { stage: StageDef }) {
               <mesh position={[x, 5.4, -12]}><boxGeometry args={[2.3, 0.9, 0.9]} /><meshStandardMaterial color={['#38bdf8', '#a855f7', '#ef4444', '#facc15', '#22c55e'][i]} emissive={['#38bdf8', '#a855f7', '#ef4444', '#facc15', '#22c55e'][i]} emissiveIntensity={0.45} /></mesh>
             </group>
           ))}
+        </>
+      )
+    case 'josuke':
+      return (
+        <>
+          <StageBasePedestal stage={stage} color="#312e81" subColor="#fde047" />
+          <group position={[0, 5.2, -15]}>
+            <mesh><boxGeometry args={[2.6, 11, 2.2]} /><meshStandardMaterial color="#facc15" emissive="#eab308" emissiveIntensity={0.28} /></mesh>
+            <mesh position={[0, 2.8, 1.15]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.95, 0.95, 0.12, 20]} /><meshBasicMaterial color="#fef08a" /></mesh>
+            <mesh position={[0, 6.2, 0]}><coneGeometry args={[1.9, 2.4, 4]} /><meshStandardMaterial color="#4c1d95" /></mesh>
+          </group>
+          {[-9, 9].map((x, i) => (
+            <mesh key={i} position={[x, 3.2, -13]}><boxGeometry args={[3.8, 6.6, 2.4]} /><meshStandardMaterial color={i ? '#be185d' : '#4c1d95'} emissive={i ? '#f472b6' : '#818cf8'} emissiveIntensity={0.22} /></mesh>
+          ))}
+        </>
+      )
+    case 'duo':
+      return (
+        <>
+          <StageBasePedestal stage={stage} color="#14532d" subColor="#58cc02" />
+          <group position={[0, 4.4, -14]}>
+            <mesh><sphereGeometry args={[2.4, 16, 14]} /><meshStandardMaterial color="#58cc02" emissive="#22c55e" emissiveIntensity={0.35} /></mesh>
+            <mesh position={[-0.75, 0.5, 2.0]}><sphereGeometry args={[0.62, 12, 12]} /><meshBasicMaterial color="#ffffff" /></mesh>
+            <mesh position={[0.75, 0.5, 2.0]}><sphereGeometry args={[0.62, 12, 12]} /><meshBasicMaterial color="#ffffff" /></mesh>
+            <mesh position={[-0.75, 0.5, 2.52]}><sphereGeometry args={[0.26, 8, 8]} /><meshBasicMaterial color="#09090b" /></mesh>
+            <mesh position={[0.75, 0.5, 2.52]}><sphereGeometry args={[0.26, 8, 8]} /><meshBasicMaterial color="#09090b" /></mesh>
+            <mesh position={[0, -0.1, 2.3]} rotation={[Math.PI / 2, 0, 0]}><coneGeometry args={[0.38, 0.65, 5]} /><meshStandardMaterial color="#facc15" /></mesh>
+          </group>
+          <mesh position={[-8.5, 3.6, -12]}><coneGeometry args={[1.2, 3.4, 8]} /><meshBasicMaterial color="#fb923c" /></mesh>
+          <mesh position={[8.5, 3.6, -12]}><coneGeometry args={[1.2, 3.4, 8]} /><meshBasicMaterial color="#facc15" /></mesh>
+        </>
+      )
+    case 'chatgpt':
+      return (
+        <>
+          <StageBasePedestal stage={stage} color="#18181b" subColor="#ffffff" />
+          <group ref={spin} position={[0, 5.8, -14]}>
+            <mesh><torusGeometry args={[3.4, 0.14, 10, 36]} /><meshBasicMaterial color="#ffffff" /></mesh>
+            <mesh rotation={[0, 0, Math.PI / 3]}><torusGeometry args={[2.5, 0.1, 8, 6]} /><meshBasicMaterial color="#10a37f" /></mesh>
+          </group>
+          {[-8.5, -5.0, 5.0, 8.5].map((x, i) => (
+            <group key={i} position={[x, 3.8, -12]}>
+              <mesh><boxGeometry args={[2.0, 8.2, 1.8]} /><meshStandardMaterial color="#f4f4f5" roughness={0.25} /></mesh>
+              <mesh position={[0, 0, 0.94]}><boxGeometry args={[0.18, 6.8, 0.08]} /><meshBasicMaterial color={i % 2 ? '#10a37f' : '#38bdf8'} /></mesh>
+            </group>
+          ))}
+        </>
+      )
+    case 'miku':
+      return (
+        <>
+          <StageBasePedestal stage={stage} color="#0f172a" subColor="#39c5bb" />
+          <mesh position={[0, 6.2, -14]}><torusGeometry args={[5.8, 0.22, 10, 36, Math.PI]} /><meshStandardMaterial color="#39c5bb" emissive="#39c5bb" emissiveIntensity={0.65} /></mesh>
+          <group ref={spin} position={[0, 5.2, -13]}>
+            <mesh><octahedronGeometry args={[1.25, 0]} /><meshStandardMaterial color="#fde047" emissive="#39c5bb" emissiveIntensity={0.7} wireframe /></mesh>
+          </group>
+          {[-9, 9].map((x, i) => (
+            <group key={i} position={[x, 3.8, -12]}>
+              <mesh><boxGeometry args={[3.2, 8.4, 2.2]} /><meshStandardMaterial color="#134e4a" emissive={i ? '#ec4899' : '#39c5bb'} emissiveIntensity={0.35} /></mesh>
+              {[-1.8, 0.2, 2.2].map((y, j) => (
+                <mesh key={j} position={[0, y, 1.15]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.78, 0.12, 8, 20]} /><meshBasicMaterial color={i ? '#f472b6' : '#5eead4'} /></mesh>
+              ))}
+            </group>
+          ))}
+        </>
+      )
+    case 'chess':
+      return (
+        <>
+          <StageBasePedestal stage={stage} color="#1e1b2e" trimColor="#facc15" />
+          {[-9.5, 9.5].map((x, i) => (
+            <group key={i} position={[x, 4.0, -12]}>
+              <mesh position={[0, -2.5, 0]}><cylinderGeometry args={[1.4, 1.7, 1.4, 16]} /><meshStandardMaterial color={i ? '#18181b' : '#f8fafc'} /></mesh>
+              <mesh position={[0, 0.2, 0]}><cylinderGeometry args={[0.85, 1.3, 4.4, 16]} /><meshStandardMaterial color={i ? '#27272a' : '#e2e8f0'} /></mesh>
+              <mesh position={[0, 2.8, 0]}><sphereGeometry args={[1.1, 14, 12]} /><meshStandardMaterial color={i ? '#18181b' : '#f8fafc'} /></mesh>
+              <mesh position={[0, 4.2, 0]}><boxGeometry args={[0.45, 1.1, 0.45]} /><meshStandardMaterial color="#facc15" emissive="#eab308" emissiveIntensity={0.45} /></mesh>
+              <mesh position={[0, 4.3, 0]}><boxGeometry args={[1.05, 0.35, 0.35]} /><meshStandardMaterial color="#facc15" emissive="#eab308" emissiveIntensity={0.45} /></mesh>
+            </group>
+          ))}
+        </>
+      )
+    case 'chisato':
+      return (
+        <>
+          <StageBasePedestal stage={stage} color="#78350f" subColor="#ef4444" />
+          <mesh position={[0, 4.8, -18]}><cylinderGeometry args={[0.35, 1.45, 13, 10]} /><meshStandardMaterial color="#38bdf8" emissive="#0284c7" emissiveIntensity={0.45} /></mesh>
+          <mesh position={[-7.5, 3.0, -12]}><boxGeometry args={[5.6, 5.2, 2.2]} /><meshStandardMaterial color="#991b1b" emissive="#ef4444" emissiveIntensity={0.22} /></mesh>
+          <mesh position={[7.5, 2.8, -12]}><boxGeometry args={[5.2, 4.8, 2.2]} /><meshStandardMaterial color="#1e3a8a" emissive="#3b82f6" emissiveIntensity={0.22} /></mesh>
+        </>
+      )
+    case 'bocchi':
+      return (
+        <>
+          <StageBasePedestal stage={stage} color="#18181b" subColor="#ec4899" />
+          {[-8.5, 0, 8.5].map((x, i) => (
+            <group key={i} position={[x, 3.4 + (i === 1 ? 0.8 : 0), -13]}>
+              <mesh><boxGeometry args={[4.4, 6.2, 2.0]} /><meshStandardMaterial color="#27272a" /></mesh>
+              {[-1.2, 1.2].map((y, j) => (
+                <mesh key={j} position={[0, y, 1.05]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[1.05, 1.05, 0.14, 20]} /><meshStandardMaterial color="#09090b" emissive={['#f472b6', '#facc15', '#38bdf8'][i]} emissiveIntensity={0.55} /></mesh>
+              ))}
+            </group>
+          ))}
+        </>
+      )
+    case 'miyo':
+      return (
+        <>
+          <StageBasePedestal stage={stage} color="#2e1065" subColor="#f9a8d4" shape="taper" />
+          {[-8.5, 8.5].map((x, i) => (
+            <group key={i} position={[x, 3.2, -13]}>
+              <mesh position={[0, -1.2, 0]}><cylinderGeometry args={[0.5, 0.72, 4.6, 8]} /><meshStandardMaterial color="#78350f" /></mesh>
+              <mesh position={[0, 2.2, 0]}><sphereGeometry args={[3.1, 12, 10]} /><meshStandardMaterial color="#f9a8d4" emissive="#f472b6" emissiveIntensity={0.35} /></mesh>
+            </group>
+          ))}
+          <mesh position={[0, 4.5, -14]}><boxGeometry args={[7.2, 4.8, 1.6]} /><meshStandardMaterial color="#3b0764" emissive="#c084fc" emissiveIntensity={0.22} /></mesh>
+        </>
+      )
+    case 'maomao':
+      return (
+        <>
+          <StageBasePedestal stage={stage} color="#064e3b" subColor="#fde047" shape="taper" />
+          <group position={[0, 3.6, -13]}>
+            {[-2.4, 2.4].map((x, i) => (
+              <mesh key={i} position={[x, -0.4, 0]}><cylinderGeometry args={[0.35, 0.35, 5.2, 10]} /><meshStandardMaterial color="#b91c1c" /></mesh>
+            ))}
+            <mesh position={[0, 2.5, 0]}><coneGeometry args={[4.8, 2.4, 6]} /><meshStandardMaterial color="#047857" emissive="#34d399" emissiveIntensity={0.28} /></mesh>
+            <mesh position={[0, -0.6, 0.6]}><sphereGeometry args={[0.85, 12, 10]} /><meshStandardMaterial color="#facc15" emissive="#10b981" emissiveIntensity={0.55} /></mesh>
+          </group>
+        </>
+      )
+    case 'rayman':
+      return (
+        <>
+          <StageBasePedestal stage={stage} color="#16a34a" subColor="#78350f" shape="taper" />
+          <group ref={pulse} position={[0, 4.6, -13]}>
+            <mesh><sphereGeometry args={[1.15, 14, 14]} /><meshBasicMaterial color="#fde047" /></mesh>
+            <mesh><torusGeometry args={[1.8, 0.12, 8, 24]} /><meshBasicMaterial color="#fb923c" /></mesh>
+          </group>
+          {[-9, 9].map((x, i) => (
+            <group key={i} position={[x, 3.5, -14]}>
+              <mesh rotation={[Math.PI, 0, 0]}><coneGeometry args={[2.8, 4.2, 8]} /><meshStandardMaterial color="#78350f" /></mesh>
+              <mesh position={[0, 2.1, 0]}><cylinderGeometry args={[2.9, 2.8, 0.7, 10]} /><meshStandardMaterial color="#22c55e" /></mesh>
+            </group>
+          ))}
+        </>
+      )
+    case 'minion':
+      return (
+        <>
+          <StageBasePedestal stage={stage} color="#1e293b" subColor="#facc15" />
+          <group ref={spin} position={[0, 5.2, -14]}>
+            <mesh><torusGeometry args={[2.6, 0.32, 10, 28]} /><meshStandardMaterial color="#94a3b8" metalness={0.65} /></mesh>
+            <mesh><boxGeometry args={[2.4, 0.45, 0.3]} /><meshStandardMaterial color="#facc15" /></mesh>
+          </group>
+          {[-8.5, 8.5].map((x, i) => (
+            <group key={i} position={[x, 3.6, -12]}>
+              <mesh><cylinderGeometry args={[1.4, 1.4, 6.2, 16]} /><meshStandardMaterial color="#facc15" /></mesh>
+              <mesh position={[0, 1.4, 1.25]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.62, 0.15, 8, 20]} /><meshStandardMaterial color="#94a3b8" metalness={0.7} /></mesh>
+            </group>
+          ))}
+        </>
+      )
+    case 'tomori':
+      return (
+        <>
+          <StageBasePedestal stage={stage} color="#0f172a" subColor="#38bdf8" />
+          <group ref={pulse} position={[0, 5.2, -13]}>
+            <mesh><octahedronGeometry args={[1.4, 0]} /><meshStandardMaterial color="#38bdf8" emissive="#bae6fd" emissiveIntensity={0.65} /></mesh>
+          </group>
+          {[-8.2, 8.2].map((x, i) => (
+            <mesh key={i} position={[x, 4.2, -13]}><boxGeometry args={[3.6, 9.0, 2.0]} /><meshStandardMaterial color="#1e293b" emissive={i ? '#fb7185' : '#38bdf8'} emissiveIntensity={0.32} /></mesh>
+          ))}
+        </>
+      )
+    case 'sakiko':
+      return (
+        <>
+          <StageBasePedestal stage={stage} color="#1e1b4b" subColor="#a855f7" />
+          <group ref={spin} position={[0, 5.6, -14]}>
+            <mesh><torusGeometry args={[3.3, 0.25, 10, 12]} /><meshStandardMaterial color="#facc15" emissive="#a855f7" emissiveIntensity={0.45} /></mesh>
+            <mesh rotation={[0, 0, Math.PI / 4]}><boxGeometry args={[5.4, 0.35, 0.2]} /><meshStandardMaterial color="#a855f7" /></mesh>
+          </group>
+          {[-9, -6, 6, 9].map((x, i) => (
+            <mesh key={i} position={[x, 4.2, -13]}><cylinderGeometry args={[0.35, 0.35, 8.4, 10]} /><meshStandardMaterial color="#facc15" emissive="#9333ea" emissiveIntensity={0.3} metalness={0.7} /></mesh>
+          ))}
+        </>
+      )
+    case 'wheelchair':
+      return (
+        <>
+          <StageBasePedestal stage={stage} color="#27272a" subColor="#ef4444" />
+          {[-6.8, 6.8].map((x, i) => (
+            <mesh key={i} position={[x, 4.0, -11]}><boxGeometry args={[0.9, 8.0, 0.9]} /><meshStandardMaterial color="#facc15" /></mesh>
+          ))}
+          <mesh position={[0, 7.6, -11]}><boxGeometry args={[14.6, 1.3, 1.0]} /><meshStandardMaterial color="#dc2626" emissive="#ef4444" emissiveIntensity={0.4} /></mesh>
+          <group ref={spin} position={[0, 4.5, -13]}>
+            <mesh><icosahedronGeometry args={[1.5, 0]} /><meshStandardMaterial color="#18181b" emissive="#ef4444" emissiveIntensity={0.45} metalness={0.7} /></mesh>
+          </group>
         </>
       )
     case 'akira':

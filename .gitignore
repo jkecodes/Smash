@@ -11,3 +11,11 @@ Thumbs.db
 
 # Raw upstream asset download packs (Kenney / Cube World archives, ~176MB)
 characters/
+
+# 伺服器端帳號資料（含密碼雜湊，不要上傳）
+data/
+
+# 個人資料／工具暫存，不上傳
+server/friends-data.json
+.gemini/
+.impeccable/

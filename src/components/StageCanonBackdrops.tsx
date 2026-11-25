@@ -1446,7 +1446,6 @@ function canonLayers(
           </group>
         ),
       }
-    case 'akira':
     default:
       return {
         far: (

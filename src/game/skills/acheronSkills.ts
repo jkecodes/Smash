@@ -145,9 +145,15 @@ rewrite('acheron.s2', {
     },
     onTick(c: SkillContext) {
       if (c.phase !== 'active') { if (c.phase === 'startup') c.setLocalVelocity(0, null, 0); return }
-      c.setLocalVelocity(0, null, 0)
       const p = c.caster.pos
       if (c.scratch.mode === 'aoe' || c.scratch.mode === 'line') {
+        if (c.scratch.mode === 'line') {
+          // 左右集真赤滿「一刀繚斷」：高速居合向前突進移動（前 240ms 疾衝，之後急煞）
+          const dashOn = c.phaseMs < 240
+          c.setLocalVelocity(0, dashOn ? 0 : null, dashOn ? 32 : 0)
+        } else {
+          c.setLocalVelocity(0, null, 0)
+        }
         if (c.scratch.k >= 1) return
         c.scratch.k = 1
         c.resetHits()
@@ -208,7 +214,7 @@ rewrite('acheron.s2', {
   if (d) {
     Object.assign(d, {
       charge: undefined, projectile: undefined, chain: undefined, noAim: undefined, applyStatus: undefined,
-      name: '幻朧「紅色的夢的哭聲」',
+      name: '幻朧「紅色的夢的哭聲」', ultStyle: 'barrage',
       startupMs: 460, activeMs: 2400, recoveryMs: 480,
       damage: 7, knockback: { dir: [0, 0.2, 0.8], base: 8, scaling: 9, radial: true, hitstunMs: 260 },
       hitbox: { offset: [0, 0.1, 0], radius: 6, manual: true },

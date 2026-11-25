@@ -1,8 +1,76 @@
-import { useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { RetroAvatar, isRetroAvatar } from './RetroAvatar'
 import type { CharacterId, FighterId } from '../game/types'
+
+const CONFETTI_PALETTE = ['#fde047', '#f472b6', '#38bdf8', '#4ade80', '#fb923c', '#c084fc', '#ffffff']
+const _confettiDummy = new THREE.Object3D()
+
+/** 頒獎台 3D 雙面彩色碎紙屑粒子（InstancedMesh）：隨正弦擺動與三軸翻滾飄落 */
+function ConfettiParticles() {
+  const count = 110
+  const meshRef = useRef<THREE.InstancedMesh>(null)
+  const items = useMemo(() => Array.from({ length: count }, (_, i) => ({
+    x: (Math.random() - 0.5) * 6.8,
+    y: Math.random() * 6.0 - 1.5,
+    z: (Math.random() - 0.5) * 3.2 - 0.4,
+    vy: 0.75 + Math.random() * 0.95,
+    swayAmp: 0.18 + Math.random() * 0.25,
+    swaySpd: 1.4 + Math.random() * 1.8,
+    phase: Math.random() * Math.PI * 2,
+    rx: Math.random() * Math.PI,
+    ry: Math.random() * Math.PI,
+    rz: Math.random() * Math.PI,
+    vrx: (Math.random() - 0.5) * 5.2,
+    vry: (Math.random() - 0.5) * 5.2,
+    vrz: (Math.random() - 0.5) * 4.0,
+    scale: 0.75 + Math.random() * 0.65,
+    color: CONFETTI_PALETTE[i % CONFETTI_PALETTE.length],
+  })), [])
+
+  useEffect(() => {
+    const m = meshRef.current
+    if (!m) return
+    const col = new THREE.Color()
+    items.forEach((p, i) => {
+      col.set(p.color)
+      m.setColorAt(i, col)
+    })
+    if (m.instanceColor) m.instanceColor.needsUpdate = true
+  }, [items])
+
+  useFrame((_, rawDt) => {
+    const m = meshRef.current
+    if (!m) return
+    const dt = Math.min(rawDt, 0.05)
+    const now = performance.now() / 1000
+    for (let i = 0; i < count; i++) {
+      const p = items[i]
+      p.y -= p.vy * dt
+      if (p.y < -1.8) {
+        p.y = 4.2
+        p.x = (Math.random() - 0.5) * 6.8
+      }
+      p.rx += p.vrx * dt
+      p.ry += p.vry * dt
+      p.rz += p.vrz * dt
+      _confettiDummy.position.set(p.x + Math.sin(now * p.swaySpd + p.phase) * p.swayAmp, p.y, p.z)
+      _confettiDummy.rotation.set(p.rx, p.ry, p.rz)
+      _confettiDummy.scale.set(0.09 * p.scale, 0.055 * p.scale, 1)
+      _confettiDummy.updateMatrix()
+      m.setMatrixAt(i, _confettiDummy.matrix)
+    }
+    m.instanceMatrix.needsUpdate = true
+  })
+
+  return (
+    <instancedMesh ref={meshRef} args={[undefined, undefined, count]}>
+      <planeGeometry args={[1, 1]} />
+      <meshBasicMaterial color="#ffffff" side={THREE.DoubleSide} />
+    </instancedMesh>
+  )
+}
 
 function VictoryActor({ id, charId, color, stageColors, skipIntro }: { id: FighterId; charId: CharacterId; color: string; stageColors?: { main: string; surface: string; edge: string }; skipIntro?: boolean }) {
   const rig = useRef<THREE.Group>(null)
@@ -64,7 +132,9 @@ export function VictoryPodium3D({ id, charId, color, stageColors, skipIntro }: {
     <Canvas camera={{ position: [0, 1.05, 4.75], fov: 40 }} gl={{ alpha: true, antialias: true }}>
       <ambientLight intensity={0.95} />
       <directionalLight position={[3, 6, 4]} intensity={1.7} color="#fffbeb" />
+      <directionalLight position={[-3, 4, -4]} intensity={1.25} color="#ffffff" />
       <pointLight position={[-3, 2, 2]} intensity={1.2} color={color} />
+      <ConfettiParticles />
       <VictoryActor id={id} charId={charId} color={color} stageColors={stageColors} skipIntro={skipIntro} />
     </Canvas>
   )
@@ -76,7 +146,7 @@ function ClappingActor({ id, charId }: { id: FighterId; charId: CharacterId }) {
     const t = clock.elapsedTime
     const clap = Math.abs(Math.sin(t * 7.5))
     if (rig.current) {
-      rig.current.position.y = -0.18 + clap * 0.06
+      rig.current.position.y = 0.2 + clap * 0.06
       rig.current.rotation.y = Math.sin(t * 2.2) * 0.14
     }
   })
@@ -96,7 +166,7 @@ function ClappingActor({ id, charId }: { id: FighterId; charId: CharacterId }) {
 
 export function ClappingPodium3D({ id, charId }: { id: FighterId; charId: CharacterId }) {
   return (
-    <Canvas camera={{ position: [0, 0.25, 2.35], fov: 36 }} gl={{ alpha: true, antialias: true }}>
+    <Canvas camera={{ position: [0.14, 0.5, 2.45], fov: 34 }} dpr={1} gl={{ alpha: true, antialias: true }} onCreated={({ camera }) => camera.lookAt(0.14, 0.4, 0)}>
       <ambientLight intensity={1.0} />
       <directionalLight position={[2, 5, 4]} intensity={1.5} color="#ffffff" />
       <ClappingActor id={id} charId={charId} />

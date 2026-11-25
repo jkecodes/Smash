@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { ultScene } from '../game/ultScene'
+import { RaloudWheel3D } from './RaloudWheel3D'
 
 /**
  * 角色專屬的大招「主角造型」：在舞台後方出現的巨大 3D 演出（只在放大招的角色對應的造型顯示）。
@@ -19,6 +20,12 @@ interface PieceProps {
 const tmp = new THREE.Color()
 const WHITE = new THREE.Color('#ffffff')
 
+const easeOutBackUlt = (u: number) => {
+  const c1 = 1.70158
+  const c3 = c1 + 1
+  return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2)
+}
+
 function Piece({ recipe, children, position = [0, 8, -16], update }: PieceProps) {
   const g = useRef<THREE.Group>(null)
   const meshes = useRef<THREE.Mesh[]>([])
@@ -31,8 +38,10 @@ function Piece({ recipe, children, position = [0, 8, -16], update }: PieceProps)
     g.current.visible = on
     if (!on || !sc) { paintedFor.current = null; return }
     const age = now - sc.startedAt
-    const fade = Math.max(0, Math.min(1, age / 380, (sc.durationMs - age) / 420))
-    g.current.scale.setScalar(0.2 + 0.8 * fade)
+    const fade = Math.max(0, Math.min(1, age / 240, (sc.durationMs - age) / 420))
+    const slam = age < 360 ? Math.max(0.05, easeOutBackUlt(age / 360)) : 1
+    const exit = Math.max(0, Math.min(1, (sc.durationMs - age) / 420))
+    g.current.scale.setScalar(slam * exit)
     if (paintedFor.current !== sc) {
       paintedFor.current = sc
       meshes.current = []
@@ -137,13 +146,15 @@ function Shrine() {
   )
 }
 
-/** 巨劍從天而降＋十字斬線：劍士 */
+/** 巨劍從天而降＋多道高對比十字星芒斬線：劍士（Final Smash Omnislash 風格） */
 function Blade() {
   return (
     <Piece recipe="blade" position={[0, 8, -14]} update={(g, t, _f, age) => {
       const drop = Math.min(1, age / 650)
       g.children[0].position.y = 26 * (1 - drop * drop) // 巨劍落下
-      g.children[3].visible = g.children[4].visible = Math.sin(t * 14) > -0.2
+      for (let i = 3; i < g.children.length; i++) {
+        g.children[i].visible = Math.sin(t * 16 + i * 1.4) > -0.15
+      }
     }}>
       <group>
         <M role="accent" op={0.95} geo={<boxGeometry args={[2.4, 22, 0.5]} />} position={[0, 4, 0]} />
@@ -152,8 +163,10 @@ function Blade() {
       </group>
       <group />
       <group />
-      <M role="white" op={0.8} rotation={[0, 0, Math.PI / 4]} geo={<planeGeometry args={[34, 0.35]} />} />
-      <M role="white" op={0.8} rotation={[0, 0, -Math.PI / 4]} geo={<planeGeometry args={[34, 0.35]} />} />
+      <M role="white" op={0.85} rotation={[0, 0, Math.PI / 4]} geo={<planeGeometry args={[36, 0.42]} />} />
+      <M role="white" op={0.85} rotation={[0, 0, -Math.PI / 4]} geo={<planeGeometry args={[36, 0.42]} />} />
+      <M role="accent" op={0.8} position={[-2, 1.5, 0.2]} rotation={[0, 0, Math.PI / 7]} geo={<planeGeometry args={[34, 0.28]} />} />
+      <M role="main" op={0.82} position={[2, -1.5, 0.2]} rotation={[0, 0, -Math.PI / 6]} geo={<planeGeometry args={[34, 0.28]} />} />
     </Piece>
   )
 }
@@ -174,14 +187,22 @@ function Fist() {
   )
 }
 
-/** 橫貫畫面的巨大光束砲：槍砲／機甲 */
+/** 橫貫畫面的巨大光束砲：槍砲／機甲（附 4 道脈動電漿螺線光環） */
 function Cannon() {
   return (
-    <Piece recipe="cannon" position={[0, 6, -12]} update={(g, t) => { const s = 1 + 0.12 * Math.sin(t * 30); g.children[0].scale.set(1, s, s); g.children[3].rotation.z = t * 2 }}>
-      <M role="main" op={0.7} rotation={[0, 0, Math.PI / 2]} geo={<cylinderGeometry args={[3.4, 3.4, 70, 20, 1, true]} />} />
-      <M role="white" op={0.95} rotation={[0, 0, Math.PI / 2]} geo={<cylinderGeometry args={[1.6, 1.6, 70, 16, 1, true]} />} />
-      <M role="accent" op={0.8} position={[-24, 0, 0]} rotation={[0, Math.PI / 2, 0]} geo={<torusGeometry args={[5, 0.3, 8, 40]} />} />
-      <M role="accent" op={0.8} position={[-24, 0, 0]} rotation={[0, Math.PI / 2, 0]} geo={<torusGeometry args={[7, 0.2, 8, 40]} />} />
+    <Piece recipe="cannon" position={[0, 6, -12]} update={(g, t) => {
+      const s = 1 + 0.14 * Math.sin(t * 32)
+      g.children[0].scale.set(1, s, s)
+      for (let i = 2; i < g.children.length; i++) {
+        g.children[i].rotation.z = t * (1.8 + i * 0.4) * (i % 2 ? 1 : -1)
+        g.children[i].scale.setScalar(1 + 0.08 * Math.sin(t * 18 + i))
+      }
+    }}>
+      <M role="main" op={0.74} rotation={[0, 0, Math.PI / 2]} geo={<cylinderGeometry args={[3.6, 3.6, 74, 20, 1, true]} />} />
+      <M role="white" op={0.96} rotation={[0, 0, Math.PI / 2]} geo={<cylinderGeometry args={[1.65, 1.65, 74, 16, 1, true]} />} />
+      {[-24, -10, 4, 18].map((rx, idx) => (
+        <M key={idx} role={idx % 2 === 0 ? 'accent' : 'white'} op={0.82} position={[rx, 0, 0]} rotation={[0, Math.PI / 2, 0]} geo={<torusGeometry args={[5.2 + (idx % 2) * 1.8, 0.28, 8, 40]} />} />
+      ))}
     </Piece>
   )
 }
@@ -362,6 +383,21 @@ function Piano() {
   )
 }
 
+/** 巨大 3D 魔法馬車輪陣：拉羅德（車輪魔法百輪滾落） */
+function GiantWheel() {
+  return (
+    <Piece recipe="wheel" position={[0, 7.8, -13.5]} update={(g, t) => { g.position.y = 7.8 + Math.sin(t * 2.4) * 0.35 }}>
+      <RaloudWheel3D radius={6.2} tilt={[0.2, 0.42, 0]} autoSpin={3.4} bright />
+      <group position={[-8.8, -2.0, -2.4]}>
+        <RaloudWheel3D radius={3.2} tilt={[-0.18, -0.45, 0]} autoSpin={-5.0} bright />
+      </group>
+      <group position={[8.8, 1.8, -2.4]}>
+        <RaloudWheel3D radius={3.2} tilt={[0.22, -0.42, 0]} autoSpin={4.8} bright />
+      </group>
+    </Piece>
+  )
+}
+
 /** 巨大旋轉鋸片：Happy Wheels 經典機關 */
 function Sawblade() {
   const teeth = Array.from({ length: 12 }, (_, i) => (i / 12) * Math.PI * 2)
@@ -381,15 +417,16 @@ function Sawblade() {
 const OF: Record<string, string> = {}
 const assign = (recipe: string, ids: string) => ids.split(' ').forEach((i) => { OF[i] = recipe })
 assign('blackhole', 'gojo nona miramira seija')
-assign('orb', 'ryu hakuri chunli rover josuke angelo lumine omnelle maomao chatgpt claude raloud')
+assign('orb', 'ryu hakuri chunli rover josuke angelo lumine omnelle maomao chatgpt claude')
+assign('wheel', 'raloud')
 assign('star', 'mario luigi cube nova gemini')
 assign('chomp', 'pacman blinky omnom')
 assign('shrine', 'sukuna jinshi')
 assign('blade', 'desscaras knight chihiro samura youmu erika zombie yodaka hibari')
 assign('fist', 'deku bakugo kong doh chuck tom ben rayman hajime umi')
-assign('cannon', 'marisa robot soldier rapi anis vaus paddle pong invader grok')
-assign('meteor', 'alien stelle ufo suzuka spe')
-assign('bomb', 'bomber blackbomber creeper minion pig')
+assign('cannon', 'marisa robot soldier rapi anis neon syuen vaus paddle pong invader grok')
+assign('meteor', 'alien stelle ufo suzuka spe zhongli')
+assign('bomb', 'bomber blackbomber creeper minion pig klee')
 assign('blocks', 'tetro mino steve')
 assign('dragon', 'ichi ruri jinhsi kaiba snake viper')
 assign('spotlights', 'bocchi nijika ryo kita kikuri chisato takina miku teto saki temari kotone rintaro akira duo ladyfrog kaoruko tomori')
@@ -468,6 +505,7 @@ export function UltPieces() {
     <>
       <BlackHole />
       <Orb />
+      <GiantWheel />
       <Star />
       <Chomp />
       <Shrine />

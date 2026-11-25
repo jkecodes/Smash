@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <filter id="drop" x="-15%" y="-15%" width="135%" height="135%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#000000" flood-opacity="0.95" />
+    </filter>
+  </defs>
+
+  <!-- 與遊戲主視覺一致的黑底黃框圓角徽章 -->
+  <rect x="16" y="16" width="480" height="480" rx="110" fill="#09090b" stroke="#fde047" stroke-width="18" />
+
+  <!-- 與遊戲內 Smash!!! 標題完全相同的字體（Segoe UI / system-ui 900 italic）與配色（白字 S ＋ yellow-300 黃色 ! ＋ 黑描邊） -->
+  <text
+    x="248"
+    y="376"
+    text-anchor="middle"
+    font-family="'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif"
+    font-size="346"
+    font-weight="900"
+    font-style="italic"
+    letter-spacing="-14"
+    stroke="#000000"
+    stroke-width="22"
+    stroke-linejoin="round"
+    paint-order="stroke fill"
+    filter="url(#drop)"
+  ><tspan fill="#ffffff">S</tspan><tspan fill="#fde047">!</tspan></text>
+</svg>

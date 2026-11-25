@@ -6,7 +6,7 @@ export const FIGHTER_IDS: FighterId[] = ALL_FIGHTER_IDS
 export const PLAYER_COLORS: Record<FighterId, string> = {
   p1: '#ff4d4d',
   p2: '#3d9bff',
-  p3: '#ffd24d',
+  p3: '#e2e8f0',
   p4: '#4ade80',
   p5: '#fb923c',
   p6: '#22d3ee',
@@ -28,7 +28,8 @@ export type CharacterId =
   | 'mino' | 'ufo' | 'blackbomber' | 'viper' | 'ladyfrog' | 'paddle' | 'omnelle' | 'ducky'
   | 'hakuri' | 'desscaras' | 'umi' | 'miramira' | 'sukuna' | 'bakugo' | 'hibari' | 'rintaro' | 'hajime' | 'doh'
   | 'josuke' | 'angelo' | 'samura' | 'sojo' | 'duo' | 'raloud'
-  | 'chatgpt' | 'claude' | 'gemini' | 'grok' | 'pig' | 'temari' | 'raiden' | 'acheron' | 'miku' | 'teto' | 'chess' | 'xiangqi' | 'mahjong' | 'chisato' | 'takina' | 'bocchi' | 'nijika' | 'ryo' | 'kita' | 'kikuri' | 'miyo' | 'kiyoka' | 'maomao' | 'jinshi' | 'rayman' | 'minion' | 'tomori' | 'anon' | 'rana' | 'soyo' | 'taki' | 'uika' | 'mutsumi' | 'umiri' | 'nyamu' | 'sakiko' | 'wheelchair' | 'segway' | 'dad' | 'shopper'
+  | 'chatgpt' | 'claude' | 'gemini' | 'grok' | 'pig' | 'temari' | 'raiden' | 'acheron' | 'miku' | 'teto' | 'chess' | 'xiangqi' | 'mahjong' | 'chisato' | 'takina' | 'bocchi' | 'nijika' | 'ryo' | 'kita' | 'kikuri' | 'miyo' | 'kiyoka' | 'maomao' | 'jinshi' | 'rayman' | 'minion' | 'tomori' | 'anon' | 'rana' | 'soyo' | 'taki' | 'uika' | 'mutsumi' | 'umiri' | 'nyamu' | 'sakiko' | 'wheelchair' | 'segway' | 'dad' | 'shopper' | 'neon' | 'syuen' | 'klee' | 'zhongli' | 'taiki' | 'chinatsu' | 'hina' | 'march7th'
+  | 'siren' | 'guardian' | 'hkKnight' | 'hornet' | 'penitent' | 'joseph' | 'spongebob' | 'patrick' | 'jake' | 'tedlutz' | 'stsFool' | 'stsRegent' | 'stsDefect' | 'stsNecro' | 'donquixote' | 'glimmer'
 export type FsmState =
   | 'IDLE' | 'RUN' | 'JUMP'
   | 'ATTACK_STARTUP' | 'ATTACK_ACTIVE' | 'ATTACK_RECOVERY'
@@ -64,6 +65,8 @@ export interface ProjectileDef {
   color: string
   gravity?: number
   explodeRadius?: number
+  /** 定時炸彈：落地不立即爆炸，而是在地面／層板上彈跳停駐，倒數歸零時才引爆 */
+  timedBomb?: boolean
 }
 export interface ChargeDef {
   /** true：只是「按住持續進行」（例如挖礦），不顯示蓄力球 */
@@ -115,6 +118,8 @@ export interface SkillDef {
   chain?: string
   /** 需要先打破大招球取得大招資格（施放時消耗） */
   requiresUlt?: boolean
+  /** 大招類型：'catch' = 先突進/出手抓到對象後再對被捕獲者輸出連段大招；'barrage' = 直接在場上施放彈幕/範圍奧義 */
+  ultStyle?: 'catch' | 'barrage'
   /** 命中必定附帶的異常狀態（例如冰鯊的結凍） */
   applyStatus?: { kind: StatusKind; ms: number }
   /** 命中後把對手「縫在原地」這麼久（毫秒）：無法移動，可狂按按鍵縮短 */
@@ -191,6 +196,10 @@ export interface FighterState {
   statusBy?: FighterId | null
   /** 復活暫時懸浮小平台剩餘時間 */
   revivalMs?: number
+  /** 房客端用：房主同步過來的蓄力進度（0~100），-1＝沒在蓄力（房主／單機不使用，直接看 skill） */
+  netCharge?: number
+  /** 鉤索收線：下一次抓邊判定直接抓住這個邊（跳過距離／速度檢查） */
+  forceLedge?: { x: number; side: number }
   /** 投射物反射護盾剩餘時間（ms） */
   reflectMs?: number
   damage: number
@@ -215,9 +224,15 @@ export interface FighterState {
   alive: boolean
   firstSpawn: boolean
   ultReady: boolean
+  /** 持有大招球期間已累積承受的傷害 %（達 24% 或單擊 >=20% 且高擊飛時會把大招球震出來） */
+  ultHoldDmg?: number
+  /** 大招球待機剩餘時間（毫秒，預設 18000ms；超時未放則能量自動消散不掉球） */
+  ultHoldMs?: number
   dodgeMs: number
   dodgeKind: 'roll' | 'spot' | 'air' | null
   dodgeDir: [number, number]
+  /** 閃避劣化疲勞度（0 = 新鮮，1 = 極度疲勞；>= 0.5 進入明顯劣化與視覺灰暗提示） */
+  dodgeStale?: number
   airDodgeUsed: boolean
   diveStartY: number | null // 空中「下+特招」開始時的高度，用來計算下落攻擊的威力
   /** 被關進籠／鐘口（長硬直、擊退很小）：可狂按按鍵掙脫 */
@@ -261,8 +276,8 @@ export interface SkillContext {
   setInvulnerable(ms: number): void
   teleport(pos: Vec3): void
   spawnZone(pos: Vec3, def: ZoneDef): void
-  /** 發射自訂投射物（可指定速度向量 / 重力 / 爆炸半徑），傷害與擊飛取自目前招式 */
-  spawnProjectile(p: { pos: Vec3; vel: Vec3; radius: number; ttlMs: number; pierce?: boolean; color: string; gravity?: number; explodeRadius?: number; steerable?: number; maxRange?: number; homing?: number; landZone?: ZoneDef; dmgMult?: number; kbMult?: number }): void
+  /** 發射自訂投射物（可指定速度向量 / 重力 / 爆炸半徑 / 定時炸彈），傷害與擊飛取自目前招式 */
+  spawnProjectile(p: { pos: Vec3; vel: Vec3; radius: number; ttlMs: number; pierce?: boolean; color: string; gravity?: number; explodeRadius?: number; steerable?: number; maxRange?: number; homing?: number; landZone?: ZoneDef; dmgMult?: number; kbMult?: number; timedBomb?: boolean }): void
   /** 召喚獨立運作的召喚物（自動追蹤、射擊或環繞護衛） */
   spawnSummon(opts?: SummonSpawnOpts): void
   fx(item: FxSpec): void
@@ -275,12 +290,18 @@ export interface SkillContext {
   strike(override?: Partial<HitboxDef>): void
   /** 清除本招已命中名單，讓多段招式能對同一人再次命中 */
   resetHits(): void
+  /** 主動觸發大招特寫橫幅＋全場定格演出（catch 型大招在實際抓到人後才呼叫） */
+  triggerUltCutin(caughtCount?: number): void
+  /** 將被大招捕獲的對手固定懸浮在指定位置（歸零速度與重力）並延長硬直 */
+  holdTarget(target: FighterState, pos: Vec3, hitstunMs?: number): void
+  /** 直接對指定對手結算大招傷害與擊飛（不經過空間判定盒，只打被捕獲對象） */
+  hitTarget(target: FighterState, opts?: { damage?: number; kb?: KnockbackDef; dmgMult?: number; kbMult?: number }): void
   endActive(): void
   shake(amount: number): void
 }
 
-export type FxKind = 'slash' | 'ring' | 'burst' | 'afterimage' | 'beam' | 'pillar' | 'slingshot' | 'summon' | 'fatal' | 'text'
-export type SummonModel = 'ufo' | 'goldfish' | 'blueEyes' | 'ghost' | 'train' | 'eagle' | 'needle' | 'hollow' | 'iceShark' | 'thunderFox' | 'bolt' | 'koi' | 'baku' | 'mushroom' | 'cageSpider' | 'frillGiant' | 'lazud' | 'speedray' | 'tortle' | 'wheel' | 'wheelFall' | 'gravField' | 'dingdong' | 'yatsukami' | 'octobomb' | 'starSword' | 'urolo' | 'exodia' | 'loong' | 'yatsuHook'
+export type FxKind = 'slash' | 'ring' | 'burst' | 'afterimage' | 'beam' | 'pillar' | 'slingshot' | 'summon' | 'fatal' | 'meteor' | 'shieldBreak' | 'text'
+export type SummonModel = 'ufo' | 'goldfish' | 'blueEyes' | 'blueEyesUltimate' | 'ghost' | 'train' | 'eagle' | 'needle' | 'hollow' | 'iceShark' | 'thunderFox' | 'bolt' | 'koi' | 'baku' | 'mushroom' | 'cageSpider' | 'frillGiant' | 'lazud' | 'speedray' | 'tortle' | 'wheel' | 'wheelFall' | 'gravField' | 'dingdong' | 'yatsukami' | 'octobomb' | 'starSword' | 'urolo' | 'exodia' | 'loong' | 'yatsuHook' | 'yatsuLunge' | 'darkMagician' | 'gaiaKnight' | 'swordsOfLight' | 'mirrorForceCard' | 'sliferDragon' | 'blueEyesJet' | 'crushCardTrap' | 'enemyControllerCard'
 export interface FxSpec {
   kind: FxKind
   pos: Vec3
@@ -299,6 +320,11 @@ export interface FxSpec {
   char?: CharacterId
   model?: SummonModel
   dir?: number
+  /** 細線（鉤索／蜘蛛絲）：只畫一條細圓柱，不要雷射的光環 */
+  thread?: boolean
+  /** 跟隨某位角色移動（光束用，例如舌頭）：位置 = 該角色目前位置 + followOff */
+  follow?: FighterId
+  followOff?: Vec3
   /** kind: 'text' 時顯示的文字（會往上飄並淡出） */
   text?: string
 }
@@ -324,6 +350,14 @@ export interface Projectile {
   steerable?: number
   /** 自動追蹤：每秒最多轉向的弧度，朝最近的敵人偏轉（0／未設定＝不追） */
   homing?: number
+  /** 定時炸彈：碰地彈跳停駐並倒數引爆 */
+  timedBomb?: boolean
+  /** 炸彈初始總引信毫秒數（用於計算閃爍頻率） */
+  maxTtlMs?: number
+  /** 是否可被近戰攻擊相殺擊落（預設 true） */
+  canBeDestroyed?: boolean
+  /** 超越判定（如終結技雷射／特殊能量體），跳過近戰相殺 */
+  isTranscendent?: boolean
 }
 export interface Zone {
   id: number
@@ -354,11 +388,14 @@ export interface UiFighter {
   slots: { slot: SkillSlot; name: string; cd: number; cost: number; locked: boolean }[]
 }
 
-export type SummonKind = 'spirit' | 'drone' | 'puppet' | 'loong' | 'mushroom' | 'cloudDragon' | 'plush'
+export type SummonKind = 'spirit' | 'drone' | 'puppet' | 'loong' | 'mushroom' | 'cloudDragon' | 'plush' | 'classmate'
 export type SummonBehavior = 'shoot' | 'chase' | 'orbit'
+export type ClassmateStyle = 'saku' | 'shohei' | 'ayato' | 'subaru' | 'madoka' | 'ayu' | 'chisa' | 'suzuka'
 export interface SummonSpawnOpts {
   kind?: SummonKind
   behavior?: SummonBehavior
+  style?: ClassmateStyle
+  label?: string
   durationMs?: number
   fireIntervalMs?: number
   damage?: number
@@ -375,6 +412,9 @@ export interface Summon {
   owner: FighterId
   kind: SummonKind
   behavior: SummonBehavior
+  style?: ClassmateStyle
+  label?: string
+  grounded?: boolean
   pos: Vec3
   vel: Vec3
   color: string
@@ -403,6 +443,17 @@ export interface SmashBall {
   ttlMs: number
   turnMs: number
   flashMs: number
+  /** 剛從受擊者身上被震出來時的 0.5 秒（30 幀 = 500ms）無敵冷卻保護，防止同一招多段技或大範圍猛擊瞬間秒殺剛掉出的球 */
+  invulnMs?: number
+}
+
+export interface ImpactEvent {
+  pos: Vec3
+  dir: [number, number]
+  dmg: number
+  speed: number
+  heavy: boolean
+  color: string
 }
 
 export interface Runtime {
@@ -417,6 +468,19 @@ export interface Runtime {
   fx: FxItem[]
   debugSpheres: { pos: Vec3; r: number; ttl: number }[]
   shake: number
+  /** 創傷值疊加器（0.0 ~ 1.0），以 trauma^3 非線性曲線驅動多頻平滑雜訊與 Z 軸微傾角 Roll */
+  trauma: number
+  /** 沿擊飛向量的方向性阻尼諧振衝擊波（A * e^(-18t) * cos(56t)） */
+  dirShake?: { dx: number; dy: number; amp: number; elapsed: number; dur: number } | null
+  /** 110ms 全域方向性衝擊波仲裁冷卻鎖（防止多人混戰時鏡頭左右撕裂） */
+  impulseCooldownSec?: number
+  /** 頓幀期間鏡頭高頻方波微震（Hitstop Micro-Jitter） */
+  hitstopJitter?: { dx: number; dy: number; frames: number; intensity: number } | null
+  /** 該幀觸發的命中事件佇列（供 GPU 速度拉伸火花與垂直衝擊波圓環消費） */
+  impactEvents?: ImpactEvent[]
+  /** 擊墜時沿光柱方向的鏡頭震退（阻尼正弦） */
+  koKick: { dx: number; dy: number; at: number; amp: number } | null
+  camView: { l: number; r: number; t: number; b: number }
   stageTime: number
   /** 遊戲時鐘（毫秒）：只在模擬進行時前進，暫停／大招特寫凍結時會停；招式的「持續幾秒」用它計時，不要用 performance.now() */
   gameMs: number

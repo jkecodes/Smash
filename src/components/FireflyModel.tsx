@@ -91,18 +91,30 @@ export function FireflyModel({
       <group ref={animA} position={[0.29, 0.02, 0.06]}>
         <group ref={samHandA} visible={false}>
           <mesh position={[0, -0.1, 0]}><boxGeometry args={[0.12, 0.28, 0.14]} /><meshStandardMaterial color="#334155" /></mesh>
-          {!hideProps && <mesh position={[0, -0.02, 0.38]} rotation={[1.0, 0, 0]}><boxGeometry args={[0.04, 0.68, 0.09]} /><meshStandardMaterial color="#f97316" emissive="#4ade80" emissiveIntensity={0.8} /></mesh>}
+          {!hideProps && (
+            <group position={[0, -0.22, 0.04]} rotation={[1.05, 0, 0]}>
+              <mesh position={[0, 0.28, 0]}><boxGeometry args={[0.04, 0.68, 0.09]} /><meshStandardMaterial color="#f97316" emissive="#4ade80" emissiveIntensity={0.8} /></mesh>
+            </group>
+          )}
         </group>
         <group ref={humHandA}>
           <mesh position={[0, -0.1, 0]}><boxGeometry args={[0.09, 0.26, 0.1]} /><meshStandardMaterial color="#111827" /></mesh>
           <mesh position={[0, -0.24, 0]}><sphereGeometry args={[0.05, 8, 8]} /><meshStandardMaterial color="#fde8d7" /></mesh>
-          {!hideProps && <mesh position={[0, -0.02, 0.34]} rotation={[1.0, 0, 0]}><boxGeometry args={[0.025, 0.56, 0.06]} /><meshStandardMaterial color="#fb923c" emissive="#f97316" emissiveIntensity={0.9} /></mesh>}
+          {!hideProps && (
+            <group position={[0, -0.24, 0.04]} rotation={[1.05, 0, 0]}>
+              <mesh position={[0, 0.24, 0]}><boxGeometry args={[0.025, 0.56, 0.06]} /><meshStandardMaterial color="#fb923c" emissive="#f97316" emissiveIntensity={0.9} /></mesh>
+            </group>
+          )}
         </group>
       </group>
       <group ref={animB} position={[-0.29, 0.02, 0.06]}>
         <group ref={samHandB} visible={false}>
           <mesh position={[0, -0.1, 0]}><boxGeometry args={[0.12, 0.28, 0.14]} /><meshStandardMaterial color="#334155" /></mesh>
-          {!hideProps && <mesh position={[0, -0.02, 0.38]} rotation={[1.0, 0, 0]}><boxGeometry args={[0.04, 0.68, 0.09]} /><meshStandardMaterial color="#f97316" emissive="#4ade80" emissiveIntensity={0.8} /></mesh>}
+          {!hideProps && (
+            <group position={[0, -0.22, 0.04]} rotation={[1.05, 0, 0]}>
+              <mesh position={[0, 0.28, 0]}><boxGeometry args={[0.04, 0.68, 0.09]} /><meshStandardMaterial color="#f97316" emissive="#4ade80" emissiveIntensity={0.8} /></mesh>
+            </group>
+          )}
         </group>
         <group ref={humHandB}>
           <mesh position={[0, -0.1, 0]}><boxGeometry args={[0.09, 0.26, 0.1]} /><meshStandardMaterial color="#111827" /></mesh>

@@ -21,89 +21,153 @@ function rewrite(id: string, patch: Partial<SkillDef>) {
 }
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789{}<>/_'
 
-// ================================================================ ChatGPT
-// 逐字串流：7 個字，一個一個吐出來，每個字是一顆小彈
+// ================================================================ ChatGPT（全面強化版）
+// 逐字串流：9 顆高速微追蹤 Token 彈幕，最後一顆附帶爆裂終結！
 rewrite('chatgpt.s1', {
-  name: '串流回答（逐字吐出彈幕）',
-  energyCost: 0, cooldownMs: 1300, startupMs: 90, activeMs: 620, recoveryMs: 200,
-  damage: 3.4, knockback: { dir: [0, 0.3, 1], base: 4, scaling: 4, hitstunMs: 200 },
+  name: '串流回答（9連高速追蹤 Token 彈幕）',
+  energyCost: 0, cooldownMs: 1050, startupMs: 75, activeMs: 560, recoveryMs: 170,
+  damage: 4.6, knockback: { dir: [0, 0.35, 1], base: 5.5, scaling: 5.5, hitstunMs: 220 },
   hooks: {
     onStart(c: SkillContext) { c.scratch.n = 0 },
     onTick(c: SkillContext) {
       if (c.phase !== 'active') return
-      c.setLocalVelocity(0, null, 0)
-      const due = Math.min(7, 1 + Math.floor(c.phaseMs / 85))
+      const due = Math.min(9, 1 + Math.floor(c.phaseMs / 62))
       while ((c.scratch.n ?? 0) < due) {
         const i = (c.scratch.n = (c.scratch.n ?? 0) + 1)
+        const isLast = i === 9
         c.resetHits()
-        const vy = Math.sin(i * 1.3) * 1.2
-        c.spawnProjectile({ pos: at(c, 0.3 + Math.sin(i) * 0.2, 0.8), vel: [c.forward[0] * 21, vy, 0], radius: 0.4, ttlMs: 900, color: '#fafafa', pierce: false, maxRange: 14 })
-        c.fx({ kind: 'text', pos: at(c, 0.9, 0.9 + i * 0.25), color: '#e5e7eb', ttl: 600, text: LETTERS[Math.floor(Math.random() * LETTERS.length)] })
-        c.fx({ kind: 'burst', pos: at(c, 0.3, 0.9), color: '#e5e7eb', ttl: 160, count: 4, speed: 4, size: 0.1 })
+        const vy = Math.sin(i * 1.35) * 1.4
+        c.spawnProjectile({
+          pos: at(c, 0.3 + Math.sin(i) * 0.18, 0.85),
+          vel: [c.forward[0] * (isLast ? 27 : 24.5), vy, 0],
+          radius: isLast ? 0.54 : 0.42,
+          ttlMs: 1000,
+          color: isLast ? '#10b981' : '#fafafa',
+          pierce: false,
+          homing: 2.4,
+          explodeRadius: isLast ? 2.2 : 0,
+          dmgMult: isLast ? 1.85 : 1,
+          kbMult: isLast ? 1.9 : 1,
+          maxRange: 17,
+        })
+        c.fx({ kind: 'text', pos: at(c, 0.9, 0.9 + i * 0.2), color: isLast ? '#34d399' : '#e5e7eb', ttl: 550, text: LETTERS[Math.floor(Math.random() * LETTERS.length)] })
+        c.fx({ kind: 'burst', pos: at(c, 0.3, 0.9), color: isLast ? '#10b981' : '#e5e7eb', ttl: 160, count: isLast ? 10 : 4, speed: 5, size: 0.11 })
       }
     },
   },
 })
-// 重新生成：自己減傷、清除異常、短暫無敵
+// Deep Research 側特招：高速突進＋三連追蹤資料彈
+rewrite('chatgpt.side', {
+  name: 'Deep Research（高速突進＋三連搜尋彈）',
+  energyCost: 0, cooldownMs: 1200, startupMs: 70, activeMs: 250, recoveryMs: 180,
+  hitbox: { offset: [0, 0.2, 0.7], radius: 1.35 },
+  damage: 11.5, knockback: { dir: [0, 0.45, 1], base: 12.5, scaling: 13.5 },
+  hooks: {
+    onActive(c: SkillContext) {
+      c.setVelocity(c.forward[0] * 23, 2.0, 0)
+      for (const vy of [-2.0, 0, 2.0]) {
+        c.spawnProjectile({
+          pos: at(c, 0.25, 0.9),
+          vel: [c.forward[0] * 21, vy, 0],
+          radius: 0.38,
+          ttlMs: 950,
+          color: '#10b981',
+          homing: 2.2,
+          maxRange: 15,
+          dmgMult: 0.65,
+        })
+      }
+      c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#10b981', ttl: 260, radius: 1.6, plane: 'vertical' })
+    },
+    onTick(c: SkillContext) {
+      if (c.phase === 'active') c.setLocalVelocity(0, null, 20)
+    },
+  },
+})
+// 重新生成：大幅回血 22%、淨化異常、0.7 秒無敵＋大範圍擊退震波！
 rewrite('chatgpt.s2', {
-  name: '重新生成（減傷・淨化・短暫無敵）',
-  energyCost: 25, cooldownMs: 6000, startupMs: 160, activeMs: 80, recoveryMs: 280,
-  damage: 0, knockback: { dir: [0, 0, 0], base: 0, scaling: 0 },
+  name: '重新生成（回血22%・淨化・無敵震波）',
+  energyCost: 0, cooldownMs: 4200, startupMs: 110, activeMs: 110, recoveryMs: 210,
+  hitbox: { offset: [0, 0.2, 0], radius: 3.4 },
+  damage: 12, knockback: { dir: [0, 0.65, 1], base: 13.5, scaling: 14, radial: true },
   hooks: {
     onActive(c: SkillContext) {
       const f = c.caster
-      f.damage = Math.max(0, f.damage - 15)
+      f.damage = Math.max(0, f.damage - 22)
       f.statusKind = null
       f.statusMs = 0
-      c.setInvulnerable(500)
-      c.fx({ kind: 'ring', pos: [...f.pos], color: '#fafafa', ttl: 500, radius: 2.6, plane: 'vertical' })
-      c.fx({ kind: 'burst', pos: [...f.pos], color: '#e5e7eb', ttl: 600, count: 26, speed: 6, size: 0.16 })
-      c.fx({ kind: 'text', pos: [f.pos[0], f.pos[1] + 1.4, 0], color: '#fafafa', ttl: 900, text: '↻ 重新生成' })
+      c.setInvulnerable(700)
+      c.fx({ kind: 'ring', pos: [...f.pos], color: '#10b981', ttl: 520, radius: 3.4, plane: 'vertical' })
+      c.fx({ kind: 'ring', pos: [...f.pos], color: '#fafafa', ttl: 420, radius: 2.6 })
+      c.fx({ kind: 'burst', pos: [...f.pos], color: '#34d399', ttl: 560, count: 28, speed: 7.5, size: 0.17 })
+      c.fx({ kind: 'text', pos: [f.pos[0], f.pos[1] + 1.5, 0], color: '#34d399', ttl: 900, text: '↻ 重新生成 -22%' })
+      c.shake(0.38)
     },
   },
 })
 
-// ================================================================ Claude
-// 深思光束：按住越久，光束越長越痛
+// ================================================================ Claude（全面強化版）
+// 深思光束：無需長時間卡住蓄力，瞬發超長 14m 貫穿琥珀光束＋尾端爆裂衝擊！（也確保按住特招能順暢觸發延伸思考 s2）
 rewrite('claude.s1', {
-  name: '「深思」光束（按住思考・越久越強）',
-  energyCost: 0, cooldownMs: 1500, startupMs: 120, activeMs: 160, recoveryMs: 260,
-  charge: { maxMs: 1200, damageMult: [1, 2.3], knockbackMult: [1, 1.8] },
-  damage: 9, knockback: { dir: [0, 0.35, 1], base: 9, scaling: 10, hitstunMs: 300 },
+  name: '「深思」超貫穿光束（14m 瞬發雷射＋爆裂）',
+  energyCost: 0, cooldownMs: 920, startupMs: 80, activeMs: 180, recoveryMs: 185,
+  damage: 15.5, knockback: { dir: [0, 0.4, 1], base: 14.5, scaling: 15.5, hitstunMs: 360 },
   hooks: {
-    onTick(c: SkillContext) {
-      if (c.phase !== 'startup') return
-      c.setLocalVelocity(0, null, 0)
-      c.scratch.k = (c.scratch.k ?? 0) - c.dt * 1000
-      if (c.scratch.k <= 0) {
-        c.scratch.k = 120
-        c.fx({ kind: 'text', pos: at(c, 1.3, 0.2), color: '#fdba74', ttl: 500, text: '…' })
-        c.fx({ kind: 'burst', pos: at(c, 0.3, 0.8), color: '#d97757', ttl: 220, count: 2 + Math.round(c.chargeRatio * 6), speed: 3, size: 0.1 })
-      }
-    },
     onActive(c: SkillContext) {
-      const r = c.chargeRatio
-      const len = 5 + r * 9
-      c.strike({ offset: [0, 0.3, 0.9 + len * 0.5], radius: 0.7 + r * 0.7, length: len })
-      c.fx({ kind: 'beam', pos: at(c, 0.3, 0.7), yaw: yawOf(c), length: len, radius: 0.25 + r * 0.45, color: '#d97757', ttl: 260 })
-      c.fx({ kind: 'beam', pos: at(c, 0.3, 0.7), yaw: yawOf(c), length: len, radius: 0.1 + r * 0.2, color: '#fff7ed', ttl: 260 })
-      c.fx({ kind: 'burst', pos: at(c, 0.3, 0.8 + len), color: '#fdba74', ttl: 400, count: 10 + Math.round(r * 20), speed: 7, size: 0.18 })
-      c.shake(0.15 + r * 0.4)
+      const len = 14
+      c.strike({ offset: [0, 0.3, 0.8 + len * 0.5], radius: 1.35, length: len })
+      c.fx({ kind: 'beam', pos: at(c, 0.3, 0.7), yaw: yawOf(c), length: len, radius: 0.52, color: '#d97757', ttl: 280 })
+      c.fx({ kind: 'beam', pos: at(c, 0.3, 0.7), yaw: yawOf(c), length: len, radius: 0.22, color: '#fff7ed', ttl: 280 })
+      c.fx({ kind: 'burst', pos: at(c, 0.3, 0.8 + len), color: '#fdba74', ttl: 420, count: 22, speed: 8.5, size: 0.2 })
+      c.fx({ kind: 'ring', pos: at(c, 0.3, 0.9), color: '#fdba74', ttl: 260, radius: 1.6, plane: 'vertical' })
+      c.shake(0.38)
     },
   },
 })
-// 延伸思考：大範圍減速領域
-rewrite('claude.s2', {
-  name: '延伸思考（時間減速領域）',
-  energyCost: 20, cooldownMs: 4200, startupMs: 160, activeMs: 80, recoveryMs: 260,
-  damage: 0, knockback: { dir: [0, 0, 0], base: 0, scaling: 0 },
+// Artifact 側特招：高速代碼構建突進＋雙發追蹤爆裂方塊！
+rewrite('claude.side', {
+  name: 'Artifact 代碼突進（衝刺＋追蹤爆裂星芒）',
+  energyCost: 0, cooldownMs: 1180, startupMs: 70, activeMs: 240, recoveryMs: 175,
+  hitbox: { offset: [0, 0.2, 0.7], radius: 1.4 },
+  damage: 12.5, knockback: { dir: [0, 0.45, 1], base: 13.5, scaling: 14 },
   hooks: {
     onActive(c: SkillContext) {
+      c.setVelocity(c.forward[0] * 24, 2.2, 0)
+      for (const vy of [-1.8, 2.2]) {
+        c.spawnProjectile({
+          pos: at(c, 0.3, 0.85),
+          vel: [c.forward[0] * 19.5, vy, 0],
+          radius: 0.44,
+          ttlMs: 1100,
+          color: '#d97757',
+          homing: 3.0,
+          explodeRadius: 1.85,
+          maxRange: 16,
+          dmgMult: 0.72,
+        })
+      }
+      c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#fdba74', ttl: 260, radius: 1.7, plane: 'vertical' })
+    },
+    onTick(c: SkillContext) {
+      if (c.phase === 'active') c.setLocalVelocity(0, null, 21)
+    },
+  },
+})
+// 延伸思考：超大範圍時間減速＋高持續傷害＋近身震退＋回血 8%！
+rewrite('claude.s2', {
+  name: '延伸思考（超廣域時間減速・震退＋回血）',
+  energyCost: 0, cooldownMs: 2800, startupMs: 105, activeMs: 110, recoveryMs: 190,
+  hitbox: { offset: [0, 0.2, 0], radius: 3.6 },
+  damage: 11.5, knockback: { dir: [0, 0.6, 1], base: 12.5, scaling: 13, radial: true },
+  hooks: {
+    onActive(c: SkillContext) {
+      c.caster.damage = Math.max(0, c.caster.damage - 8)
       const pos: Vec3 = [c.caster.pos[0], Math.max(0, c.caster.pos[1] - 0.35), 0]
-      c.spawnZone(pos, { radius: 4.8, durationMs: 3600, slowFactor: 0.28, color: '#d97757', damagePerSec: 0 })
-      c.fx({ kind: 'ring', pos, color: '#fdba74', ttl: 600, radius: 4.8 })
-      c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#d97757', ttl: 520, radius: 3.4, plane: 'vertical' })
-      c.fx({ kind: 'text', pos: [c.caster.pos[0], c.caster.pos[1] + 1.4, 0], color: '#fdba74', ttl: 1000, text: '思考中……' })
+      c.spawnZone(pos, { radius: 6.2, durationMs: 4800, slowFactor: 0.22, color: '#d97757', damagePerSec: 12.5, pull: 8 })
+      c.fx({ kind: 'ring', pos, color: '#fdba74', ttl: 620, radius: 6.0 })
+      c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#d97757', ttl: 520, radius: 3.8, plane: 'vertical' })
+      c.fx({ kind: 'text', pos: [c.caster.pos[0], c.caster.pos[1] + 1.5, 0], color: '#fdba74', ttl: 1000, text: '✦ 延伸思考' })
+      c.shake(0.35)
     },
   },
 })

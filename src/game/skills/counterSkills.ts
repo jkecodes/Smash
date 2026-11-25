@@ -15,7 +15,7 @@ const STANCE_MS = 800
 interface C { name: string; label: string; color: string; dmg: number; kb: number; tp: boolean }
 const CS: Record<string, C> = {
   yugi: { name: '陷阱發動！聖防護罩 -反射鏡力-（反擊）', label: '反射鏡力！', color: '#a855f7', dmg: 18, kb: 19, tp: false },
-  miyabi: { name: '霜月・居合反擊（見切後瞬移斬）', label: '居合反擊！', color: '#38bdf8', dmg: 19, kb: 19, tp: true },
+  miyabi: { name: '招架支援：花筏／花辭（招架後瞬移烈霜斬）', label: '花筏・花辭！', color: '#38bdf8', dmg: 19, kb: 19, tp: true },
   youmu: { name: '人鬼・居合一閃（見切反擊）', label: '一閃！', color: '#86efac', dmg: 18, kb: 19, tp: true },
   ellen: { name: '極限閃避・冰刃反擊', label: '極限閃避！', color: '#7dd3fc', dmg: 17, kb: 18, tp: true },
   seija: { name: '逆符・反轉！（把攻擊翻回去）', label: '逆轉！', color: '#f43f5e', dmg: 16, kb: 19, tp: false },

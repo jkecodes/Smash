@@ -1,134 +1,241 @@
 import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { removeFx, runtime } from '../game/runtime'
 import { useGameStore } from '../game/store'
 import { zouLast } from '../game/skills/hakuriSkills'
 import { allFeathers } from '../game/skills/animeGachaSkills'
 import { PLAYER_COLORS, type CharacterId, type FxItem, type Projectile, type Summon, type Zone } from '../game/types'
+import { ClassmateAvatar, ClassmateModel3D } from './ClassmateAvatar'
+import { RaloudWheel3D } from './RaloudWheel3D'
+import { activeClassmateUltBursts, type ClassmateUltBurst } from '../game/classmateUltEffect'
+import { getCharVfxProfile } from '../game/charAttackVfx'
 
 const ADD = THREE.AdditiveBlending
 const age01 = (it: FxItem) => (performance.now() - it.createdAt) / it.ttl
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3)
 
-type FxStyle = 'pixel' | 'katana' | 'magic' | 'martial' | 'cute'
-const PIXEL_CHARS = new Set<CharacterId>([
-  'tetro', 'pong', 'invader', 'snake', 'crossy', 'steve', 'frogger', 'pacman',
-  'mino', 'ufo', 'bomber', 'blackbomber', 'viper', 'paddle', 'ducky', 'blinky', 'creeper', 'vaus', 'doh', 'cube' as CharacterId,
-])
-const KATANA_CHARS = new Set<CharacterId>([
-  'chihiro', 'miyabi', 'yodaka', 'rover', 'samura', 'sojo', 'youmu', 'erika', 'hibari', 'lumine',
-  'acheron', 'raiden', 'kiyoka', 'ellen', 'knight' as CharacterId,
-])
-const MAGIC_CHARS = new Set<CharacterId>([
-  'reimu', 'marisa', 'nona', 'ichi', 'arisa', 'yugi', 'kaiba', 'angelo', 'desscaras', 'jinhsi',
-  'miramira', 'raloud', 'hutao', 'seija', 'miyo', 'maomao', 'jinshi',
-  'uika', 'mutsumi', 'umiri', 'nyamu', 'sakiko',
-  'chatgpt', 'claude', 'gemini', 'grok', 'chess', 'xiangqi', 'mahjong', 'firefly',
-  'alien' as CharacterId, 'nova' as CharacterId,
-])
-const MARTIAL_CHARS = new Set<CharacterId>([
-  'ryu', 'chunli', 'deku', 'gojo', 'kong', 'red', 'josuke', 'sukuna', 'bakugo', 'hakuri',
-  'diddy', 'chuck', 'pig', 'mario', 'luigi', 'stelle', 'ruri', 'rapi', 'anis',
-  'chisato', 'takina', 'rintaro', 'hajime', 'umi', 'rayman',
-  'wheelchair', 'segway', 'dad', 'shopper', 'taki', 'soyo', 'rana', 'spe', 'suzuka',
-  'robot' as CharacterId, 'soldier' as CharacterId, 'zombie' as CharacterId,
-])
-
-function fxStyleOf(c?: CharacterId): FxStyle {
-  if (!c) return 'martial'
-  if (PIXEL_CHARS.has(c)) return 'pixel'
-  if (KATANA_CHARS.has(c)) return 'katana'
-  if (MAGIC_CHARS.has(c)) return 'magic'
-  if (MARTIAL_CHARS.has(c)) return 'martial'
-  return 'cute'
+function ShardGeo({ shape }: { shape: 'box' | 'octa' | 'tetra' | 'ico' }) {
+  if (shape === 'box') return <boxGeometry args={[1, 1, 1]} />
+  if (shape === 'tetra') return <tetrahedronGeometry args={[1.05, 0]} />
+  if (shape === 'ico') return <icosahedronGeometry args={[0.92, 0]} />
+  return <octahedronGeometry args={[1, 0]} />
 }
 
 function Slash({ it }: { it: FxItem }) {
   const mesh = useRef<THREE.Group>(null)
-  const mat = useRef<THREE.MeshBasicMaterial>(null)
+  const mat = useRef<THREE.MeshStandardMaterial>(null)
+  const coreMat = useRef<THREE.MeshBasicMaterial>(null)
+  const prof = getCharVfxProfile(it.char)
   const r = it.radius ?? 1.5
-  const arc = Math.PI * 0.78
-  const theta = Math.PI - arc / 2
-  const style = fxStyleOf(it.char)
+  const arc = prof.arcSpan
+  const pri = it.color || prof.primary
+  const sec = prof.secondary
+  const motif = prof.motif
+
   useFrame(() => {
     const t = age01(it)
     if (t >= 1) return removeFx(it.id)
-    if (mat.current) mat.current.opacity = (1 - t) * 0.96
+    const op = (1 - t) * 0.95
+    if (mat.current) mat.current.opacity = op
+    if (coreMat.current) coreMat.current.opacity = (1 - t) * 0.92
     if (mesh.current) {
-      mesh.current.scale.setScalar(0.85 + easeOut(t) * 0.72)
-      mesh.current.rotation.x = -0.4 + easeOut(t) * 0.85
+      mesh.current.scale.set(0.9 + easeOut(t) * 0.56, 0.85 + easeOut(t) * 0.74, 0.85 + easeOut(t) * 0.74)
+      mesh.current.rotation.x = -0.45 + easeOut(t) * 0.96
     }
   })
+
   return (
     <group position={it.pos} rotation={[0, it.yaw ?? 0, 0]}>
       <group rotation={[(it.plane === 'vertical' ? 0 : (it.tilt ?? 0) * 2), 0, 0]} scale={[1, it.flip ? -1 : 1, 1]}>
         <group ref={mesh}>
-          {style === 'pixel' ? (
+          {motif === 'pixel_voxel' ? (
             <>
-              {[-0.65, -0.32, 0, 0.32, 0.65].map((a, i) => (
-                <mesh key={i} position={[0, Math.sin(a) * r * 0.88, Math.cos(a) * r * 0.88]}>
-                  <boxGeometry args={[0.24, 0.24, 0.24]} />
-                  <meshBasicMaterial ref={i === 0 ? mat : undefined} color={i % 2 === 0 ? it.color : '#ffffff'} transparent blending={ADD} depthWrite={false} />
+              {[-0.68, -0.34, 0, 0.34, 0.68].map((a, i) => (
+                <mesh key={i} position={[0, Math.sin(a) * r * 0.9, Math.cos(a) * r * 0.9]} rotation={[a, a * 0.8, 0]}>
+                  <boxGeometry args={[0.27, 0.27, 0.27]} />
+                  <meshStandardMaterial ref={i === 0 ? mat : undefined} color={i % 2 === 0 ? pri : sec} emissive={pri} emissiveIntensity={1.2} transparent blending={ADD} depthWrite={false} />
                 </mesh>
               ))}
             </>
-          ) : style === 'katana' ? (
+          ) : motif === 'thunder_zig' ? (
             <>
-              <mesh rotation={[0, Math.PI / 2, 0]}>
-                <ringGeometry args={[r * 0.68, r * 1.04, 36, 1, theta, arc]} />
-                <meshBasicMaterial ref={mat} color={it.color} transparent side={THREE.DoubleSide} blending={ADD} depthWrite={false} />
+              {/* 閃電鋸齒雷弧＋四面電光尖刺 */}
+              <mesh rotation={[0, Math.PI / 2, -arc / 2]} scale={[1, 1, 0.5]}>
+                <torusGeometry args={[r * 0.88, Math.max(0.09, r * 0.11), 4, 7, arc]} />
+                <meshStandardMaterial ref={mat} color={pri} emissive={pri} emissiveIntensity={1.5} transparent blending={ADD} depthWrite={false} />
               </mesh>
-              <mesh rotation={[0, Math.PI / 2, 0.16]}>
-                <ringGeometry args={[r * 0.86, r * 0.98, 36, 1, theta + 0.1, arc - 0.2]} />
-                <meshBasicMaterial color="#ffffff" transparent opacity={0.94} side={THREE.DoubleSide} blending={ADD} depthWrite={false} />
+              <mesh rotation={[0.14, Math.PI / 2, -arc / 2 + 0.06]} scale={[1, 1, 0.38]}>
+                <torusGeometry args={[r * 0.94, Math.max(0.05, r * 0.06), 4, 6, arc - 0.1]} />
+                <meshBasicMaterial ref={coreMat} color={sec} transparent opacity={0.95} blending={ADD} depthWrite={false} />
               </mesh>
-              <mesh position={[0, Math.sin(0.35) * r * 0.95, Math.cos(0.35) * r * 0.95]}>
-                <octahedronGeometry args={[0.16, 0]} />
-                <meshBasicMaterial color="#ffffff" transparent opacity={0.95} blending={ADD} depthWrite={false} />
-              </mesh>
+              {[-0.5, -0.15, 0.2, 0.52].map((a, i) => (
+                <mesh key={i} position={[(i % 2 ? 0.15 : -0.15), Math.sin(a) * r * 0.96, Math.cos(a) * r * 0.96]} rotation={[a * 1.4, i, 0.4]}>
+                  <coneGeometry args={[0.09, 0.42, 4]} />
+                  <meshBasicMaterial color={i % 2 === 0 ? '#ffffff' : sec} transparent opacity={0.92} blending={ADD} depthWrite={false} />
+                </mesh>
+              ))}
             </>
-          ) : style === 'magic' ? (
+          ) : motif === 'frost_prism' ? (
             <>
-              <mesh rotation={[0, Math.PI / 2, 0]}>
-                <ringGeometry args={[r * 0.58, r, 10, 1, theta, arc]} />
-                <meshBasicMaterial ref={mat} color={it.color} transparent side={THREE.DoubleSide} blending={ADD} depthWrite={false} />
+              {/* 冰晶六角稜鏡劍弧＋寒霜冰錐 */}
+              <mesh rotation={[0, Math.PI / 2, -arc / 2]} scale={[1, 1, 0.56]}>
+                <torusGeometry args={[r * 0.86, Math.max(0.11, r * 0.13), 6, 12, arc]} />
+                <meshStandardMaterial ref={mat} color={pri} emissive={pri} emissiveIntensity={1.35} transparent blending={ADD} depthWrite={false} />
               </mesh>
-              <mesh rotation={[0, Math.PI / 2, 0.2]}>
-                <ringGeometry args={[r * 0.4, r * 0.54, 8, 1, theta, arc]} />
-                <meshBasicMaterial color="#fde047" transparent opacity={0.78} side={THREE.DoubleSide} blending={ADD} depthWrite={false} />
+              <mesh rotation={[-0.12, Math.PI / 2, -arc / 2 + 0.08]} scale={[1, 1, 0.42]}>
+                <torusGeometry args={[r * 0.92, Math.max(0.05, r * 0.065), 6, 10, arc - 0.14]} />
+                <meshBasicMaterial ref={coreMat} color="#e0f2fe" transparent opacity={0.94} blending={ADD} depthWrite={false} />
               </mesh>
-              <mesh position={[0, 0.18, r * 0.85]}>
-                <octahedronGeometry args={[0.2, 0]} />
-                <meshBasicMaterial color="#fde047" transparent opacity={0.9} blending={ADD} />
-              </mesh>
-              <mesh position={[0, -0.22, r * 0.72]}>
-                <octahedronGeometry args={[0.15, 0]} />
-                <meshBasicMaterial color="#ffffff" transparent opacity={0.85} blending={ADD} />
-              </mesh>
+              {[-0.42, 0, 0.42].map((a, i) => (
+                <mesh key={i} position={[0, Math.sin(a) * r * 1.02, Math.cos(a) * r * 1.02]} rotation={[a, 0, Math.PI / 4]} scale={[0.7, 1.8, 0.7]}>
+                  <octahedronGeometry args={[0.16, 0]} />
+                  <meshBasicMaterial color={i === 1 ? '#ffffff' : sec} transparent opacity={0.9} blending={ADD} depthWrite={false} />
+                </mesh>
+              ))}
             </>
-          ) : style === 'cute' ? (
+          ) : motif === 'flame_spiral' ? (
             <>
-              <mesh rotation={[0, Math.PI / 2, 0]}>
-                <ringGeometry args={[r * 0.55, r, 24, 1, theta, arc]} />
-                <meshBasicMaterial ref={mat} color={it.color} transparent side={THREE.DoubleSide} blending={ADD} depthWrite={false} />
+              {/* 雙重烈焰螺旋火弧＋火星流 */}
+              <mesh rotation={[0, Math.PI / 2, -arc / 2]} scale={[1, 1, 0.68]}>
+                <torusGeometry args={[r * 0.85, Math.max(0.14, r * 0.16), 8, 20, arc]} />
+                <meshStandardMaterial ref={mat} color={pri} emissive={pri} emissiveIntensity={1.45} transparent blending={ADD} depthWrite={false} />
               </mesh>
-              {[-0.48, -0.16, 0.16, 0.48].map((a, i) => (
-                <mesh key={i} position={[0, Math.sin(a) * r, Math.cos(a) * r]}>
-                  <octahedronGeometry args={[i % 2 === 0 ? 0.15 : 0.11, 0]} />
-                  <meshBasicMaterial color={i % 2 === 0 ? '#fde047' : '#ffffff'} transparent opacity={0.88} blending={ADD} />
+              <mesh rotation={[0.24, Math.PI / 2, -arc / 2 + 0.1]} scale={[1, 1, 0.52]}>
+                <torusGeometry args={[r * 0.72, Math.max(0.08, r * 0.09), 8, 16, arc - 0.12]} />
+                <meshBasicMaterial ref={coreMat} color={sec} transparent opacity={0.92} blending={ADD} depthWrite={false} />
+              </mesh>
+              {[-0.45, -0.1, 0.25, 0.55].map((a, i) => (
+                <mesh key={i} position={[(i - 1.5) * 0.09, Math.sin(a) * r * 0.95, Math.cos(a) * r * 0.95]}>
+                  <dodecahedronGeometry args={[0.14, 0]} />
+                  <meshBasicMaterial color={i % 2 === 0 ? sec : pri} transparent opacity={0.88} blending={ADD} depthWrite={false} />
+                </mesh>
+              ))}
+            </>
+          ) : motif === 'void_abyss' ? (
+            <>
+              {/* 虛空暗影裂隙雙交叉刃＋黑核外光 */}
+              <mesh rotation={[0.18, Math.PI / 2, -arc / 2]} scale={[1, 1, 0.54]}>
+                <torusGeometry args={[r * 0.9, Math.max(0.12, r * 0.14), 6, 18, arc]} />
+                <meshStandardMaterial ref={mat} color={pri} emissive={sec} emissiveIntensity={1.4} transparent blending={ADD} depthWrite={false} />
+              </mesh>
+              <mesh rotation={[-0.22, Math.PI / 2, -arc / 2 + 0.06]} scale={[1, 1, 0.44]}>
+                <torusGeometry args={[r * 0.84, Math.max(0.06, r * 0.07), 6, 16, arc - 0.1]} />
+                <meshBasicMaterial ref={coreMat} color={sec} transparent opacity={0.92} blending={ADD} depthWrite={false} />
+              </mesh>
+              {[-0.3, 0.3].map((a, i) => (
+                <mesh key={i} position={[0, Math.sin(a) * r * 0.94, Math.cos(a) * r * 0.94]} rotation={[a, 0.5, 0]}>
+                  <octahedronGeometry args={[0.19, 0]} />
+                  <meshBasicMaterial color={sec} wireframe transparent opacity={0.9} />
+                </mesh>
+              ))}
+            </>
+          ) : motif === 'sound_wave' ? (
+            <>
+              {/* 音律多軌共振音波環 */}
+              {[0.72, 0.88, 1.02].map((mul, i) => (
+                <mesh key={i} rotation={[(i - 1) * 0.14, Math.PI / 2, -arc / 2]} scale={[1, 1, 0.58]}>
+                  <torusGeometry args={[r * mul, Math.max(0.045, r * (i === 1 ? 0.095 : 0.05)), 8, 22, arc]} />
+                  {i === 1 ? (
+                    <meshStandardMaterial ref={mat} color={pri} emissive={pri} emissiveIntensity={1.35} transparent blending={ADD} depthWrite={false} />
+                  ) : (
+                    <meshBasicMaterial ref={i === 0 ? coreMat : undefined} color={i === 0 ? sec : '#ffffff'} transparent opacity={0.88} blending={ADD} depthWrite={false} />
+                  )}
+                </mesh>
+              ))}
+            </>
+          ) : motif === 'cyber_beam' ? (
+            <>
+              {/* 科幻光束幾何切線＋全息數據環 */}
+              <mesh rotation={[0, Math.PI / 2, -arc / 2]} scale={[1, 1, 0.48]}>
+                <torusGeometry args={[r * 0.9, Math.max(0.09, r * 0.11), 4, 14, arc]} />
+                <meshStandardMaterial ref={mat} color={pri} emissive={pri} emissiveIntensity={1.5} transparent blending={ADD} depthWrite={false} />
+              </mesh>
+              <mesh rotation={[0, Math.PI / 2, -arc / 2]} scale={[1, 1, 0.48]}>
+                <torusGeometry args={[r * 0.96, 0.035, 4, 14, arc]} />
+                <meshBasicMaterial ref={coreMat} color="#ffffff" transparent opacity={0.95} blending={ADD} depthWrite={false} />
+              </mesh>
+              {[-0.4, 0, 0.4].map((a, i) => (
+                <mesh key={i} position={[0, Math.sin(a) * r, Math.cos(a) * r]} rotation={[a, 0, 0]}>
+                  <boxGeometry args={[0.06, 0.08, 0.42]} />
+                  <meshBasicMaterial color={sec} transparent opacity={0.92} blending={ADD} depthWrite={false} />
+                </mesh>
+              ))}
+            </>
+          ) : motif === 'bubble_aqua' ? (
+            <>
+              {/* 水流泡泡晶球弧 */}
+              <mesh rotation={[0, Math.PI / 2, -arc / 2]} scale={[1, 1, 0.62]}>
+                <torusGeometry args={[r * 0.84, Math.max(0.11, r * 0.13), 10, 22, arc]} />
+                <meshStandardMaterial ref={mat} color={pri} emissive={pri} emissiveIntensity={1.25} transparent blending={ADD} depthWrite={false} />
+              </mesh>
+              {[-0.52, -0.18, 0.18, 0.52].map((a, i) => (
+                <mesh key={i} position={[(i % 2 ? 0.12 : -0.12), Math.sin(a) * r * 0.94, Math.cos(a) * r * 0.94]}>
+                  <sphereGeometry args={[i % 2 === 0 ? 0.17 : 0.12, 10, 8]} />
+                  <meshBasicMaterial ref={i === 0 ? coreMat : undefined} color={i % 2 === 0 ? sec : '#ffffff'} transparent opacity={0.85} blending={ADD} depthWrite={false} />
+                </mesh>
+              ))}
+            </>
+          ) : motif === 'card_diamond' ? (
+            <>
+              {/* 符卡／寶石菱形陣列斬弧 */}
+              <mesh rotation={[0, Math.PI / 2, -arc / 2]} scale={[1, 1, 0.58]}>
+                <torusGeometry args={[r * 0.85, Math.max(0.1, r * 0.12), 6, 14, arc]} />
+                <meshStandardMaterial ref={mat} color={pri} emissive={pri} emissiveIntensity={1.35} transparent blending={ADD} depthWrite={false} />
+              </mesh>
+              {[-0.46, -0.15, 0.15, 0.46].map((a, i) => (
+                <mesh key={i} position={[0, Math.sin(a) * r * 0.96, Math.cos(a) * r * 0.96]} rotation={[a, 0, Math.PI / 4]} scale={[0.25, 1.15, 0.85]}>
+                  <boxGeometry args={[0.24, 0.24, 0.24]} />
+                  <meshBasicMaterial ref={i === 0 ? coreMat : undefined} color={i % 2 === 0 ? sec : '#ffffff'} transparent opacity={0.92} blending={ADD} depthWrite={false} />
+                </mesh>
+              ))}
+            </>
+          ) : motif === 'star_ribbon' ? (
+            <>
+              {/* 星芒雙層流光緞帶 */}
+              <mesh rotation={[0, Math.PI / 2, -arc / 2]} scale={[1, 1, 0.62]}>
+                <torusGeometry args={[r * 0.84, Math.max(0.11, r * 0.13), 8, 20, arc]} />
+                <meshStandardMaterial ref={mat} color={pri} emissive={pri} emissiveIntensity={1.3} transparent blending={ADD} depthWrite={false} />
+              </mesh>
+              <mesh rotation={[0.2, Math.PI / 2, -arc / 2 + 0.08]} scale={[1, 1, 0.48]}>
+                <torusGeometry args={[r * 0.64, Math.max(0.06, r * 0.07), 6, 16, arc - 0.12]} />
+                <meshBasicMaterial ref={coreMat} color={sec} transparent opacity={0.9} blending={ADD} depthWrite={false} />
+              </mesh>
+              {[-0.44, 0, 0.44].map((a, i) => (
+                <mesh key={i} position={[(i - 1) * 0.12, Math.sin(a) * r, Math.cos(a) * r]} rotation={[a, i * 0.7, 0]}>
+                  <octahedronGeometry args={[0.18, 0]} />
+                  <meshBasicMaterial color={i === 1 ? '#ffffff' : sec} transparent opacity={0.92} blending={ADD} depthWrite={false} />
+                </mesh>
+              ))}
+            </>
+          ) : motif === 'katana_moon' ? (
+            <>
+              {/* 銳利居合月牙刀光＋副色殘刃＋碎星 */}
+              <mesh rotation={[0, Math.PI / 2, -arc / 2]} scale={[1, 1, 0.52]}>
+                <torusGeometry args={[r * 0.9, Math.max(0.1, r * 0.13), 8, 24, arc]} />
+                <meshStandardMaterial ref={mat} color={pri} emissive={pri} emissiveIntensity={1.4} roughness={0.18} transparent blending={ADD} depthWrite={false} />
+              </mesh>
+              <mesh rotation={[0.08, Math.PI / 2, -arc / 2 + 0.06]} scale={[1, 1, 0.38]}>
+                <torusGeometry args={[r * 0.96, Math.max(0.05, r * 0.06), 6, 20, arc - 0.14]} />
+                <meshBasicMaterial ref={coreMat} color={sec} transparent opacity={0.95} blending={ADD} depthWrite={false} />
+              </mesh>
+              {[-0.38, 0.12, 0.46].map((a, i) => (
+                <mesh key={i} position={[(i - 1) * 0.1, Math.sin(a) * r * 1.0, Math.cos(a) * r * 1.0]} rotation={[a, i, 0]}>
+                  <tetrahedronGeometry args={[0.16, 0]} />
+                  <meshBasicMaterial color={i === 1 ? '#ffffff' : sec} transparent opacity={0.92} blending={ADD} depthWrite={false} />
                 </mesh>
               ))}
             </>
           ) : (
             <>
-              <mesh rotation={[0, Math.PI / 2, 0]}>
-                <ringGeometry args={[r * 0.5, r * 1.04, 32, 1, theta, arc]} />
-                <meshBasicMaterial ref={mat} color={it.color} transparent side={THREE.DoubleSide} blending={ADD} depthWrite={false} />
+              {/* impact_shock：重拳破空雙氣壓震波弧 */}
+              <mesh rotation={[0, Math.PI / 2, -arc / 2]} scale={[1, 1, 0.64]}>
+                <torusGeometry args={[r * 0.84, Math.max(0.14, r * 0.16), 8, 22, arc]} />
+                <meshStandardMaterial ref={mat} color={pri} emissive={pri} emissiveIntensity={1.38} transparent blending={ADD} depthWrite={false} />
               </mesh>
-              <mesh rotation={[0, Math.PI / 2, 0]}>
-                <ringGeometry args={[r * 0.7, r * 0.86, 32, 1, theta, arc]} />
-                <meshBasicMaterial color="#ffffff" transparent opacity={0.78} side={THREE.DoubleSide} blending={ADD} depthWrite={false} />
+              <mesh rotation={[-0.16, Math.PI / 2, -arc / 2 + 0.08]} scale={[1, 1, 0.44]}>
+                <torusGeometry args={[r * 0.9, Math.max(0.06, r * 0.075), 6, 18, arc - 0.14]} />
+                <meshBasicMaterial ref={coreMat} color={sec} transparent opacity={0.9} blending={ADD} depthWrite={false} />
               </mesh>
             </>
           )}
@@ -140,26 +247,39 @@ function Slash({ it }: { it: FxItem }) {
 
 function Ring({ it }: { it: FxItem }) {
   const mesh = useRef<THREE.Group>(null)
-  const mat = useRef<THREE.MeshBasicMaterial>(null)
+  const mat = useRef<THREE.MeshStandardMaterial>(null)
+  const mat2 = useRef<THREE.MeshBasicMaterial>(null)
+  const domeMat = useRef<THREE.MeshBasicMaterial>(null)
   const R = it.radius ?? 2
-  const style = fxStyleOf(it.char)
-  const segs = style === 'pixel' ? 4 : style === 'magic' ? 8 : style === 'katana' ? 6 : 48
+  const prof = getCharVfxProfile(it.char)
+  const segs = prof.ringSides
+  const pri = it.color || prof.primary
+  const sec = prof.secondary
   useFrame(() => {
     const t = age01(it)
     if (t >= 1) return removeFx(it.id)
-    if (mat.current) mat.current.opacity = (1 - t) * 0.9
-    mesh.current?.scale.setScalar(Math.max(0.05, R * easeOut(t)))
+    if (mat.current) mat.current.opacity = (1 - t) * 0.92
+    if (mat2.current) mat2.current.opacity = (1 - t) * 0.68
+    if (domeMat.current) domeMat.current.opacity = Math.max(0, (1 - t * 1.35) * 0.26)
+    if (mesh.current) {
+      const s = Math.max(0.08, R * easeOut(t))
+      mesh.current.scale.setScalar(s)
+      mesh.current.rotation.y = t * 1.5
+    }
   })
   return (
     <group ref={mesh} position={it.pos}>
-      {/* 同時畫地面平放環與面向鏡頭的環，側視下都看得到 */}
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.88, 1, segs]} />
-        <meshBasicMaterial ref={mat} color={it.color} transparent side={THREE.DoubleSide} blending={ADD} depthWrite={false} />
+        <torusGeometry args={[0.92, 0.085, 8, segs]} />
+        <meshStandardMaterial ref={mat} color={pri} emissive={pri} emissiveIntensity={1.35} transparent blending={ADD} depthWrite={false} />
+      </mesh>
+      <mesh rotation={[0.28, 0, 0.18]}>
+        <torusGeometry args={[0.95, 0.055, 6, segs]} />
+        <meshBasicMaterial ref={mat2} color={sec} transparent opacity={0.68} blending={ADD} depthWrite={false} />
       </mesh>
       <mesh>
-        <ringGeometry args={[0.9, 1, segs]} />
-        <meshBasicMaterial color={style === 'magic' ? '#fde047' : it.color} transparent opacity={0.6} side={THREE.DoubleSide} blending={ADD} depthWrite={false} />
+        <icosahedronGeometry args={[0.78, 1]} />
+        <meshBasicMaterial ref={domeMat} color={pri} transparent opacity={0.22} blending={ADD} depthWrite={false} />
       </mesh>
     </group>
   )
@@ -168,8 +288,12 @@ function Ring({ it }: { it: FxItem }) {
 function Burst({ it }: { it: FxItem }) {
   const pts = useRef<THREE.Points>(null)
   const mat = useRef<THREE.PointsMaterial>(null)
+  const shardsRef = useRef<THREE.Group>(null)
   const flash = useRef<THREE.Group>(null)
-  const showFlash = (it.count ?? 16) >= 12
+  const showFlash = (it.count ?? 16) >= 10
+  const prof = getCharVfxProfile(it.char)
+  const pri = it.color || prof.primary
+  const sec = prof.secondary
   const data = useMemo(() => {
     const n = it.count ?? 16
     const pos = new Float32Array(n * 3)
@@ -180,9 +304,24 @@ function Burst({ it }: { it: FxItem }) {
       const sp = (it.speed ?? 5) * (0.35 + Math.random() * 0.65)
       vel[i * 3] = Math.cos(a) * sp
       vel[i * 3 + 1] = Math.sin(a) * sp * 0.9 + Math.random() * 1.5
-      vel[i * 3 + 2] = (Math.random() - 0.5) * sp * 0.4
+      vel[i * 3 + 2] = (Math.random() - 0.5) * sp * 0.75
     }
-    return { pos, vel, n }
+    // 3D 立體飛濺菱形碎片（帶 Z 軸景深與 3D 翻滾速度）
+    const shardN = Math.min(IS_MOBILE_FX ? 5 : 9, Math.max(4, Math.round(n * 0.42)))
+    const shards = Array.from({ length: shardN }, (_, i) => {
+      const a = (i / shardN) * Math.PI * 2 + Math.random() * 0.5
+      const elev = (Math.random() - 0.35) * 1.1
+      const sp = (it.speed ?? 5) * (0.55 + Math.random() * 0.65)
+      return {
+        vx: Math.cos(a) * Math.cos(elev) * sp,
+        vy: Math.sin(elev) * sp + 1.4,
+        vz: Math.sin(a) * Math.cos(elev) * sp * 0.85,
+        rx: (Math.random() - 0.5) * 14,
+        ry: (Math.random() - 0.5) * 14,
+        sc: (it.size ?? 0.18) * (0.65 + Math.random() * 0.7),
+      }
+    })
+    return { pos, vel, n, shards }
   }, [])
   const last = useRef(performance.now())
   useFrame(() => {
@@ -191,7 +330,7 @@ function Burst({ it }: { it: FxItem }) {
     last.current = now
     const t = age01(it)
     if (t >= 1) return removeFx(it.id)
-    const { pos, vel, n } = data
+    const { pos, vel, n, shards } = data
     const drag = Math.pow(0.05, dt)
     for (let i = 0; i < n; i++) {
       vel[i * 3] *= drag; vel[i * 3 + 1] = vel[i * 3 + 1] * drag - 6 * dt; vel[i * 3 + 2] *= drag
@@ -200,11 +339,24 @@ function Burst({ it }: { it: FxItem }) {
     const g = pts.current?.geometry.attributes.position
     if (g) g.needsUpdate = true
     if (mat.current) mat.current.opacity = 1 - t
+    if (shardsRef.current) {
+      const e = easeOut(t)
+      const scFade = Math.max(0.02, 1 - t * 0.88)
+      shardsRef.current.children.forEach((c, i) => {
+        const s = shards[i]
+        if (!s) return
+        const dist = e * 0.42
+        c.position.set(s.vx * dist, s.vy * dist - t * t * 1.1, s.vz * dist)
+        c.rotation.set(s.rx * t, s.ry * t, s.rx * 0.5 * t)
+        c.scale.setScalar(s.sc * scFade)
+      })
+    }
     if (flash.current) {
-      flash.current.visible = showFlash && t < 0.35
+      flash.current.visible = showFlash && t < 0.36
       if (flash.current.visible) {
-        const ft = t / 0.35
-        flash.current.scale.setScalar(0.5 + easeOut(ft) * 1.6)
+        const ft = t / 0.36
+        flash.current.scale.setScalar(0.5 + easeOut(ft) * 1.65)
+        flash.current.rotation.set(ft * 0.8, ft * 1.2, ft * 0.5)
         flash.current.children.forEach((c) => {
           const m = (c as THREE.Mesh).material as THREE.MeshBasicMaterial
           m.opacity = (1 - ft) * 0.9
@@ -218,12 +370,23 @@ function Burst({ it }: { it: FxItem }) {
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" array={data.pos} count={data.n} itemSize={3} />
         </bufferGeometry>
-        <pointsMaterial ref={mat} color={it.color} size={it.size ?? 0.2} transparent blending={ADD} depthWrite={false} sizeAttenuation />
+        <pointsMaterial ref={mat} color={pri} size={it.size ?? 0.2} transparent blending={ADD} depthWrite={false} sizeAttenuation />
       </points>
+      <group ref={shardsRef} position={it.pos}>
+        {data.shards.map((_, i) => (
+          <mesh key={i}>
+            <ShardGeo shape={prof.shardShape} />
+            <meshBasicMaterial color={i % 3 === 0 ? '#ffffff' : i % 2 === 0 ? sec : pri} transparent opacity={0.92} blending={ADD} depthWrite={false} />
+          </mesh>
+        ))}
+      </group>
       {showFlash && (
         <group ref={flash} position={it.pos}>
-          <mesh><boxGeometry args={[1.35, 0.14, 0.14]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.9} blending={ADD} depthWrite={false} /></mesh>
-          <mesh><boxGeometry args={[0.14, 1.35, 0.14]} /><meshBasicMaterial color={it.color} transparent opacity={0.9} blending={ADD} depthWrite={false} /></mesh>
+          {/* 3D 立體六向星芒爆閃＋角色主副色核心能量球 */}
+          <mesh><ShardGeo shape={prof.shardShape} /><meshBasicMaterial color="#ffffff" transparent opacity={0.92} blending={ADD} depthWrite={false} /></mesh>
+          <mesh><boxGeometry args={[1.45, 0.14, 0.14]} /><meshBasicMaterial color={sec} transparent opacity={0.9} blending={ADD} depthWrite={false} /></mesh>
+          <mesh><boxGeometry args={[0.14, 1.45, 0.14]} /><meshBasicMaterial color={pri} transparent opacity={0.9} blending={ADD} depthWrite={false} /></mesh>
+          <mesh><boxGeometry args={[0.14, 0.14, 1.45]} /><meshBasicMaterial color={sec} transparent opacity={0.85} blending={ADD} depthWrite={false} /></mesh>
         </group>
       )}
     </>
@@ -247,28 +410,259 @@ function Afterimage({ it }: { it: FxItem }) {
   )
 }
 
+type BeamStyle = 'flame' | 'tongue' | 'blackwhip' | 'shockwave' | 'lightning' | 'iaslash' | 'water' | 'laser'
+function classifyBeam(it: FxItem): BeamStyle {
+  const c = it.char
+  const col = (it.color ?? '').toLowerCase()
+  if (c === 'ruri' || c === 'hutao' || c === 'firefly' || c === 'mario' || c === 'creeper' || c === 'bakugo') return 'flame'
+  if (c === 'frogger' || c === 'ladyfrog' || c === 'omnelle' || c === 'omnom') return 'tongue'
+  if (c === 'deku') return col === '#0f172a' || col === '#ef4444' ? 'blackwhip' : 'shockwave'
+  if (c === 'kiyoka' || c === 'sojo' || c === 'raiden' || c === 'ichi' || c === 'kotone') return 'lightning'
+  if (c === 'hakuri') {
+    if (col === '#3b82f6' || col === '#60a5fa') return 'water'
+    if (col === '#f9a8d4' || col === '#f472b6') return 'flame'
+    return 'iaslash'
+  }
+  if (c === 'angelo') return 'water'
+  if (c && getCharVfxProfile(c).motif === 'katana_moon') return 'iaslash'
+  return 'laser'
+}
+
 function Beam({ it }: { it: FxItem }) {
+  const root = useRef<THREE.Group>(null)
   const outer = useRef<THREE.Mesh>(null)
   const core = useRef<THREE.Mesh>(null)
   const muzzle = useRef<THREE.Mesh>(null)
   const ring1 = useRef<THREE.Mesh>(null)
   const ring2 = useRef<THREE.Mesh>(null)
+  const puffs = useRef<(THREE.Mesh | null)[]>([])
   const L = it.length ?? 16
   const R = it.radius ?? 0.5
+  const bStyle = classifyBeam(it)
+  const isSpiritFlame = it.char === 'ruri' && (it.color === '#67e8f9' || it.color === '#818cf8')
+  const euler = useMemo(() => new THREE.Euler(-(it.tilt ?? 0), it.yaw ?? 0, 0, 'YXZ'), [it.tilt, it.yaw])
+
+  const boltPts = useMemo(() => {
+    if (bStyle !== 'lightning' && bStyle !== 'blackwhip') return []
+    const segs = Math.max(5, Math.min(14, Math.round(L * 1.4)))
+    const seed = (it.id as number) * 17.31
+    return Array.from({ length: segs + 1 }, (_, i) => {
+      const u = i / segs
+      const amp = i === 0 || i === segs ? 0 : R * (bStyle === 'blackwhip' ? 1.15 : 1.35)
+      return {
+        x: Math.sin(seed + i * 43.7) * amp,
+        y: Math.cos(seed + i * 29.1) * amp,
+        z: u * L,
+      }
+    })
+  }, [bStyle, L, R, it.id])
+
   useFrame(() => {
     const t = age01(it)
     if (t >= 1) return removeFx(it.id)
-    const w = (1 - t) * (t < 0.1 ? t * 10 : 1)
+    const w = (1 - t) * (t < 0.12 ? t / 0.12 : 1)
+    if (bStyle === 'flame' || bStyle === 'water') {
+      // 噴火／水流：一團一團往前翻滾膨脹的火球與火舌（越往外越大），絕不是筆直死板的雷射圓柱
+      const now = performance.now() * 0.015
+      puffs.current.forEach((m, i) => {
+        if (!m) return
+        const n = puffs.current.length || 1
+        const flow = ((i / n) + t * 0.85) % 1
+        const z = flow * L
+        const spread = (0.38 + flow * 1.65) * R * (0.75 + 0.35 * w)
+        const wobbleX = Math.sin(now + i * 2.1) * R * 0.28 * flow
+        const wobbleY = Math.cos(now * 1.2 + i * 1.7) * R * 0.24 * flow + (bStyle === 'flame' ? flow * flow * 0.35 : -flow * flow * 0.2)
+        m.position.set(wobbleX, wobbleY, z)
+        m.scale.set(spread * 1.15, spread * 0.95, spread * 1.45)
+        m.rotation.z = now * 0.5 + i
+        const mat = m.material as THREE.MeshBasicMaterial
+        if (mat) mat.opacity = Math.sin(flow * Math.PI) * (1 - t * 0.85) * 0.9
+      })
+      if (outer.current) {
+        outer.current.scale.set(0.75 + w * 0.5, 1, 0.75 + w * 0.5)
+          ; (outer.current.material as THREE.MeshBasicMaterial).opacity = 0.42 * (1 - t)
+      }
+      if (core.current) {
+        core.current.scale.set(0.65 + w * 0.45, 1, 0.65 + w * 0.45)
+          ; (core.current.material as THREE.MeshBasicMaterial).opacity = 0.75 * (1 - t)
+      }
+      if (muzzle.current) {
+        muzzle.current.scale.setScalar(0.7 + Math.sin(now * 2) * 0.25)
+          ; (muzzle.current.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - t)
+      }
+      return
+    }
+    if (bStyle === 'tongue') {
+      // 青蛙長舌：快速伸出並在尾段縮回的彈性肉質舌頭
+      const reach = t < 0.35 ? easeOut(t / 0.35) : 1 - Math.pow((t - 0.35) / 0.65, 1.8)
+      if (root.current) root.current.scale.set(1, 1, Math.max(0.08, reach))
+      return
+    }
     outer.current?.scale.set(w, 1, w)
     core.current?.scale.set(w, 1, w)
     muzzle.current?.scale.setScalar(0.6 + w * 0.85)
     ring1.current?.scale.setScalar(0.5 + w * 0.9)
     ring2.current?.scale.setScalar(0.4 + w * 1.1)
-    ;(outer.current?.material as THREE.MeshBasicMaterial).opacity = 0.58 * (1 - t)
+    if (outer.current) (outer.current.material as THREE.MeshBasicMaterial).opacity = 0.58 * (1 - t)
     if (muzzle.current) (muzzle.current.material as THREE.MeshBasicMaterial).opacity = 0.85 * (1 - t)
   })
+
+  if (bStyle === 'flame' || bStyle === 'water') {
+    const isWater = bStyle === 'water'
+    const cCore = isWater ? '#e0f2fe' : isSpiritFlame ? '#e0f2fe' : '#fef08a'
+    const cMid = isWater ? '#38bdf8' : isSpiritFlame ? '#67e8f9' : '#fb923c'
+    const cOuter = isWater ? '#0284c7' : isSpiritFlame ? '#6366f1' : '#ef4444'
+    const puffCount = Math.max(7, Math.min(16, Math.round(L * 2.2)))
+    return (
+      <group position={it.pos} rotation={euler}>
+        {/* 嘴部／起點烈焰火球 */}
+        <mesh ref={muzzle} position={[0, 0, 0.25]}>
+          <dodecahedronGeometry args={[R * 0.95, 1]} />
+          <meshBasicMaterial color={cCore} transparent opacity={0.9} blending={ADD} depthWrite={false} />
+        </mesh>
+        {/* 錐形擴散外焰（嘴部窄、前端寬的喇叭狀火焰流，不再是等寬雷射管） */}
+        <group position={[0, 0, L * 0.48]} rotation={[Math.PI / 2, 0, 0]}>
+          <mesh ref={outer}>
+            <cylinderGeometry args={[R * 1.95, R * 0.32, L * 0.96, 14, 1, true]} />
+            <meshBasicMaterial color={cOuter} transparent opacity={0.42} blending={ADD} depthWrite={false} side={THREE.DoubleSide} />
+          </mesh>
+          <mesh ref={core} position={[0, -L * 0.12, 0]}>
+            <cylinderGeometry args={[R * 0.95, R * 0.2, L * 0.72, 12, 1, true]} />
+            <meshBasicMaterial color={cCore} transparent opacity={0.75} blending={ADD} depthWrite={false} side={THREE.DoubleSide} />
+          </mesh>
+        </group>
+        {/* 翻滾湧出的 3D 火團／水浪粒子串 */}
+        {Array.from({ length: puffCount }, (_, i) => (
+          <mesh key={i} ref={(el) => { puffs.current[i] = el }}>
+            <dodecahedronGeometry args={[0.55, 0]} />
+            <meshBasicMaterial
+              color={i % 3 === 0 ? cCore : i % 3 === 1 ? cMid : cOuter}
+              transparent
+              opacity={0.85}
+              blending={ADD}
+              depthWrite={false}
+            />
+          </mesh>
+        ))}
+      </group>
+    )
+  }
+
+  if (bStyle === 'tongue') {
+    return (
+      <group position={it.pos} rotation={euler}>
+        <group ref={root}>
+          <mesh position={[0, 0, L / 2]} rotation={[Math.PI / 2, 0, 0]}>
+            <capsuleGeometry args={[Math.max(0.11, R * 0.75), Math.max(0.2, L - 0.3), 6, 12]} />
+            <meshStandardMaterial color="#f472b6" emissive="#db2777" emissiveIntensity={0.35} roughness={0.35} />
+          </mesh>
+          {/* 舌尖微捲肉球與水珠 */}
+          <mesh position={[0, 0.05, L]} scale={[1.25, 0.9, 1.35]}>
+            <sphereGeometry args={[Math.max(0.18, R * 1.25), 12, 10]} />
+            <meshStandardMaterial color="#ec4899" emissive="#be185d" emissiveIntensity={0.4} roughness={0.3} />
+          </mesh>
+        </group>
+      </group>
+    )
+  }
+
+  if (bStyle === 'blackwhip') {
+    return (
+      <group position={it.pos} rotation={euler}>
+        {/* 黑鞭：交錯扭曲的黑紅／墨綠能量觸手與閃電 */}
+        {boltPts.slice(0, -1).map((a, i) => {
+          const b = boltPts[i + 1]
+          const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z
+          const segL = Math.hypot(dx, dy, dz) || 0.1
+          return (
+            <group key={i} position={[(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2]}>
+              <mesh rotation={[Math.PI / 2 + dy * 0.35, 0, -dx * 0.35]}>
+                <cylinderGeometry args={[R * 0.55, R * 0.7, segL * 1.15, 8]} />
+                <meshStandardMaterial color="#09090b" emissive="#14532d" emissiveIntensity={0.6} />
+              </mesh>
+              <mesh rotation={[Math.PI / 2 - dy * 0.4, 0, dx * 0.4]}>
+                <cylinderGeometry args={[R * 0.22, R * 0.22, segL * 1.2, 6]} />
+                <meshBasicMaterial color={i % 2 === 0 ? '#22c55e' : '#ef4444'} transparent opacity={0.9} blending={ADD} depthWrite={false} />
+              </mesh>
+            </group>
+          )
+        })}
+      </group>
+    )
+  }
+
+  if (bStyle === 'lightning') {
+    return (
+      <group position={it.pos} rotation={euler}>
+        <mesh ref={muzzle} position={[0, 0, 0.2]}>
+          <octahedronGeometry args={[R * 1.2, 0]} />
+          <meshBasicMaterial color="#ffffff" transparent opacity={0.9} blending={ADD} depthWrite={false} />
+        </mesh>
+        {boltPts.slice(0, -1).map((a, i) => {
+          const b = boltPts[i + 1]
+          const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z
+          const segL = Math.hypot(dx, dy, dz) || 0.1
+          return (
+            <group key={i} position={[(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2]} rotation={[Math.atan2(dy, dz), -Math.atan2(dx, dz), 0]}>
+              <mesh rotation={[Math.PI / 2, 0, 0]}>
+                <boxGeometry args={[R * 1.1, segL * 1.08, R * 1.1]} />
+                <meshBasicMaterial color={it.color} transparent opacity={0.65} blending={ADD} depthWrite={false} />
+              </mesh>
+              <mesh rotation={[Math.PI / 2, 0, 0]}>
+                <boxGeometry args={[R * 0.36, segL * 1.1, R * 0.36]} />
+                <meshBasicMaterial color="#ffffff" />
+              </mesh>
+            </group>
+          )
+        })}
+      </group>
+    )
+  }
+
+  if (bStyle === 'shockwave') {
+    return (
+      <group position={it.pos} rotation={euler}>
+        {/* 拳壓暴風／音爆氣浪：由窄變寬的錐形旋風氣流＋多道擴散氣環 */}
+        <group position={[0, 0, L / 2]} rotation={[Math.PI / 2, 0, 0]}>
+          <mesh ref={outer}>
+            <cylinderGeometry args={[R * 2.4, R * 0.5, L, 18, 1, true]} />
+            <meshBasicMaterial color={it.color} transparent opacity={0.45} blending={ADD} depthWrite={false} side={THREE.DoubleSide} />
+          </mesh>
+        </group>
+        {[0.18, 0.45, 0.72, 0.95].map((u, i) => (
+          <mesh key={i} position={[0, 0, L * u]}>
+            <torusGeometry args={[R * (0.7 + u * 1.7), R * 0.12, 8, 24]} />
+            <meshBasicMaterial color={i % 2 === 0 ? '#ffffff' : it.color} transparent opacity={0.8} blending={ADD} depthWrite={false} />
+          </mesh>
+        ))}
+      </group>
+    )
+  }
+
+  if (bStyle === 'iaslash') {
+    return (
+      <group position={it.pos} rotation={euler}>
+        {/* 居合刀光斬跡：扁平銳利的菱形刀芒與十字劍閃，不再有圓筒砲口環 */}
+        <group position={[0, 0, L / 2]} rotation={[Math.PI / 2, 0, 0]} scale={[0.22, 1, 1.85]}>
+          <mesh ref={outer}>
+            <coneGeometry args={[R * 1.15, L, 4, 1, true]} />
+            <meshBasicMaterial color={it.color} transparent opacity={0.75} blending={ADD} depthWrite={false} side={THREE.DoubleSide} />
+          </mesh>
+          <mesh ref={core}>
+            <cylinderGeometry args={[0.04, R * 0.42, L, 4]} />
+            <meshBasicMaterial color="#ffffff" />
+          </mesh>
+        </group>
+        <mesh ref={muzzle} position={[0, 0, L * 0.85]} scale={[1.8, 0.18, 0.18]}>
+          <octahedronGeometry args={[R * 1.3, 0]} />
+          <meshBasicMaterial color="#ffffff" transparent opacity={0.9} blending={ADD} depthWrite={false} />
+        </mesh>
+      </group>
+    )
+  }
+
   return (
-    <group position={it.pos} rotation={new THREE.Euler(-(it.tilt ?? 0), it.yaw ?? 0, 0, 'YXZ')}>
+    <group position={it.pos} rotation={euler}>
       <mesh ref={muzzle} position={[0, 0, 0.3]}>
         <sphereGeometry args={[R * 1.35, 14, 12]} />
         <meshBasicMaterial color="#ffffff" transparent opacity={0.85} blending={ADD} depthWrite={false} />
@@ -295,53 +689,363 @@ function Beam({ it }: { it: FxItem }) {
   )
 }
 
+type PillarStyle = 'koPlume' | 'lightning' | 'fire' | 'ice' | 'water' | 'pipe' | 'spike' | 'steam' | 'feather' | 'energy'
+function classifyPillar(it: FxItem): PillarStyle {
+  if (it.tilt !== undefined) return 'koPlume'
+  const c = it.char
+  const col = (it.color ?? '').toLowerCase()
+  if (c === 'mario' && col === '#22c55e') return 'pipe'
+  if (c === 'pacman' && col === '#38bdf8') return 'water'
+  if (c === 'raloud' || col === '#a8a29e') return 'spike'
+  if (c === 'temari' && col === '#fda4af') return 'steam'
+  if (c === 'samura' && col === '#0f172a') return 'feather'
+  if (c === 'sojo' && (col === '#bae6fd' || col === '#7dd3fc' || col === '#e0f2fe')) return 'ice'
+  if (c === 'ruri' || c === 'ichi' || c === 'raiden' || c === 'kotone' || (c === 'sojo' && (col === '#fef9c3' || col === '#fde047'))) return 'lightning'
+  if (c === 'kiyoka' || c === 'bakugo' || c === 'saki' || c === 'bomber' || c === 'firefly' || c === 'hutao' || col === '#f97316' || col === '#fb923c') return 'fire'
+  return 'energy'
+}
+
 function Pillar({ it }: { it: FxItem }) {
+  const group = useRef<THREE.Group>(null)
   const mesh = useRef<THREE.Mesh>(null)
   const mat = useRef<THREE.MeshBasicMaterial>(null)
+  const coreMesh = useRef<THREE.Mesh>(null)
+  const coreMat = useRef<THREE.MeshBasicMaterial>(null)
+  const koRings = useRef<(THREE.Mesh | null)[]>([])
   const R = it.radius ?? 2
+  const pStyle = classifyPillar(it)
+
+  const boltSegs = useMemo(() => {
+    if (pStyle !== 'lightning') return []
+    const N = 11, H = 13.5, seed = (it.id as number) * 19.73
+    const pts = Array.from({ length: N + 1 }, (_, i) => ({
+      x: i === 0 || i === N ? 0 : Math.sin(seed + i * 67.3) * R * 0.55,
+      y: (i / N) * H,
+    }))
+    return pts.slice(0, -1).map((a, i) => {
+      const b = pts[i + 1]
+      return {
+        x: (a.x + b.x) / 2,
+        y: (a.y + b.y) / 2,
+        len: Math.hypot(b.x - a.x, b.y - a.y),
+        ang: Math.atan2(b.y - a.y, b.x - a.x) - Math.PI / 2,
+      }
+    })
+  }, [pStyle, R, it.id])
+
   useFrame(() => {
     const t = age01(it)
     if (t >= 1) return removeFx(it.id)
+    const fade = Math.pow(1 - t, 1.45) * Math.min(1, t / 0.08 + 0.35)
+    if (pStyle === 'koPlume') {
+      if (group.current) {
+        const lenScale = 0.55 + easeOut(Math.min(1, t * 1.45)) * 1.15
+        const outerRad = (t < 0.08 ? 0.65 + (t / 0.08) * 0.55 : 1.2 * (1 - t * 0.55))
+        group.current.scale.set(outerRad, lenScale, outerRad)
+      }
+      if (mat.current) mat.current.opacity = Math.pow(1 - t, 1.1) * Math.min(1, t / 0.05 + 0.45) * 0.88
+      if (coreMesh.current && coreMat.current) {
+        const coreRad = t < 0.07 ? 0.55 + (t / 0.07) * 0.75 : Math.max(0.02, 1.3 * Math.pow(Math.max(0, 1 - t * 1.15), 2.1))
+        coreMesh.current.scale.set(coreRad, 1, coreRad)
+        coreMat.current.opacity = Math.max(0, 1 - t * 1.15) * 0.96
+      }
+      koRings.current.forEach((rm, i) => {
+        if (!rm) return
+        rm.position.y = 1.6 + i * 2.2 + easeOut(t) * (6.2 + i * 1.8)
+        rm.scale.setScalar(0.85 + easeOut(t) * (1.25 + i * 0.3))
+        const rmMat = rm.material as THREE.MeshBasicMaterial
+        rmMat.opacity = Math.max(0, (1 - t) * (0.86 - i * 0.14))
+      })
+      return
+    }
+    if (pStyle === 'ice' || pStyle === 'spike' || pStyle === 'pipe') {
+      // 由地面破土刺出的冰柱／木刺／綠水管：前 25% 快速竄出地面，尾段淡出收縮
+      const grow = t < 0.22 ? easeOut(t / 0.22) : t > 0.78 ? 1 - (t - 0.78) / 0.22 : 1
+      group.current?.scale.set(1, Math.max(0.05, grow), 1)
+      return
+    }
+    if (pStyle === 'lightning') {
+      if (group.current) {
+        group.current.visible = Math.random() > 0.1
+        group.current.scale.set(0.85 + Math.random() * 0.35, 1, 1)
+      }
+      return
+    }
+    if (pStyle === 'fire' || pStyle === 'water' || pStyle === 'steam') {
+      if (group.current) {
+        const s = 0.75 + easeOut(t) * 0.55
+        group.current.scale.set(s, 0.65 + easeOut(t) * 0.65, s)
+        group.current.rotation.y = t * 5
+      }
+      if (mat.current) mat.current.opacity = fade * 0.78
+      return
+    }
     const s = R * (0.6 + easeOut(t) * 0.8) * (1 - t * 0.6)
     mesh.current?.scale.set(s, 1, s)
-    if (mat.current) mat.current.opacity = Math.pow(1 - t, 1.6) * 0.6 * Math.min(1, t / 0.06 + 0.35) // 柔和淡出（尾段慢慢消失，不會突然斷掉）
+    if (mat.current) mat.current.opacity = fade * 0.6
   })
+
+  if (pStyle === 'ice') {
+    return (
+      <group ref={group} position={it.pos}>
+        {/* 結（Yui）3D 冰柱簇：三根斜向刺出的半透明多面體冰晶尖刺＋底部寒霜環 */}
+        <mesh position={[0, 1.55, 0]}><coneGeometry args={[R * 0.68, 3.3, 6]} /><meshStandardMaterial color="#bae6fd" emissive="#38bdf8" emissiveIntensity={0.65} roughness={0.15} metalness={0.2} transparent opacity={0.9} /></mesh>
+        <mesh position={[-R * 0.45, 1.0, 0.1]} rotation={[0, 0, 0.28]}><coneGeometry args={[R * 0.42, 2.2, 5]} /><meshStandardMaterial color="#e0f2fe" emissive="#7dd3fc" emissiveIntensity={0.5} transparent opacity={0.85} /></mesh>
+        <mesh position={[R * 0.45, 0.95, -0.1]} rotation={[0, 0, -0.3]}><coneGeometry args={[R * 0.4, 2.1, 5]} /><meshStandardMaterial color="#7dd3fc" emissive="#0284c7" emissiveIntensity={0.5} transparent opacity={0.85} /></mesh>
+      </group>
+    )
+  }
+
+  if (pStyle === 'spike') {
+    return (
+      <group ref={group} position={it.pos}>
+        {/* 碎木／岩石地刺：從地面爆出的尖銳三角錐 */}
+        <mesh position={[0, 1.15, 0]}><coneGeometry args={[R * 0.72, 2.5, 5]} /><meshStandardMaterial color="#78716c" roughness={0.85} /></mesh>
+        <mesh position={[-R * 0.42, 0.75, 0.12]} rotation={[0, 0, 0.32]}><coneGeometry args={[R * 0.42, 1.65, 5]} /><meshStandardMaterial color="#a8a29e" roughness={0.85} /></mesh>
+        <mesh position={[R * 0.42, 0.7, -0.12]} rotation={[0, 0, -0.32]}><coneGeometry args={[R * 0.42, 1.55, 5]} /><meshStandardMaterial color="#57534e" roughness={0.85} /></mesh>
+      </group>
+    )
+  }
+
+  if (pStyle === 'pipe') {
+    return (
+      <group ref={group} position={it.pos}>
+        {/* 瑪利歐 3D 經典綠水管 */}
+        <mesh position={[0, 0.9, 0]}><cylinderGeometry args={[R * 0.78, R * 0.78, 1.8, 18]} /><meshStandardMaterial color="#16a34a" roughness={0.35} metalness={0.2} /></mesh>
+        <mesh position={[0, 1.82, 0]}><cylinderGeometry args={[R * 0.92, R * 0.92, 0.42, 18]} /><meshStandardMaterial color="#22c55e" roughness={0.3} metalness={0.2} /></mesh>
+        <mesh position={[0, 2.04, 0]}><cylinderGeometry args={[R * 0.68, R * 0.68, 0.05, 16]} /><meshBasicMaterial color="#052e16" /></mesh>
+      </group>
+    )
+  }
+
+  if (pStyle === 'lightning') {
+    return (
+      <group ref={group} position={it.pos}>
+        {/* 3D 鋸齒閃電雷擊柱＋地面電漿爆閃 */}
+        {boltSegs.map((s, i) => (
+          <group key={i} position={[s.x, s.y, 0]} rotation={[0, 0, s.ang]}>
+            <mesh><boxGeometry args={[R * 0.48, s.len * 1.08, 0.18]} /><meshBasicMaterial color={it.color} transparent opacity={0.65} blending={ADD} depthWrite={false} /></mesh>
+            <mesh><boxGeometry args={[R * 0.16, s.len * 1.1, 0.14]} /><meshBasicMaterial color="#ffffff" /></mesh>
+          </group>
+        ))}
+        <mesh position={[0, 0.25, 0]}><octahedronGeometry args={[R * 0.85, 1]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.85} blending={ADD} depthWrite={false} /></mesh>
+      </group>
+    )
+  }
+
+  if (pStyle === 'fire' || pStyle === 'water' || pStyle === 'steam') {
+    const isW = pStyle === 'water'
+    const isS = pStyle === 'steam'
+    const c1 = isW ? '#38bdf8' : isS ? '#fda4af' : '#f97316'
+    const c2 = isW ? '#e0f2fe' : isS ? '#ffe4e6' : '#fde047'
+    return (
+      <group ref={group} position={it.pos}>
+        {/* 螺旋竄升的 3D 烈焰火柱／水柱／蒸氣雲 */}
+        <mesh position={[0, 2.4, 0]}>
+          <coneGeometry args={[R * 1.1, 5.2, 12, 1, true]} />
+          <meshBasicMaterial ref={mat} color={c1} transparent opacity={0.72} blending={ADD} depthWrite={false} side={THREE.DoubleSide} />
+        </mesh>
+        <mesh position={[0, 1.9, 0]}>
+          <coneGeometry args={[R * 0.62, 4.2, 10]} />
+          <meshBasicMaterial color={c2} transparent opacity={0.8} blending={ADD} depthWrite={false} />
+        </mesh>
+        {[0, 1, 2, 3, 4].map((i) => {
+          const a = (i / 5) * Math.PI * 2
+          return (
+            <mesh key={i} position={[Math.cos(a) * R * 0.55, 0.7 + i * 0.85, Math.sin(a) * R * 0.55]}>
+              <dodecahedronGeometry args={[R * (0.58 - i * 0.06), 0]} />
+              <meshBasicMaterial color={i % 2 === 0 ? c2 : c1} transparent opacity={0.78} blending={ADD} depthWrite={false} />
+            </mesh>
+          )
+        })}
+      </group>
+    )
+  }
+
+  if (pStyle === 'feather') {
+    return (
+      <group ref={group} position={it.pos}>
+        <mesh position={[0, 0.8, 0]}><cylinderGeometry args={[0.08, 0.28, 1.6, 8]} /><meshBasicMaterial color="#0f172a" transparent opacity={0.75} /></mesh>
+        <mesh position={[0, 0.1, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[0.3, 0.52, 16]} /><meshBasicMaterial color="#f59e0b" transparent opacity={0.8} side={THREE.DoubleSide} /></mesh>
+      </group>
+    )
+  }
+
+  if (pStyle === 'koPlume') {
+    const tilt = it.tilt ?? 0
+    return (
+      <group position={it.pos} rotation={[0, 0, tilt - Math.PI / 2]}>
+        <group ref={group}>
+          {/* 3D 建模擊飛出局光柱（Blast KO 3D Vortex Plume）：外層立體能量錐＋螺旋能量翼＋白熱電漿芯＋5 層 3D 衝擊管環＋3D 飛濺爆裂星碎 */}
+          <mesh position={[0, 4.5, 0]}>
+            <coneGeometry args={[R * 1.72, 27.0, 20, 1, true]} />
+            <meshStandardMaterial ref={mat as any} color={it.color} emissive={it.color} emissiveIntensity={1.45} roughness={0.2} transparent opacity={0.86} blending={ADD} depthWrite={false} side={THREE.DoubleSide} />
+          </mesh>
+          {/* 外層旋轉 3D 螺旋能量翼（立體菱形柱環繞光柱） */}
+          {[0, 1, 2, 3].map((i) => {
+            const a = (i / 4) * Math.PI * 2
+            return (
+              <mesh key={`fin-${i}`} position={[Math.cos(a) * R * 0.72, 5.8 + i * 1.4, Math.sin(a) * R * 0.72]} rotation={[0.15, a, 0.22]}>
+                <coneGeometry args={[R * 0.42, 16.5, 5]} />
+                <meshStandardMaterial color={i % 2 === 0 ? '#fde047' : it.color} emissive={it.color} emissiveIntensity={1.3} transparent opacity={0.72} blending={ADD} depthWrite={false} />
+              </mesh>
+            )
+          })}
+          {/* 中心白熱電漿 3D 圓柱核心 */}
+          <mesh ref={coreMesh} position={[0, 4.0, 0]}>
+            <cylinderGeometry args={[R * 0.62, R * 0.16, 25.5, 14, 1, true]} />
+            <meshBasicMaterial ref={coreMat} color="#ffffff" transparent opacity={0.96} blending={ADD} depthWrite={false} side={THREE.DoubleSide} />
+          </mesh>
+          {/* 5 層立體 3D 管狀衝擊波環沿光柱推進 */}
+          {[0, 1, 2, 3, 4].map((i) => (
+            <mesh key={i} ref={(el) => { koRings.current[i] = el }} position={[0, 3.8 + i * 2.1, 0]} rotation={[Math.PI / 2 + (i % 2 ? 0.14 : -0.14), 0, i * 0.4]}>
+              <torusGeometry args={[R * (0.52 + i * 0.24), 0.15, 8, 24]} />
+              <meshStandardMaterial color={i === 0 ? '#ffffff' : i % 2 ? '#fde047' : it.color} emissive={it.color} emissiveIntensity={1.2} transparent opacity={0.9 - i * 0.12} blending={ADD} depthWrite={false} />
+            </mesh>
+          ))}
+          {/* 3D 立體爆裂碎片群（多面體晶塊＋立體尖刺在三維空間噴發） */}
+          {[0, 1, 2, 3, 4, 5].map((i) => {
+            const a = (i / 6) * Math.PI * 2 + 0.3
+            const dist = R * (0.78 + (i % 2) * 0.35)
+            return (
+              <mesh key={`sp-${i}`} position={[Math.cos(a) * dist, 6.2 + i * 1.45, Math.sin(a) * dist]} rotation={[i * 0.7, a, 0.4]}>
+                {i % 2 === 0 ? <octahedronGeometry args={[R * 0.36, 0]} /> : <dodecahedronGeometry args={[R * 0.28, 0]} />}
+                <meshStandardMaterial color={i % 2 === 0 ? '#fde047' : '#ffffff'} emissive={it.color} emissiveIntensity={1.25} transparent opacity={0.92} blending={ADD} depthWrite={false} />
+              </mesh>
+            )
+          })}
+        </group>
+      </group>
+    )
+  }
+
   return (
-    <mesh ref={mesh} position={it.tilt === undefined ? [it.pos[0], it.pos[1] + 15, it.pos[2]] : [it.pos[0] + Math.cos(it.tilt) * 15, it.pos[1] + Math.sin(it.tilt) * 15, it.pos[2]]} rotation={it.tilt === undefined ? [0, 0, 0] : [0, 0, it.tilt - Math.PI / 2]}>
-      <cylinderGeometry args={[1, 1, 30, 24, 1, true]} />
+    <mesh ref={mesh} position={it.tilt === undefined ? [it.pos[0], it.pos[1] + 5, it.pos[2]] : [it.pos[0] + Math.cos(it.tilt) * 5, it.pos[1] + Math.sin(it.tilt) * 5, it.pos[2]]} rotation={it.tilt === undefined ? [0, 0, 0] : [0, 0, it.tilt - Math.PI / 2]}>
+      <cylinderGeometry args={[1, 1, 10, 24, 1, true]} />
       <meshBasicMaterial ref={mat} color={it.color} transparent blending={ADD} depthWrite={false} side={THREE.DoubleSide} />
     </mesh>
   )
 }
 
+const _slingUp = new THREE.Vector3(0, 1, 0)
+const _slingDir = new THREE.Vector3()
+
 function SlingshotFx({ it }: { it: FxItem }) {
   const g = useRef<THREE.Group>(null)
-  const band = useRef<THREE.Mesh>(null)
+  const bandL = useRef<THREE.Mesh>(null)
+  const bandR = useRef<THREE.Mesh>(null)
+  const pouch = useRef<THREE.Mesh>(null)
   useFrame(() => {
     const t = age01(it)
     if (t >= 1) return removeFx(it.id)
-    if (band.current) {
-      // 前 32% 拉弓蓄力向後拉，之後彈射回彈
-      const pull = t < 0.32 ? -(t / 0.32) * 0.9 : Math.max(0, 1 - (t - 0.32) * 4) * 0.45
-      band.current.position.z = pull
-      band.current.scale.z = 1 + Math.abs(pull) * 1.4
+    const tipX = 0.58
+    const tipY = 2.21
+    let pullZ = 0
+    let pullY = tipY
+    if (t < 0.3) {
+      const p = t / 0.3
+      pullZ = -p * 1.28
+      pullY = tipY - p * 0.34
+    } else {
+      const u = (t - 0.3) / 0.7
+      const snap = Math.exp(-u * 6.5) * Math.cos(u * 24) * 0.85
+      pullZ = snap
+      pullY = tipY - Math.max(0, snap) * 0.12
     }
+    const updateBand = (mesh: THREE.Mesh | null, side: -1 | 1) => {
+      if (!mesh) return
+      const sx = side * tipX
+      const dx = -sx
+      const dy = pullY - tipY
+      const dz = pullZ
+      const len = Math.max(0.05, Math.hypot(dx, dy, dz))
+      mesh.position.set(sx * 0.5, (tipY + pullY) * 0.5, pullZ * 0.5)
+      _slingDir.set(dx / len, dy / len, dz / len)
+      mesh.quaternion.setFromUnitVectors(_slingUp, _slingDir)
+      mesh.scale.set(1, len, 1)
+    }
+    updateBand(bandL.current, -1)
+    updateBand(bandR.current, 1)
+    if (pouch.current) pouch.current.position.set(0, pullY, pullZ)
     if (g.current) {
-      const s = t > 0.78 ? 1 - (t - 0.78) / 0.22 : 1
-      g.current.scale.setScalar(Math.max(0.01, s))
+      const popIn = t < 0.08 ? 0.35 + (t / 0.08) * 0.65 : 1
+      const popOut = t > 0.82 ? Math.max(0.01, 1 - (t - 0.82) / 0.18) : 1
+      g.current.scale.setScalar(popIn * popOut)
     }
   })
   return (
-    <group ref={g} position={[it.pos[0], it.pos[1] - 0.4, it.pos[2]]} rotation={[0, it.yaw ?? 0, 0]}>
-      {/* 木質 Y 型彈弓底座與雙叉臂 */}
-      <mesh position={[0, 0.35, 0]}><cylinderGeometry args={[0.1, 0.12, 0.75, 8]} /><meshStandardMaterial color="#78350f" /></mesh>
-      <mesh position={[-0.22, 0.92, 0]} rotation={[0, 0, 0.38]}><cylinderGeometry args={[0.075, 0.09, 0.65, 8]} /><meshStandardMaterial color="#92400e" /></mesh>
-      <mesh position={[0.22, 0.92, 0]} rotation={[0, 0, -0.38]}><cylinderGeometry args={[0.075, 0.09, 0.65, 8]} /><meshStandardMaterial color="#92400e" /></mesh>
-      {/* 彈力橡皮筋與皮兜 */}
-      <mesh ref={band} position={[0, 1.05, 0]}>
-        <boxGeometry args={[0.72, 0.07, 0.14]} />
-        <meshStandardMaterial color="#451a03" emissive="#dc2626" emissiveIntensity={0.25} />
+    <group ref={g} position={[it.pos[0], it.pos[1] - 0.55, it.pos[2] - 0.2]} rotation={[0, (it.yaw ?? 0) * 0.58, 0]}>
+      {/* 底座與粗實木質 Y 型彈弓支架 */}
+      <mesh position={[0, 0.07, 0]}>
+        <boxGeometry args={[0.78, 0.14, 0.78]} />
+        <meshStandardMaterial color="#5c2808" emissive="#451a03" emissiveIntensity={0.22} roughness={0.7} />
       </mesh>
+      <mesh position={[0, 0.68, 0]}>
+        <cylinderGeometry args={[0.16, 0.21, 1.25, 10]} />
+        <meshStandardMaterial color="#92400e" emissive="#78350f" emissiveIntensity={0.25} roughness={0.65} />
+      </mesh>
+      <mesh position={[-0.36, 1.72, 0]} rotation={[0, 0, 0.42]}>
+        <cylinderGeometry args={[0.115, 0.14, 1.15, 10]} />
+        <meshStandardMaterial color="#b45309" emissive="#92400e" emissiveIntensity={0.25} roughness={0.6} />
+      </mesh>
+      <mesh position={[0.36, 1.72, 0]} rotation={[0, 0, -0.42]}>
+        <cylinderGeometry args={[0.115, 0.14, 1.15, 10]} />
+        <meshStandardMaterial color="#b45309" emissive="#92400e" emissiveIntensity={0.25} roughness={0.6} />
+      </mesh>
+      {/* 叉頭橡皮筋綁環 */}
+      <mesh position={[-0.58, 2.21, 0]} rotation={[0, 0, 0.42]}>
+        <cylinderGeometry args={[0.138, 0.138, 0.16, 10]} />
+        <meshStandardMaterial color="#1f2937" roughness={0.5} />
+      </mesh>
+      <mesh position={[0.58, 2.21, 0]} rotation={[0, 0, -0.42]}>
+        <cylinderGeometry args={[0.138, 0.138, 0.16, 10]} />
+        <meshStandardMaterial color="#1f2937" roughness={0.5} />
+      </mesh>
+      {/* 雙側動態橡皮筋＋彈弓皮兜 */}
+      <mesh ref={bandL} position={[-0.29, 2.21, 0]}>
+        <cylinderGeometry args={[0.048, 0.048, 1, 8]} />
+        <meshStandardMaterial color="#ef4444" emissive="#dc2626" emissiveIntensity={0.45} roughness={0.4} />
+      </mesh>
+      <mesh ref={bandR} position={[0.29, 2.21, 0]}>
+        <cylinderGeometry args={[0.048, 0.048, 1, 8]} />
+        <meshStandardMaterial color="#ef4444" emissive="#dc2626" emissiveIntensity={0.45} roughness={0.4} />
+      </mesh>
+      <mesh ref={pouch} position={[0, 2.21, 0]}>
+        <boxGeometry args={[0.3, 0.24, 0.18]} />
+        <meshStandardMaterial color="#451a03" emissive="#b45309" emissiveIntensity={0.3} roughness={0.6} />
+      </mesh>
+    </group>
+  )
+}
+
+/** 青眼白龍／青眼究極龍 共用精緻龍首（朝 +X 咆哮） */
+function BlueEyesHead({ position = [0, 0, 0] as [number, number, number], rotation = [0, 0, 0] as [number, number, number], scale = 1 }) {
+  return (
+    <group position={position} rotation={rotation} scale={scale}>
+      {/* 上顎骨相與尖銳龍吻 */}
+      <mesh position={[0.12, 0.1, 0]}><boxGeometry args={[0.72, 0.34, 0.48]} /><meshStandardMaterial color="#f8fafc" emissive="#38bdf8" emissiveIntensity={0.2} metalness={0.45} roughness={0.22} /></mesh>
+      <mesh position={[0.58, 0.08, 0]} rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[0.2, 0.52, 6]} /><meshStandardMaterial color="#f8fafc" emissive="#bae6fd" emissiveIntensity={0.25} metalness={0.45} roughness={0.22} /></mesh>
+      {/* 鼻尖銳角 */}
+      <mesh position={[0.62, 0.25, 0]} rotation={[0, 0, -0.35]}><coneGeometry args={[0.06, 0.24, 5]} /><meshStandardMaterial color="#e0f2fe" metalness={0.5} /></mesh>
+      {/* 雙側犀利冰藍眼瞳 */}
+      {[-0.25, 0.25].map((ez, i) => (
+        <group key={`eye-${i}`}>
+          <mesh position={[0.22, 0.14, ez]} rotation={[0, 0, -0.15]}><boxGeometry args={[0.18, 0.08, 0.04]} /><meshBasicMaterial color="#0ea5e9" /></mesh>
+          <mesh position={[0.25, 0.14, ez * 1.04]}><sphereGeometry args={[0.04, 6, 6]} /><meshBasicMaterial color="#ffffff" /></mesh>
+          {/* 後掠額角與腮側鰭刃 */}
+          <mesh position={[-0.26, 0.34, ez * 0.72]} rotation={[i === 0 ? -0.25 : 0.25, 0, 0.58]}><coneGeometry args={[0.085, 0.72, 5]} /><meshStandardMaterial color="#f1f5f9" emissive="#7dd3fc" emissiveIntensity={0.28} metalness={0.5} /></mesh>
+          <mesh position={[-0.18, 0.02, ez * 1.05]} rotation={[0, 0, 0.45]}><boxGeometry args={[0.38, 0.1, 0.05]} /><meshStandardMaterial color="#bae6fd" metalness={0.4} /></mesh>
+        </group>
+      ))}
+      {/* 張開咆哮的下顎與爆風彈蓄能光球 */}
+      <group position={[0.08, -0.12, 0]} rotation={[0, 0, -0.3]}>
+        <mesh position={[0.28, -0.05, 0]}><boxGeometry args={[0.62, 0.14, 0.36]} /><meshStandardMaterial color="#e2e8f0" metalness={0.4} roughness={0.28} /></mesh>
+        {[-0.12, 0.12].map((fz, i) => (
+          <mesh key={`fang-${i}`} position={[0.48, 0.05, fz]}><coneGeometry args={[0.035, 0.12, 4]} /><meshBasicMaterial color="#ffffff" /></mesh>
+        ))}
+      </group>
+      <mesh position={[0.42, -0.06, 0]}><sphereGeometry args={[0.14, 10, 10]} /><meshBasicMaterial color="#ffffff" /></mesh>
+      <mesh position={[0.42, -0.06, 0]}><sphereGeometry args={[0.22, 10, 10]} /><meshBasicMaterial color="#38bdf8" transparent opacity={0.55} blending={ADD} depthWrite={false} /></mesh>
     </group>
   )
 }
@@ -376,7 +1080,8 @@ function SummonFx({ it }: { it: FxItem }) {
       }
       if (sub.current) sub.current.rotation.y = Math.sin(t * 22) * 0.35
     } else if (it.model === 'train') {
-      g.current.position.x = it.pos[0] + dir * (-6 + t * 18)
+      g.current.position.x = it.pos[0] + dir * (-4.5 + t * 34)
+      g.current.position.y = it.pos[1] + Math.sin(t * 20) * 0.03
     } else if (it.model === 'eagle') {
       g.current.position.y = it.pos[1] + (1 - Math.sin(t * Math.PI)) * 6.5
       g.current.position.x = it.pos[0] + dir * (t - 0.5) * 4
@@ -393,7 +1098,8 @@ function SummonFx({ it }: { it: FxItem }) {
       if (cloud.current) { cloud.current.visible = !noCloud; cloud.current.scale.setScalar(Math.min(1, t * 4)); cloud.current.rotation.y += dt * 0.6 }
       if (sub.current) { sub.current.scale.x = 0.75 + Math.random() * 0.6; sub.current.visible = (instant || t > 0.4) && Math.random() > 0.12 }
     } else if (it.model === 'dingdong') {
-      // 鐘受重力往下掉：從上方加速落下，過了目標點後仍繼續往下掉
+      // 鐘受重力往下掉：從上方加速落下，過了目標點後仍繼續往下掉（X 軸也需跟著更新，才會鎖在被罩住的人身上）
+      g.current.position.x = it.pos[0]
       g.current.position.y = it.pos[1]
       if (sub.current) sub.current.rotation.z = follow ? Math.sin(performance.now() * 0.02) * 0.05 : Math.sin(t * 18) * 0.06
     } else if (it.model === 'wheelFall') {
@@ -469,6 +1175,28 @@ function SummonFx({ it }: { it: FxItem }) {
     } else if (it.model === 'exodia') {
       g.current.position.y = it.pos[1] + Math.sin(t * Math.PI) * 0.65
       if (sub.current) sub.current.rotation.z += dt * 2.2
+    } else if (it.model === 'gaiaKnight') {
+      g.current.position.x = it.pos[0] + dir * t * 9.5
+      g.current.position.y = it.pos[1] + Math.abs(Math.sin(t * Math.PI * 3)) * 0.25
+    } else if (it.model === 'blueEyes' || it.model === 'blueEyesUltimate') {
+      g.current.position.x = it.pos[0] + dir * Math.min(1, t * 2.4) * 1.1
+      g.current.position.y = it.pos[1] + Math.sin(t * Math.PI * 2) * 0.22
+      if (sub.current) sub.current.rotation.z = Math.sin(t * Math.PI * 3) * 0.06
+    } else if (it.model === 'blueEyesJet') {
+      g.current.position.x = it.pos[0] + dir * t * 3.8
+      g.current.position.y = it.pos[1] + t * 5.2
+      g.current.rotation.z = -0.35
+    } else if (it.model === 'swordsOfLight') {
+      g.current.position.y = it.pos[1] + Math.max(0, 1 - t * 4.5) * 6.5
+      if (sub.current) sub.current.rotation.y += dt * 1.4
+    } else if (it.model === 'mirrorForceCard' || it.model === 'crushCardTrap' || it.model === 'enemyControllerCard') {
+      g.current.position.y = it.pos[1] + Math.sin(t * Math.PI) * 0.35
+      const flipT = Math.min(1, t * 4.2)
+      g.current.rotation.y = (dir < 0 ? Math.PI : 0) + (1 - flipT) * Math.PI * 0.5
+      if (sub.current) sub.current.rotation.z += dt * 1.8
+    } else if (it.model === 'darkMagician' || it.model === 'sliferDragon') {
+      g.current.position.y = it.pos[1] + Math.sin(t * Math.PI * 2) * 0.22
+      if (sub.current) sub.current.rotation.z = Math.sin(t * 10) * 0.08
     } else {
       g.current.position.x = it.pos[0] + dir * t * 3.5
       if (sub.current) sub.current.rotation.z += dt * 3
@@ -480,7 +1208,8 @@ function SummonFx({ it }: { it: FxItem }) {
       {it.model === 'ufo' && (
         <group ref={sub}>
           <mesh><cylinderGeometry args={[1.3, 1.8, 0.45, 16]} /><meshStandardMaterial color="#ec4899" emissive="#be185d" emissiveIntensity={0.6} /></mesh>
-          <mesh position={[0, 0.45, 0]}><sphereGeometry args={[0.85, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5]} /><meshStandardMaterial color="#4ade80" emissive="#22c55e" emissiveIntensity={0.7} /></mesh>
+          <mesh position={[0, 0.2, 0]}><sphereGeometry args={[0.85, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5]} /><meshStandardMaterial color="#4ade80" emissive="#22c55e" emissiveIntensity={0.7} /></mesh>
+          <mesh position={[0, 0.22, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.85, 0.06, 8, 20]} /><meshStandardMaterial color="#be185d" emissive="#ec4899" emissiveIntensity={0.5} /></mesh>
           <mesh position={[0, -2.2, 0]}><coneGeometry args={[1.5, 4.2, 16, 1, true]} /><meshBasicMaterial color="#4ade80" transparent opacity={0.28} blending={ADD} side={THREE.DoubleSide} depthWrite={false} /></mesh>
         </group>
       )}
@@ -541,17 +1270,246 @@ function SummonFx({ it }: { it: FxItem }) {
           <mesh position={[2.25, 0.45, 0]}><sphereGeometry args={[0.24, 12, 12]} /><meshBasicMaterial color="#fde047" /></mesh>
         </group>
       )}
-      {it.model === 'blueEyes' && (
-        <group ref={sub}>
-          <mesh position={[0.5, 0.2, 0]}><boxGeometry args={[1.4, 0.85, 0.9]} /><meshStandardMaterial color="#e0f2fe" emissive="#38bdf8" emissiveIntensity={0.55} /></mesh>
-          <mesh position={[-0.6, 0.7, 0.9]} rotation={[0.4, 0, 0.3]}><boxGeometry args={[1.6, 0.12, 1.8]} /><meshBasicMaterial color="#bae6fd" transparent opacity={0.85} /></mesh>
-          <mesh position={[-0.6, 0.7, -0.9]} rotation={[-0.4, 0, 0.3]}><boxGeometry args={[1.6, 0.12, 1.8]} /><meshBasicMaterial color="#bae6fd" transparent opacity={0.85} /></mesh>
-        </group>
-      )}
+      {(it.model === 'blueEyes' || it.model === 'blueEyesUltimate') && (() => {
+        const ult = it.model === 'blueEyesUltimate'
+        const wingScale = ult ? 1.2 : 1
+        const neckSegs = [
+          { x: 0.72, y: 0.56, r: 0.28 },
+          { x: 1.02, y: 0.88, r: 0.24 },
+          { x: 1.36, y: 1.16, r: 0.21 },
+        ]
+        return (
+          <group ref={sub}>
+            {/* 流線白銀裝甲軀幹＋冰藍胸甲與腹鱗 */}
+            <mesh position={[0.1, 0.16, 0]} rotation={[0, 0, -0.2]} scale={[1.38, 0.92, 0.85]}>
+              <sphereGeometry args={[0.62, 16, 14]} />
+              <meshStandardMaterial color="#f8fafc" emissive="#38bdf8" emissiveIntensity={0.22} metalness={0.42} roughness={0.24} />
+            </mesh>
+            <mesh position={[0.44, 0.28, 0]} rotation={[0, 0, -0.35]} scale={[0.92, 0.72, 0.95]}>
+              <boxGeometry args={[0.72, 0.74, 0.72]} />
+              <meshStandardMaterial color="#e0f2fe" emissive="#38bdf8" emissiveIntensity={0.35} metalness={0.45} roughness={0.22} />
+            </mesh>
+            {[-0.08, 0.22, 0.52].map((rx, ri) => (
+              <mesh key={`rib-${ri}`} position={[rx, 0.04, 0]} rotation={[0, 0, -0.25]}>
+                <boxGeometry args={[0.14, 0.42, 0.82]} />
+                <meshStandardMaterial color="#7dd3fc" emissive="#0284c7" emissiveIntensity={0.3} metalness={0.5} />
+              </mesh>
+            ))}
+
+            {/* 單頭青眼白龍 vs 三頭青眼究極龍 頸部與龍首 */}
+            {!ult ? (
+              <group>
+                {neckSegs.map((s, ni) => (
+                  <group key={`nk-${ni}`} position={[s.x, s.y, 0]}>
+                    <mesh scale={[1.15, 0.95, 0.92]}><sphereGeometry args={[s.r, 12, 10]} /><meshStandardMaterial color="#f8fafc" emissive="#38bdf8" emissiveIntensity={0.2} metalness={0.4} roughness={0.25} /></mesh>
+                    <mesh position={[-0.06, s.r * 0.95, 0]} rotation={[0, 0, 0.4]}><coneGeometry args={[0.065, 0.22, 4]} /><meshStandardMaterial color="#bae6fd" metalness={0.5} /></mesh>
+                  </group>
+                ))}
+                <BlueEyesHead position={[1.75, 1.35, 0]} scale={1.06} />
+              </group>
+            ) : (
+              <group>
+                {/* 中央主頭 */}
+                {neckSegs.map((s, ni) => (
+                  <group key={`cnk-${ni}`} position={[s.x + 0.1, s.y + 0.14, 0]}>
+                    <mesh scale={[1.15, 0.95, 0.92]}><sphereGeometry args={[s.r, 12, 10]} /><meshStandardMaterial color="#f8fafc" emissive="#38bdf8" emissiveIntensity={0.24} metalness={0.4} roughness={0.24} /></mesh>
+                    <mesh position={[-0.06, s.r * 0.95, 0]} rotation={[0, 0, 0.4]}><coneGeometry args={[0.065, 0.22, 4]} /><meshStandardMaterial color="#7dd3fc" metalness={0.5} /></mesh>
+                  </group>
+                ))}
+                <BlueEyesHead position={[1.95, 1.55, 0]} scale={1.08} />
+                {/* 左右側副頭 */}
+                {[-1, 1].map((side) => (
+                  <group key={`snk-${side}`}>
+                    {neckSegs.map((s, ni) => (
+                      <mesh key={ni} position={[s.x - 0.05, s.y - 0.05, side * (0.28 + ni * 0.22)]} scale={[1.05, 0.9, 0.9]}>
+                        <sphereGeometry args={[s.r * 0.9, 10, 8]} />
+                        <meshStandardMaterial color="#f8fafc" emissive="#38bdf8" emissiveIntensity={0.22} metalness={0.4} roughness={0.25} />
+                      </mesh>
+                    ))}
+                    <BlueEyesHead position={[1.65, 1.25, side * 0.78]} rotation={[0, side * -0.18, side * 0.06]} scale={0.94} />
+                  </group>
+                ))}
+              </group>
+            )}
+
+            {/* 雙側寬闊白銀龍翼與冰藍翼膜 */}
+            {[-1, 1].map((side) => (
+              <group key={`wing-${side}`} position={[-0.1, 0.56, side * 0.44]} rotation={[side * -0.42, side * 0.24, 0.34]} scale={wingScale}>
+                {/* 前緣主翼骨＋翼爪尖刺 */}
+                <mesh position={[-0.18, 0.42, side * 0.72]} rotation={[side * -0.25, 0, 0.42]}>
+                  <boxGeometry args={[0.16, 0.14, 1.65]} />
+                  <meshStandardMaterial color="#f8fafc" emissive="#bae6fd" emissiveIntensity={0.25} metalness={0.45} />
+                </mesh>
+                <mesh position={[0.18, 0.78, side * 1.48]} rotation={[side * 0.5, 0, -0.45]}>
+                  <coneGeometry args={[0.075, 0.42, 5]} />
+                  <meshStandardMaterial color="#e0f2fe" metalness={0.6} />
+                </mesh>
+                {/* 外展雙片翼膜與撐骨 */}
+                <mesh position={[-0.56, 0.32, side * 1.15]} rotation={[side * -0.18, side * 0.16, 0.26]}>
+                  <boxGeometry args={[1.38, 0.05, 1.82]} />
+                  <meshStandardMaterial color="#bae6fd" emissive="#38bdf8" emissiveIntensity={0.4} transparent opacity={0.86} roughness={0.25} />
+                </mesh>
+                <mesh position={[-0.95, 0.05, side * 1.52]} rotation={[side * -0.12, side * 0.28, 0.18]}>
+                  <boxGeometry args={[1.05, 0.045, 1.15]} />
+                  <meshStandardMaterial color="#7dd3fc" emissive="#0ea5e9" emissiveIntensity={0.4} transparent opacity={0.8} roughness={0.25} />
+                </mesh>
+              </group>
+            ))}
+
+            {/* 雙後足利爪 */}
+            {[-0.44, 0.44].map((lz, i) => (
+              <group key={`leg-${i}`} position={[-0.48, -0.35, lz]}>
+                <mesh rotation={[0, 0, 0.32]}><boxGeometry args={[0.32, 0.52, 0.24]} /><meshStandardMaterial color="#f1f5f9" metalness={0.4} /></mesh>
+                <mesh position={[0.14, -0.28, 0]}><coneGeometry args={[0.12, 0.28, 5]} /><meshStandardMaterial color="#bae6fd" metalness={0.6} /></mesh>
+              </group>
+            ))}
+
+            {/* 5 段漸收白銀龍尾＋背棘＋矛尖尾刃 */}
+            {[0, 1, 2, 3, 4].map((ti) => (
+              <group key={`tail-${ti}`} position={[-0.82 - ti * 0.46, -0.06 + Math.sin(ti * 0.7) * 0.18, 0]}>
+                <mesh scale={[1.25, 0.9, 0.9]}>
+                  <sphereGeometry args={[0.32 - ti * 0.045, 10, 8]} />
+                  <meshStandardMaterial color="#f8fafc" emissive="#38bdf8" emissiveIntensity={0.18} metalness={0.4} />
+                </mesh>
+                <mesh position={[0, 0.32 - ti * 0.04, 0]} rotation={[0, 0, 0.45]}>
+                  <coneGeometry args={[0.055, 0.22, 4]} />
+                  <meshStandardMaterial color="#bae6fd" />
+                </mesh>
+              </group>
+            ))}
+            <mesh position={[-3.05, 0.06, 0]} rotation={[0, 0, Math.PI / 2]}>
+              <coneGeometry args={[0.18, 0.62, 4]} />
+              <meshStandardMaterial color="#bae6fd" emissive="#38bdf8" emissiveIntensity={0.5} metalness={0.5} />
+            </mesh>
+          </group>
+        )
+      })()}
       {it.model === 'train' && (
         <group>
-          <mesh rotation={[0, 0, Math.PI / 2]}><capsuleGeometry args={[0.9, 4.2, 8, 16]} /><meshStandardMaterial color="#e2e8f0" emissive="#facc15" emissiveIntensity={0.35} /></mesh>
-          <mesh position={[2.2, 0, 0]}><sphereGeometry args={[0.95, 14, 14]} /><meshBasicMaterial color="#38bdf8" transparent opacity={0.85} /></mesh>
+          {/* 星穹列車 Astral Express（依《崩壞：星穹鐵道》設定：亮黑流線車身、香檳金雕飾、背鰭探照燈、金色尖角艦艏、雙側浮空翼橇與藍白噴射燈）：車頭朝 +X 前進 */}
+          {/* 藍白發光星軌與尾端躍遷尾焰 */}
+          {[-0.72, 0.72].map((rz, i) => (
+            <group key={`rail-${i}`}>
+              <mesh position={[-0.2, -0.95, rz]}>
+                <boxGeometry args={[10.4, 0.06, 0.09]} />
+                <meshBasicMaterial color="#bae6fd" transparent opacity={0.9} blending={ADD} depthWrite={false} />
+              </mesh>
+              <mesh position={[-0.2, -0.98, rz]}>
+                <boxGeometry args={[11.2, 0.04, 0.24]} />
+                <meshBasicMaterial color="#60a5fa" transparent opacity={0.45} blending={ADD} depthWrite={false} />
+              </mesh>
+            </group>
+          ))}
+          <mesh position={[-5.6, 0.05, 0]} rotation={[0, 0, -Math.PI / 2]}>
+            <coneGeometry args={[0.85, 2.5, 14, 1, true]} />
+            <meshBasicMaterial color="#93c5fd" transparent opacity={0.32} blending={ADD} side={THREE.DoubleSide} depthWrite={false} />
+          </mesh>
+
+          {/* 主體亮黑圓柱鍋爐車身 + 香檳金箍環與縱向肋條 */}
+          <mesh position={[1.85, 0.12, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.68, 0.72, 2.55, 20]} />
+            <meshStandardMaterial color="#09090b" metalness={0.78} roughness={0.2} />
+          </mesh>
+          <mesh position={[1.85, 0.8, 0]}><boxGeometry args={[2.35, 0.08, 0.28]} /><meshStandardMaterial color="#e5c17b" metalness={0.85} roughness={0.22} /></mesh>
+          {[0.9, 1.85, 2.85].map((bx, i) => (
+            <mesh key={`gband-${i}`} position={[bx, 0.12, 0]} rotation={[0, Math.PI / 2, 0]}>
+              <torusGeometry args={[0.72, 0.045, 8, 22]} />
+              <meshStandardMaterial color="#e5c17b" metalness={0.88} roughness={0.2} />
+            </mesh>
+          ))}
+          {[-0.73, 0.73].map((sz, i) => (
+            <group key={`gside-${i}`}>
+              <mesh position={[1.85, 0.25, sz]}><boxGeometry args={[2.45, 0.06, 0.04]} /><meshStandardMaterial color="#e5c17b" metalness={0.85} roughness={0.22} /></mesh>
+              <mesh position={[2.65, 0.18, sz]} rotation={[0, 0, Math.PI / 4]}><boxGeometry args={[0.24, 0.24, 0.05]} /><meshStandardMaterial color="#d4af37" emissive="#e5c17b" emissiveIntensity={0.35} /></mesh>
+            </group>
+          ))}
+
+          {/* 車頭正圓紋章煙箱面：金邊圓環 + 發光藍白 V 型護盾徽章 */}
+          <mesh position={[3.14, 0.12, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.66, 0.68, 0.12, 20]} />
+            <meshStandardMaterial color="#09090b" metalness={0.8} roughness={0.18} />
+          </mesh>
+          <mesh position={[3.18, 0.12, 0]} rotation={[0, Math.PI / 2, 0]}>
+            <torusGeometry args={[0.66, 0.065, 10, 24]} />
+            <meshStandardMaterial color="#e5c17b" metalness={0.9} roughness={0.18} />
+          </mesh>
+          <mesh position={[3.22, 0.14, 0]} rotation={[0, 0, Math.PI / 4]} scale={[0.7, 1.15, 0.2]}>
+            <octahedronGeometry args={[0.38, 0]} />
+            <meshBasicMaterial color="#ffffff" />
+          </mesh>
+          <mesh position={[3.2, 0.14, 0]} rotation={[0, 0, Math.PI / 4]} scale={[0.92, 1.4, 0.16]}>
+            <octahedronGeometry args={[0.42, 0]} />
+            <meshBasicMaterial color="#93c5fd" transparent opacity={0.7} blending={ADD} depthWrite={false} />
+          </mesh>
+
+          {/* 背鰭前掠亮黑金邊塔樓 + 頂端探照頭燈 + 粉白水平鏡頭耀斑 */}
+          <mesh position={[2.25, 1.02, 0]} rotation={[0, 0, -0.32]}><boxGeometry args={[1.55, 0.44, 0.36]} /><meshStandardMaterial color="#09090b" metalness={0.78} roughness={0.2} /></mesh>
+          <mesh position={[2.22, 1.24, 0]} rotation={[0, 0, -0.32]}><boxGeometry args={[1.45, 0.08, 0.4]} /><meshStandardMaterial color="#e5c17b" metalness={0.85} roughness={0.2} /></mesh>
+          <mesh position={[2.85, 1.24, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.24, 0.26, 0.22, 14]} /><meshStandardMaterial color="#e5c17b" metalness={0.85} /></mesh>
+          <mesh position={[2.97, 1.24, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.2, 0.2, 0.04, 14]} /><meshBasicMaterial color="#ffffff" /></mesh>
+          <mesh position={[2.98, 1.24, 0]}><sphereGeometry args={[0.34, 10, 10]} /><meshBasicMaterial color="#fde68a" transparent opacity={0.45} blending={ADD} depthWrite={false} /></mesh>
+          {/* 招牌水平粉白十字耀斑條 + 前照光束 */}
+          <mesh position={[2.98, 1.24, 0]}><boxGeometry args={[5.8, 0.07, 0.07]} /><meshBasicMaterial color="#fecaca" transparent opacity={0.85} blending={ADD} depthWrite={false} /></mesh>
+          <mesh position={[2.98, 1.24, 0]}><boxGeometry args={[3.4, 0.04, 0.04]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.95} blending={ADD} depthWrite={false} /></mesh>
+          <mesh position={[4.8, 1.2, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <coneGeometry args={[1.05, 3.6, 14, 1, true]} />
+            <meshBasicMaterial color="#fef08a" transparent opacity={0.24} blending={ADD} side={THREE.DoubleSide} depthWrite={false} />
+          </mesh>
+
+          {/* 中央尖角香檳金稜線艦艏 (Prow) */}
+          <mesh position={[3.05, -0.38, 0]}><boxGeometry args={[2.5, 0.34, 0.56]} /><meshStandardMaterial color="#e5c17b" metalness={0.85} roughness={0.22} /></mesh>
+          <mesh position={[3.85, -0.46, 0]} rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[0.36, 1.5, 4]} /><meshStandardMaterial color="#e5c17b" metalness={0.88} roughness={0.2} /></mesh>
+
+          {/* 雙側亮黑流線浮空翼橇 (Pontoon Skids) + 銀白下刃 + 4 顆藍白輔助推進燈 */}
+          {[-0.88, 0.88].map((sz, i) => (
+            <group key={`skid-${i}`}>
+              <mesh position={[2.9, -0.5, sz]} rotation={[0, 0, -0.08]} scale={[1.0, 0.42, 0.52]}>
+                <capsuleGeometry args={[0.58, 2.2, 6, 12]} />
+                <meshStandardMaterial color="#0f172a" metalness={0.82} roughness={0.2} />
+              </mesh>
+              <mesh position={[2.95, -0.72, sz]}><boxGeometry args={[2.6, 0.06, 0.36]} /><meshStandardMaterial color="#e2e8f0" metalness={0.9} roughness={0.18} /></mesh>
+              <mesh position={[2.65, -0.22, sz * 0.88]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.16, 0.16, 0.1, 12]} /><meshBasicMaterial color="#ffffff" /></mesh>
+              <mesh position={[2.65, -0.22, sz * 0.88]}><sphereGeometry args={[0.24, 10, 10]} /><meshBasicMaterial color="#60a5fa" transparent opacity={0.55} blending={ADD} depthWrite={false} /></mesh>
+              <mesh position={[3.22, -0.45, sz * 1.04]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.17, 0.17, 0.1, 12]} /><meshBasicMaterial color="#ffffff" /></mesh>
+              <mesh position={[3.22, -0.45, sz * 1.04]}><sphereGeometry args={[0.26, 10, 10]} /><meshBasicMaterial color="#93c5fd" transparent opacity={0.6} blending={ADD} depthWrite={false} /></mesh>
+            </group>
+          ))}
+
+          {/* 雙側拋光銀色機械管線（貫穿車頭下半身到連桿環） */}
+          {[-0.82, 0.82].map((pz, i) => (
+            <group key={`pipe-${i}`}>
+              <mesh position={[1.05, -0.35, pz]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.075, 0.075, 2.5, 8]} /><meshStandardMaterial color="#cbd5e1" metalness={0.88} roughness={0.18} /></mesh>
+              <mesh position={[0.95, -0.52, pz]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.065, 0.065, 2.2, 8]} /><meshStandardMaterial color="#94a3b8" metalness={0.85} roughness={0.22} /></mesh>
+            </group>
+          ))}
+
+          {/* 車頭與客車銜接處的高亮銀白機械環領 */}
+          <mesh position={[0.35, 0.08, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.72, 0.72, 0.48, 16]} />
+            <meshStandardMaterial color="#e2e8f0" emissive="#94a3b8" emissiveIntensity={0.35} metalness={0.85} roughness={0.2} />
+          </mesh>
+          <mesh position={[0.35, 0.08, 0]} rotation={[0, Math.PI / 2, 0]}>
+            <torusGeometry args={[0.76, 0.055, 8, 22]} />
+            <meshStandardMaterial color="#e5c17b" metalness={0.88} />
+          </mesh>
+
+          {/* 後方流線亮黑客車廂（漸收尾椎＋香檳金邊條＋冷白車窗燈條） */}
+          <mesh position={[-2.1, 0.08, 0]} scale={[1.0, 0.92, 0.96]}>
+            <boxGeometry args={[4.4, 1.18, 1.3]} />
+            <meshStandardMaterial color="#09090b" metalness={0.72} roughness={0.22} />
+          </mesh>
+          <mesh position={[-4.85, 0.02, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <coneGeometry args={[0.68, 1.3, 10]} />
+            <meshStandardMaterial color="#09090b" metalness={0.72} roughness={0.25} />
+          </mesh>
+          <mesh position={[-2.1, 0.66, 0]}><boxGeometry args={[4.45, 0.07, 1.32]} /><meshStandardMaterial color="#e5c17b" metalness={0.85} roughness={0.22} /></mesh>
+          <mesh position={[-2.1, -0.48, 0]}><boxGeometry args={[4.45, 0.07, 1.32]} /><meshStandardMaterial color="#e5c17b" metalness={0.85} roughness={0.22} /></mesh>
+          {[-0.66, 0.66].map((wz, i) => (
+            <group key={`pwin-${i}`}>
+              <mesh position={[-2.1, 0.16, wz]}><boxGeometry args={[3.9, 0.18, 0.04]} /><meshBasicMaterial color="#bae6fd" transparent opacity={0.88} /></mesh>
+              <mesh position={[-2.1, 0.0, wz * 1.02]}><boxGeometry args={[4.1, 0.05, 0.04]} /><meshStandardMaterial color="#cbd5e1" metalness={0.85} /></mesh>
+            </group>
+          ))}
         </group>
       )}
       {it.model === 'eagle' && (
@@ -712,27 +1670,7 @@ function SummonFx({ it }: { it: FxItem }) {
         </group>
       )}
       {(it.model === 'wheel' || it.model === 'wheelFall') && (
-        <group ref={sub}>
-          {/* 車輪魔法「Ruvuorogu」：木板拼成的厚圓輪＋鐵箍外圈＋12 根輪輻＋鉚釘輪轂＋中央輪軸，外緣有磨損碎木 */}
-          <mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.92, 0.92, 0.26, 36]} /><meshStandardMaterial color="#a16207" roughness={0.95} /></mesh>
-          <mesh><torusGeometry args={[0.98, 0.07, 8, 44]} /><meshStandardMaterial color="#44403c" metalness={0.6} roughness={0.5} /></mesh>
-          <mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[1.0, 1.0, 0.1, 36, 1, true]} /><meshStandardMaterial color="#57534e" metalness={0.5} side={THREE.DoubleSide} /></mesh>
-          {Array.from({ length: 12 }, (_, i) => (
-            <group key={i} rotation={[0, 0, (i / 12) * Math.PI]}>
-              <mesh position={[0, 0, 0.14]}><boxGeometry args={[1.8, 0.09, 0.05]} /><meshStandardMaterial color="#713f12" roughness={0.9} /></mesh>
-              <mesh position={[0, 0, -0.14]}><boxGeometry args={[1.8, 0.09, 0.05]} /><meshStandardMaterial color="#713f12" roughness={0.9} /></mesh>
-            </group>
-          ))}
-          <mesh position={[0, 0, 0.16]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.24, 0.24, 0.1, 16]} /><meshStandardMaterial color="#292524" metalness={0.6} /></mesh>
-          <mesh position={[0, 0, -0.16]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.24, 0.24, 0.1, 16]} /><meshStandardMaterial color="#292524" metalness={0.6} /></mesh>
-          {Array.from({ length: 6 }, (_, i) => (
-            <mesh key={`b${i}`} position={[Math.cos((i / 6) * Math.PI * 2) * 0.17, Math.sin((i / 6) * Math.PI * 2) * 0.17, 0.22]}><sphereGeometry args={[0.03, 6, 6]} /><meshStandardMaterial color="#d6d3d1" metalness={0.8} /></mesh>
-          ))}
-          <mesh position={[0, 0, 0]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.07, 0.07, 0.5, 8]} /><meshStandardMaterial color="#1c1917" metalness={0.7} /></mesh>
-          <mesh position={[0.95, 0.35, 0.05]} rotation={[0.5, 0.4, 0.3]}><boxGeometry args={[0.18, 0.05, 0.05]} /><meshStandardMaterial color="#a16207" /></mesh>
-          <mesh position={[-0.7, -0.7, 0.1]} rotation={[0.2, 0.1, 1.1]}><boxGeometry args={[0.16, 0.05, 0.05]} /><meshStandardMaterial color="#a16207" /></mesh>
-          {it.model === 'wheel' && it.ttl < 1e6 && <mesh position={[-1.9, 0.5, 0]} rotation={[0, 0, 0.35]}><cylinderGeometry args={[0.025, 0.025, 2.2, 5]} /><meshBasicMaterial color="#d6d3d1" /></mesh>}
-        </group>
+        <RaloudWheel3D radius={0.98} tilt={[0.16, 0.4, 0]} spinRef={sub} withRope={it.model === 'wheel' && it.ttl < 1e6} />
       )}
       {it.model === 'gravField' && (
         <group ref={sub}>
@@ -949,6 +1887,120 @@ function SummonFx({ it }: { it: FxItem }) {
           </group>
         </group>
       )}
+      {it.model === 'darkMagician' && (
+        <group>
+          {/* 黑魔導：紫金法師長袍、尖彎大巫師帽與翠綠寶珠法杖 */}
+          <mesh position={[0, -0.15, 0]}><coneGeometry args={[0.58, 1.35, 10]} /><meshStandardMaterial color="#4c1d95" emissive="#6d28d9" emissiveIntensity={0.35} /></mesh>
+          <mesh position={[0, 0.35, 0]}><boxGeometry args={[0.55, 0.5, 0.4]} /><meshStandardMaterial color="#5b21b6" /></mesh>
+          <mesh position={[0.05, 0.56, 0]}><boxGeometry args={[0.62, 0.14, 0.52]} /><meshStandardMaterial color="#facc15" emissive="#eab308" emissiveIntensity={0.45} metalness={0.6} /></mesh>
+          <mesh position={[0, 0.82, 0]}><sphereGeometry args={[0.25, 10, 10]} /><meshStandardMaterial color="#c4b5fd" /></mesh>
+          <mesh position={[0.2, 0.85, 0.08]}><sphereGeometry args={[0.05, 6, 6]} /><meshBasicMaterial color="#22d3ee" /></mesh>
+          <mesh position={[0.2, 0.85, -0.08]}><sphereGeometry args={[0.05, 6, 6]} /><meshBasicMaterial color="#22d3ee" /></mesh>
+          <mesh position={[0, 1.02, 0]}><cylinderGeometry args={[0.52, 0.52, 0.06, 14]} /><meshStandardMaterial color="#4c1d95" emissive="#7c3aed" emissiveIntensity={0.35} /></mesh>
+          <mesh position={[-0.08, 1.48, 0]} rotation={[0, 0, 0.25]}><coneGeometry args={[0.28, 1.0, 10]} /><meshStandardMaterial color="#4c1d95" emissive="#6d28d9" emissiveIntensity={0.35} /></mesh>
+          <group ref={sub} position={[0.72, 0.22, 0.28]}>
+            <mesh rotation={[0, 0, -0.35]}><cylinderGeometry args={[0.045, 0.045, 1.65, 8]} /><meshStandardMaterial color="#facc15" metalness={0.7} /></mesh>
+            <mesh position={[0.28, 0.72, 0]}><sphereGeometry args={[0.17, 10, 10]} /><meshBasicMaterial color="#34d399" /></mesh>
+          </group>
+        </group>
+      )}
+      {it.model === 'gaiaKnight' && (
+        <group>
+          {/* 暗黑騎士蓋亞：紫黑重鎧戰馬＋雙尖螺旋長槍 */}
+          <mesh position={[0, 0, 0]}><boxGeometry args={[1.45, 0.65, 0.52]} /><meshStandardMaterial color="#1e1b4b" /></mesh>
+          <mesh position={[0.68, 0.35, 0]} rotation={[0, 0, -0.4]}><boxGeometry args={[0.38, 0.62, 0.34]} /><meshStandardMaterial color="#312e81" /></mesh>
+          <mesh position={[0.85, 0.58, 0]}><boxGeometry args={[0.42, 0.28, 0.28]} /><meshStandardMaterial color="#facc15" metalness={0.6} /></mesh>
+          <mesh position={[0.48, -0.48, 0.2]} rotation={[0, 0, 0.35]}><boxGeometry args={[0.16, 0.55, 0.14]} /><meshStandardMaterial color="#1e1b4b" /></mesh>
+          <mesh position={[-0.48, -0.48, 0.2]} rotation={[0, 0, -0.35]}><boxGeometry args={[0.16, 0.55, 0.14]} /><meshStandardMaterial color="#1e1b4b" /></mesh>
+          <mesh position={[-0.08, 0.58, 0]}><boxGeometry args={[0.48, 0.58, 0.42]} /><meshStandardMaterial color="#3730a3" emissive="#6366f1" emissiveIntensity={0.3} /></mesh>
+          <mesh position={[-0.08, 1.02, 0]}><sphereGeometry args={[0.22, 10, 10]} /><meshStandardMaterial color="#94a3b8" metalness={0.7} /></mesh>
+          <mesh position={[-0.1, 1.24, 0.16]} rotation={[0.3, 0, 0]}><coneGeometry args={[0.07, 0.34, 5]} /><meshStandardMaterial color="#facc15" /></mesh>
+          <mesh position={[-0.1, 1.24, -0.16]} rotation={[-0.3, 0, 0]}><coneGeometry args={[0.07, 0.34, 5]} /><meshStandardMaterial color="#facc15" /></mesh>
+          <mesh position={[-0.42, 0.55, 0]} rotation={[0, 0, 0.45]}><boxGeometry args={[0.12, 0.72, 0.48]} /><meshStandardMaterial color="#dc2626" /></mesh>
+          <mesh position={[1.15, 0.52, 0.32]} rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[0.22, 2.25, 8]} /><meshStandardMaterial color="#facc15" emissive="#fef08a" emissiveIntensity={0.65} metalness={0.6} /></mesh>
+        </group>
+      )}
+      {it.model === 'swordsOfLight' && (
+        <group>
+          {/* 光之護封劍：三把金色光聖劍垂直刺落結界 */}
+          <group ref={sub}>
+            {[[0.95, 0, 0], [-0.48, 0, 0.82], [-0.48, 0, -0.82]].map(([sx, sy, sz], k) => (
+              <group key={k} position={[sx, sy, sz]}>
+                <mesh position={[0, 0.3, 0]}><boxGeometry args={[0.14, 2.5, 0.08]} /><meshBasicMaterial color="#fef08a" /></mesh>
+                <mesh position={[0, 1.35, 0]}><boxGeometry args={[0.56, 0.12, 0.14]} /><meshStandardMaterial color="#facc15" emissive="#fde047" emissiveIntensity={0.7} /></mesh>
+                <mesh position={[0, 1.65, 0]}><cylinderGeometry args={[0.06, 0.06, 0.48, 8]} /><meshStandardMaterial color="#ffffff" emissive="#fde047" emissiveIntensity={0.5} /></mesh>
+              </group>
+            ))}
+          </group>
+          <mesh position={[0, -0.85, 0]} rotation={[-Math.PI / 2, 0, 0]}><torusGeometry args={[1.3, 0.08, 8, 24]} /><meshBasicMaterial color="#fde047" /></mesh>
+        </group>
+      )}
+      {it.model === 'mirrorForceCard' && (
+        <group>
+          {/* 神聖彗星－反射力量－：立體陷阱卡＋前方稜鏡反射光壁 */}
+          <mesh><boxGeometry args={[0.14, 2.1, 1.45]} /><meshStandardMaterial color="#db2777" emissive="#be185d" emissiveIntensity={0.45} /></mesh>
+          <mesh position={[0.05, 0, 0]}><boxGeometry args={[0.08, 1.82, 1.2]} /><meshStandardMaterial color="#18181b" /></mesh>
+          <mesh position={[0.42, 0, 0]} rotation={[0, Math.PI / 2, 0]}><circleGeometry args={[1.45, 24]} /><meshBasicMaterial color="#38bdf8" transparent opacity={0.45} side={THREE.DoubleSide} /></mesh>
+          <group ref={sub} position={[0.48, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
+            <mesh><torusGeometry args={[1.38, 0.08, 8, 24]} /><meshBasicMaterial color="#fde047" /></mesh>
+            <mesh><boxGeometry args={[1.8, 0.1, 0.1]} /><meshBasicMaterial color="#ffffff" /></mesh>
+            <mesh rotation={[0, 0, Math.PI / 2]}><boxGeometry args={[1.8, 0.1, 0.1]} /><meshBasicMaterial color="#ffffff" /></mesh>
+          </group>
+        </group>
+      )}
+      {it.model === 'sliferDragon' && (
+        <group>
+          {/* 歐西里斯天空龍：赤紅蛇龍軀＋經典上下雙顎＋口中蓄聚召雷彈 */}
+          <mesh position={[0, 0, 0]} rotation={[0, 0, 0.35]}><capsuleGeometry args={[0.48, 1.5, 8, 12]} /><meshStandardMaterial color="#dc2626" emissive="#b91c1c" emissiveIntensity={0.4} /></mesh>
+          <mesh position={[0.55, 0.85, 0]}><boxGeometry args={[1.1, 0.38, 0.64]} /><meshStandardMaterial color="#b91c1c" emissive="#ef4444" emissiveIntensity={0.45} /></mesh>
+          <mesh position={[0.55, 0.25, 0]}><boxGeometry args={[1.05, 0.32, 0.58]} /><meshStandardMaterial color="#991b1b" emissive="#dc2626" emissiveIntensity={0.4} /></mesh>
+          <mesh position={[0.35, 1.15, 0.22]} rotation={[0.2, 0, -0.4]}><coneGeometry args={[0.14, 0.55, 5]} /><meshStandardMaterial color="#facc15" /></mesh>
+          <mesh position={[0.35, 1.15, -0.22]} rotation={[-0.2, 0, -0.4]}><coneGeometry args={[0.14, 0.55, 5]} /><meshStandardMaterial color="#facc15" /></mesh>
+          <mesh position={[0, 0.55, 1.1]} rotation={[0.35, 0, 0]}><boxGeometry args={[0.7, 0.12, 1.8]} /><meshStandardMaterial color="#dc2626" emissive="#ef4444" emissiveIntensity={0.35} /></mesh>
+          <mesh position={[0, 0.55, -1.1]} rotation={[-0.35, 0, 0]}><boxGeometry args={[0.7, 0.12, 1.8]} /><meshStandardMaterial color="#dc2626" emissive="#ef4444" emissiveIntensity={0.35} /></mesh>
+          <group ref={sub} position={[1.05, 0.55, 0]}>
+            <mesh><sphereGeometry args={[0.28, 12, 12]} /><meshBasicMaterial color="#fde047" /></mesh>
+            <mesh><torusGeometry args={[0.42, 0.05, 6, 16]} /><meshBasicMaterial color="#ef4444" /></mesh>
+          </group>
+        </group>
+      )}
+      {it.model === 'blueEyesJet' && (
+        <group>
+          {/* 青眼噴射機：銀白龍型超音速戰機＋藍色座艙＋雙引擎推進焰 */}
+          <mesh rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[0.42, 2.35, 8]} /><meshStandardMaterial color="#f1f5f9" emissive="#bae6fd" emissiveIntensity={0.45} metalness={0.55} /></mesh>
+          <mesh position={[0.15, 0.22, 0]} scale={[1.8, 0.65, 0.7]}><sphereGeometry args={[0.22, 10, 10]} /><meshStandardMaterial color="#38bdf8" emissive="#0284c7" emissiveIntensity={0.65} /></mesh>
+          <mesh position={[-0.25, 0, 0.95]} rotation={[0, -0.45, 0]}><boxGeometry args={[0.95, 0.08, 1.6]} /><meshStandardMaterial color="#e2e8f0" emissive="#7dd3fc" emissiveIntensity={0.35} metalness={0.5} /></mesh>
+          <mesh position={[-0.25, 0, -0.95]} rotation={[0, 0.45, 0]}><boxGeometry args={[0.95, 0.08, 1.6]} /><meshStandardMaterial color="#e2e8f0" emissive="#7dd3fc" emissiveIntensity={0.35} metalness={0.5} /></mesh>
+          <mesh position={[-0.85, 0.45, 0]} rotation={[0, 0, 0.35]}><boxGeometry args={[0.55, 0.75, 0.08]} /><meshStandardMaterial color="#38bdf8" emissive="#0ea5e9" emissiveIntensity={0.45} /></mesh>
+          <mesh position={[-1.25, -0.04, 0.22]} rotation={[0, 0, Math.PI / 2]}><coneGeometry args={[0.16, 0.55, 8]} /><meshBasicMaterial color="#38bdf8" /></mesh>
+          <mesh position={[-1.25, -0.04, -0.22]} rotation={[0, 0, Math.PI / 2]}><coneGeometry args={[0.16, 0.55, 8]} /><meshBasicMaterial color="#38bdf8" /></mesh>
+        </group>
+      )}
+      {it.model === 'crushCardTrap' && (
+        <group>
+          {/* 死之卡組破壞病毒：紫紅陷阱卡＋前方浮現的暗紫病毒核心 */}
+          <mesh><boxGeometry args={[0.14, 2.1, 1.45]} /><meshStandardMaterial color="#db2777" emissive="#be185d" emissiveIntensity={0.4} /></mesh>
+          <mesh position={[0.05, 0, 0]}><boxGeometry args={[0.08, 1.82, 1.2]} /><meshStandardMaterial color="#18181b" /></mesh>
+          <group ref={sub} position={[0.55, 0, 0]}>
+            <mesh><icosahedronGeometry args={[0.52, 0]} /><meshStandardMaterial color="#9333ea" emissive="#a855f7" emissiveIntensity={0.9} /></mesh>
+            <mesh><torusGeometry args={[0.85, 0.07, 8, 24]} /><meshBasicMaterial color="#c084fc" /></mesh>
+          </group>
+        </group>
+      )}
+      {it.model === 'enemyControllerCard' && (
+        <group>
+          {/* 敵人控制器：翠綠魔法卡＋立體金屬藍銀手把（十字鍵＋紅綠 A/B 鍵） */}
+          <mesh><boxGeometry args={[0.14, 2.1, 1.45]} /><meshStandardMaterial color="#10b981" emissive="#059669" emissiveIntensity={0.45} /></mesh>
+          <mesh position={[0.05, 0, 0]}><boxGeometry args={[0.08, 1.82, 1.2]} /><meshStandardMaterial color="#064e3b" /></mesh>
+          <group ref={sub} position={[0.56, 0, 0]}>
+            <mesh><boxGeometry args={[0.24, 0.72, 1.32]} /><meshStandardMaterial color="#38bdf8" emissive="#0284c7" emissiveIntensity={0.45} metalness={0.65} /></mesh>
+            <mesh position={[0.14, 0, -0.36]}><boxGeometry args={[0.08, 0.34, 0.12]} /><meshBasicMaterial color="#fde047" /></mesh>
+            <mesh position={[0.14, 0, -0.36]}><boxGeometry args={[0.08, 0.12, 0.34]} /><meshBasicMaterial color="#fde047" /></mesh>
+            <mesh position={[0.14, 0.12, 0.3]}><sphereGeometry args={[0.1, 10, 10]} /><meshBasicMaterial color="#ef4444" /></mesh>
+            <mesh position={[0.14, -0.12, 0.44]}><sphereGeometry args={[0.1, 10, 10]} /><meshBasicMaterial color="#4ade80" /></mesh>
+          </group>
+        </group>
+      )}
     </group>
   )
 }
@@ -970,6 +2022,7 @@ function TextFx({ it }: { it: FxItem }) {
     return t
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  useEffect(() => () => { tex.dispose() }, [tex])
   useFrame(() => {
     const t = age01(it)
     if (t >= 1) return removeFx(it.id)
@@ -986,52 +2039,1016 @@ function TextFx({ it }: { it: FxItem }) {
   )
 }
 
+const FINISH_ZOOM_TEX = new Map<string, THREE.CanvasTexture>()
+function getFinishFlashTexture(): THREE.CanvasTexture {
+  const key = 'flash'
+  const cached = FINISH_ZOOM_TEX.get(key)
+  if (cached) return cached
+  const W = 512, H = 288
+  const cx = W * 0.5, cy = H * 0.5
+  const c = document.createElement('canvas')
+  c.width = W
+  c.height = H
+  const g = c.getContext('2d')!
+  g.fillStyle = '#090305'
+  g.fillRect(0, 0, W, H)
+  const grad = g.createRadialGradient(cx, cy, 8, cx, cy, W * 0.58)
+  grad.addColorStop(0, '#ffffff')
+  grad.addColorStop(0.28, '#fef2f2')
+  grad.addColorStop(0.58, '#ef4444')
+  grad.addColorStop(0.88, '#180507')
+  grad.addColorStop(1, 'rgba(0,0,0,0)')
+  g.fillStyle = grad
+  g.fillRect(0, 0, W, H)
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  FINISH_ZOOM_TEX.set(key, tex)
+  return tex
+}
+
+function getFinishZoomTexture(kind: 'kill' | 'heavy', variant = 0): THREE.CanvasTexture {
+  const key = `${kind}:${variant}`
+  const cached = FINISH_ZOOM_TEX.get(key)
+  if (cached) return cached
+  const W = 1024, H = 576
+  const cx = W * 0.5, cy = H * 0.5
+  const c = document.createElement('canvas')
+  c.width = W
+  c.height = H
+  const g = c.getContext('2d')!
+
+  let seed = (kind === 'kill' ? 133791 : 84217) + variant * 91733
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+
+  g.fillStyle = '#030305'
+  g.fillRect(0, 0, W, H)
+
+  const isKill = kind === 'kill'
+  const outerCol = isKill ? '#7f1d1d' : '#312e81'
+  const midCol = isKill ? '#dc2626' : '#6366f1'
+  const hotCol = isKill ? '#f97316' : '#38bdf8'
+  const tipCol = isKill ? '#fef08a' : '#e0f2fe'
+
+  // 大亂鬥終結特寫標誌性「紅黑高對比放射裂焰」
+  const rayCount = 56
+  for (let i = 0; i < rayCount; i++) {
+    const a = (i / rayCount) * Math.PI * 2 + (rand() - 0.5) * 0.08
+    const w = 0.045 + rand() * 0.11
+    const innerR = 35 + rand() * 95
+    const outerR = 340 + rand() * 340
+    const x0 = cx + Math.cos(a) * innerR
+    const y0 = cy + Math.sin(a) * innerR
+    const x1 = cx + Math.cos(a - w) * outerR
+    const y1 = cy + Math.sin(a - w) * outerR
+    const x2 = cx + Math.cos(a + w) * outerR
+    const y2 = cy + Math.sin(a + w) * outerR
+
+    const grad = g.createLinearGradient(x0, y0, cx + Math.cos(a) * outerR, cy + Math.sin(a) * outerR)
+    if (i % 4 === 0) {
+      grad.addColorStop(0, outerCol)
+      grad.addColorStop(0.32, midCol)
+      grad.addColorStop(0.68, hotCol)
+      grad.addColorStop(0.92, '#ffffff')
+      grad.addColorStop(1, 'rgba(255,255,255,0)')
+    } else {
+      grad.addColorStop(0, 'rgba(10,4,6,0.95)')
+      grad.addColorStop(0.28, outerCol)
+      grad.addColorStop(0.62, midCol)
+      grad.addColorStop(0.88, tipCol)
+      grad.addColorStop(1, 'rgba(239,68,68,0)')
+    }
+    g.fillStyle = grad
+    g.beginPath()
+    g.moveTo(x0, y0)
+    g.lineTo(x1, y1)
+    g.lineTo(x2, y2)
+    g.closePath()
+    g.fill()
+  }
+
+  // 深黑反白楔形陰影切出銳利漫畫集中線
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2 + rand() * 0.15
+    const w = 0.025 + rand() * 0.06
+    const startR = 14 + rand() * 65
+    const endR = 300 + rand() * 320
+    g.fillStyle = 'rgba(3,3,6,0.94)'
+    g.beginPath()
+    g.moveTo(cx + Math.cos(a) * startR, cy + Math.sin(a) * startR)
+    g.lineTo(cx + Math.cos(a - w) * endR, cy + Math.sin(a - w) * endR)
+    g.lineTo(cx + Math.cos(a + w) * endR, cy + Math.sin(a + w) * endR)
+    g.closePath()
+    g.fill()
+  }
+
+  // 中心暗色微襯底，確保前景 3D 角色剪影與臉部高對比跳出
+  const centerShade = g.createRadialGradient(cx, cy, 12, cx, cy, 175)
+  centerShade.addColorStop(0, 'rgba(4,4,8,0.88)')
+  centerShade.addColorStop(0.55, isKill ? 'rgba(127,29,29,0.55)' : 'rgba(49,46,129,0.55)')
+  centerShade.addColorStop(1, 'rgba(0,0,0,0)')
+  g.fillStyle = centerShade
+  g.fillRect(cx - 200, cy - 200, 400, 400)
+
+  // 中點位移法（Midpoint Displacement）遞迴生成 8 條主閃電 ＋ 分岔支線
+  const midpointPts = (x0: number, y0: number, x1: number, y1: number, disp: number, depth: number): Array<[number, number]> => {
+    let pts: Array<[number, number]> = [[x0, y0], [x1, y1]]
+    let curDisp = disp
+    for (let d = 0; d < depth; d++) {
+      const next: Array<[number, number]> = [pts[0]]
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [ax, ay] = pts[i]
+        const [bx, by] = pts[i + 1]
+        const mx = (ax + bx) * 0.5
+        const my = (ay + by) * 0.5
+        const dx = bx - ax, dy = by - ay
+        const len = Math.hypot(dx, dy) || 1
+        const nx = -dy / len, ny = dx / len
+        const off = (rand() - 0.5) * 2 * curDisp
+        next.push([mx + nx * off, my + ny * off], [bx, by])
+      }
+      pts = next
+      curDisp *= 0.55
+    }
+    return pts
+  }
+
+  g.lineCap = 'round'
+  g.lineJoin = 'miter'
+  for (let b = 0; b < 8; b++) {
+    const baseA = (b / 8) * Math.PI * 2 + (rand() - 0.5) * 0.24
+    const x0 = cx + Math.cos(baseA) * 34
+    const y0 = cy + Math.sin(baseA) * 34
+    const len = 540 + rand() * 140
+    const x1 = cx + Math.cos(baseA) * len
+    const y1 = cy + Math.sin(baseA) * len
+    const mainPts = midpointPts(x0, y0, x1, y1, 46, 4)
+
+    // 分岔子線段
+    const branches: Array<Array<[number, number]>> = []
+    const bi1 = Math.floor(mainPts.length * (0.35 + rand() * 0.25))
+    const [bx0, by0] = mainPts[bi1]
+    const ba1 = baseA + (rand() < 0.5 ? 1 : -1) * (0.28 + rand() * 0.35)
+    const bl1 = 130 + rand() * 110
+    branches.push(midpointPts(bx0, by0, bx0 + Math.cos(ba1) * bl1, by0 + Math.sin(ba1) * bl1, 24, 3))
+    if (b % 2 === 0) {
+      const bi2 = Math.floor(mainPts.length * (0.62 + rand() * 0.18))
+      const [bx2, by2] = mainPts[bi2]
+      const ba2 = baseA + (rand() < 0.5 ? 1 : -1) * (0.25 + rand() * 0.32)
+      const bl2 = 95 + rand() * 85
+      branches.push(midpointPts(bx2, by2, bx2 + Math.cos(ba2) * bl2, by2 + Math.sin(ba2) * bl2, 18, 2))
+    }
+
+    const strokePoly = (pts: Array<[number, number]>, width: number, color: string, blur = 0) => {
+      g.save()
+      g.strokeStyle = color
+      g.lineWidth = width
+      if (blur > 0) {
+        g.shadowColor = isKill ? '#ef4444' : '#818cf8'
+        g.shadowBlur = blur
+      }
+      g.beginPath()
+      pts.forEach(([px, py], idx) => (idx === 0 ? g.moveTo(px, py) : g.lineTo(px, py)))
+      g.stroke()
+      g.restore()
+    }
+    strokePoly(mainPts, 18, isKill ? 'rgba(220,38,38,0.92)' : 'rgba(99,102,241,0.92)', 18)
+    strokePoly(mainPts, 8.2, hotCol)
+    strokePoly(mainPts, 3.2, '#ffffff')
+    for (const br of branches) {
+      strokePoly(br, 10, isKill ? 'rgba(239,68,68,0.85)' : 'rgba(99,102,241,0.85)', 12)
+      strokePoly(br, 4.5, hotCol)
+      strokePoly(br, 2.0, '#ffffff')
+    }
+  }
+
+  // 6 條黑色中點位移鋸齒裂痕
+  for (let b = 0; b < 6; b++) {
+    const baseA = ((b + 0.5) / 6) * Math.PI * 2 + (rand() - 0.5) * 0.28
+    const pts = midpointPts(
+      cx + Math.cos(baseA) * 95,
+      cy + Math.sin(baseA) * 95,
+      cx + Math.cos(baseA) * 580,
+      cy + Math.sin(baseA) * 580,
+      36,
+      3,
+    )
+    g.strokeStyle = '#040406'
+    g.lineWidth = 2.6 + rand() * 1.8
+    g.beginPath()
+    pts.forEach(([px, py], idx) => (idx === 0 ? g.moveTo(px, py) : g.lineTo(px, py)))
+    g.stroke()
+  }
+
+  // 28 條極細白色放射速度線
+  for (let i = 0; i < 28; i++) {
+    const a = rand() * Math.PI * 2
+    const r0 = 75 + rand() * 120
+    const r1 = 360 + rand() * 280
+    g.strokeStyle = `rgba(255,255,255,${(0.55 + rand() * 0.4).toFixed(2)})`
+    g.lineWidth = 1.1 + rand() * 1.1
+    g.beginPath()
+    g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0)
+    g.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1)
+    g.stroke()
+  }
+
+  // 四角黑邊漸層，自然融入 3D 背景不留硬框
+  const vig = g.createRadialGradient(cx, cy, H * 0.28, cx, cy, W * 0.62)
+  vig.addColorStop(0, 'rgba(0,0,0,0)')
+  vig.addColorStop(0.76, 'rgba(3,3,6,0.55)')
+  vig.addColorStop(1, 'rgba(0,0,0,0.96)')
+  g.fillStyle = vig
+  g.fillRect(0, 0, W, H)
+
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  FINISH_ZOOM_TEX.set(key, tex)
+  return tex
+}
+
+/** 終結特寫／高威力特寫 3D 背景特效：第 1~2 幀瞬白衝擊 → 定格期每 ~3 幀電光閃爍切換 → 慢動作淡出（位於 z = -3.2 絕不遮擋角色） */
+export function FinishZoomBackdrop() {
+  const fatalFlash = useGameStore((s) => s.fatalFlash)
+  const meshRef = useRef<THREE.Mesh>(null)
+  const matRef = useRef<THREE.MeshBasicMaterial>(null)
+  const lastTexRef = useRef<THREE.Texture | null>(null)
+  const active = !!fatalFlash && fatalFlash.kind !== 'shieldBreak'
+  const texKind: 'kill' | 'heavy' = fatalFlash?.kind === 'heavy' ? 'heavy' : 'kill'
+  const initialTex = useMemo(() => {
+    getFinishFlashTexture()
+    for (let v = 0; v < 4; v++) getFinishZoomTexture(texKind, v)
+    return getFinishZoomTexture(texKind, 0)
+  }, [texKind])
+
+  const mx = fatalFlash ? (fatalFlash.x + (fatalFlash.ax ?? fatalFlash.x)) / 2 : 0
+  const my = fatalFlash ? (fatalFlash.y + (fatalFlash.ay ?? fatalFlash.y)) / 2 + 0.35 : 0
+
+  useFrame(() => {
+    if (!fatalFlash || !meshRef.current || !matRef.current || fatalFlash.kind === 'shieldBreak') return
+    const elapsed = performance.now() - fatalFlash.startedAt
+    const wantTex = elapsed < 36
+      ? getFinishFlashTexture()
+      : getFinishZoomTexture(texKind, Math.floor(elapsed / 55) % 4)
+    if (lastTexRef.current !== wantTex) {
+      lastTexRef.current = wantTex
+      matRef.current.map = wantTex
+      matRef.current.needsUpdate = true
+    }
+    if (elapsed <= fatalFlash.freezeMs) {
+      const p = Math.min(1, elapsed / Math.max(1, fatalFlash.freezeMs))
+      const pulse = 1 + Math.sin(elapsed * 0.085) * 0.018
+      const sc = (0.9 + Math.min(1, p * 2.4) * 0.16) * pulse
+      meshRef.current.scale.set(sc, sc, 1)
+      meshRef.current.position.set(
+        mx + (Math.random() - 0.5) * 0.12,
+        my + (Math.random() - 0.5) * 0.12,
+        -3.2,
+      )
+      matRef.current.opacity = 0.98
+    } else {
+      const fadeT = Math.min(1, (elapsed - fatalFlash.freezeMs) / Math.max(1, fatalFlash.slowMs * 0.65))
+      const sc = 1.06 + fadeT * 0.2
+      meshRef.current.scale.set(sc, sc, 1)
+      meshRef.current.position.set(mx, my, -3.2)
+      matRef.current.opacity = 0.98 * (1 - fadeT)
+    }
+  })
+
+  if (!active) return null
+  return (
+    <mesh ref={meshRef} position={[mx, my, -3.2]} renderOrder={-5}>
+      <planeGeometry args={[52, 30]} />
+      <meshBasicMaterial ref={matRef} map={initialTex} transparent opacity={0.98} depthWrite={false} fog={false} toneMapped={false} />
+    </mesh>
+  )
+}
+
 function FatalFx({ it }: { it: FxItem }) {
   const g = useRef<THREE.Group>(null)
   const ring2 = useRef<THREE.Mesh>(null)
+  const bolts = useRef<THREE.Group>(null)
   useFrame(() => {
     const t = age01(it)
     if (t >= 1) return removeFx(it.id)
     if (!g.current) return
-    const s = 0.6 + easeOut(t) * 1.45
+    const s = 0.65 + easeOut(t) * 1.65
     g.current.scale.setScalar(s)
-    g.current.rotation.z = t * 0.45
-    const fade = t > 0.55 ? 1 - (t - 0.55) / 0.45 : 1
+    g.current.rotation.z = t * 0.55
+    const fade = t > 0.5 ? 1 - (t - 0.5) / 0.5 : 1
     g.current.children.forEach((c) => {
-      const m = (c as THREE.Mesh).material as THREE.MeshBasicMaterial
-      if (m) m.opacity = fade * 0.9
+      const m = (c as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined
+      if (m && 'opacity' in m) m.opacity = fade * 0.92
     })
     if (ring2.current) {
-      ring2.current.scale.setScalar(1 + t * 2.1)
-      ;(ring2.current.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.8
+      ring2.current.scale.setScalar(1 + t * 2.5)
+        ; (ring2.current.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.88
+    }
+    if (bolts.current) {
+      bolts.current.rotation.z = -t * 1.8
+      bolts.current.scale.setScalar(0.8 + Math.random() * 0.45)
     }
   })
+  const R = it.radius ? it.radius * 2.6 : 10.5
   return (
     <group ref={g} position={it.pos}>
-      {/* 大亂鬥致命一擊：黑紅閃電交叉裂空星芒＋二次震波與白光核心 */}
-      {[0, 0.78, 1.57, 2.35].map((a, i) => (
+      {/* 大亂鬥致命一擊（FINISH ZOOM）：黑紅閃電交叉裂空星芒＋鋸齒雷光＋雙層立體震波與反轉黑核 */}
+      {[0, 0.52, 1.05, 1.57, 2.09, 2.62].map((a, i) => (
         <mesh key={i} rotation={[0, 0, a]}>
-          <boxGeometry args={[it.radius ? it.radius * 2.4 : 9, i % 2 === 0 ? 0.35 : 0.22, 0.2]} />
-          <meshBasicMaterial color={i % 2 === 0 ? '#ef4444' : '#ffffff'} transparent opacity={0.95} blending={ADD} depthWrite={false} />
+          <boxGeometry args={[R * (i % 2 === 0 ? 1.15 : 0.82), i % 2 === 0 ? 0.38 : 0.22, 0.22]} />
+          <meshBasicMaterial color={i % 3 === 0 ? '#ef4444' : i % 3 === 1 ? '#ffffff' : '#fde047'} transparent opacity={0.95} blending={ADD} depthWrite={false} />
         </mesh>
       ))}
+      <group ref={bolts}>
+        {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+          const a = (i / 8) * Math.PI * 2
+          return (
+            <group key={i} rotation={[0, 0, a]}>
+              <mesh position={[1.8, 0.22, 0]} rotation={[0, 0, 0.38]}>
+                <boxGeometry args={[1.6, 0.16, 0.16]} />
+                <meshBasicMaterial color={i % 2 === 0 ? '#ef4444' : '#fde047'} transparent opacity={0.95} blending={ADD} depthWrite={false} />
+              </mesh>
+              <mesh position={[3.1, -0.18, 0]} rotation={[0, 0, -0.42]}>
+                <boxGeometry args={[1.7, 0.12, 0.14]} />
+                <meshBasicMaterial color="#ffffff" transparent opacity={0.95} blending={ADD} depthWrite={false} />
+              </mesh>
+            </group>
+          )
+        })}
+      </group>
       <mesh>
-        <ringGeometry args={[2.0, 2.7, 32]} />
-        <meshBasicMaterial color="#dc2626" transparent opacity={0.85} side={THREE.DoubleSide} blending={ADD} depthWrite={false} />
+        <ringGeometry args={[2.1, 2.95, 36]} />
+        <meshBasicMaterial color="#dc2626" transparent opacity={0.88} side={THREE.DoubleSide} blending={ADD} depthWrite={false} />
       </mesh>
       <mesh ref={ring2}>
-        <ringGeometry args={[1.4, 1.75, 32]} />
-        <meshBasicMaterial color="#ffffff" transparent opacity={0.8} side={THREE.DoubleSide} blending={ADD} depthWrite={false} />
+        <ringGeometry args={[1.45, 1.88, 36]} />
+        <meshBasicMaterial color="#fde047" transparent opacity={0.85} side={THREE.DoubleSide} blending={ADD} depthWrite={false} />
       </mesh>
       <mesh>
-        <sphereGeometry args={[1.2, 16, 16]} />
-        <meshBasicMaterial color="#000000" transparent opacity={0.65} />
+        <sphereGeometry args={[1.32, 18, 18]} />
+        <meshBasicMaterial color="#09090b" transparent opacity={0.78} />
       </mesh>
       <mesh>
-        <sphereGeometry args={[0.55, 14, 14]} />
-        <meshBasicMaterial color="#ffffff" transparent opacity={0.95} blending={ADD} depthWrite={false} />
+        <octahedronGeometry args={[0.85, 0]} />
+        <meshBasicMaterial color="#ffffff" transparent opacity={0.98} blending={ADD} depthWrite={false} />
       </mesh>
     </group>
+  )
+}
+
+const MemoSlash = memo(Slash)
+const MemoRing = memo(Ring)
+const MemoBurst = memo(Burst)
+const MemoAfterimage = memo(Afterimage)
+const MemoBeam = memo(Beam)
+const MemoPillar = memo(Pillar)
+const MemoSlingshotFx = memo(SlingshotFx)
+const MemoSummonFx = memo(SummonFx)
+const MemoTextFx = memo(TextFx)
+const MemoFatalFx = memo(FatalFx)
+
+/** 3D 建模破盾碎裂特效（Shield Break 3D Crystal Shatter）：
+ *  1) 完整 3D 多面體水晶球盾龜裂閃爆
+ *  2) 20 枚 3D 費氏球面玻璃水晶碎片三維炸裂＋重力墜落＋三軸翻滾
+ *  3) 雙向 3D 能量衝擊管環＋頭頂旋轉 3D 金色暈眩星環 */
+function ShieldBreakFx({ it }: { it: FxItem }) {
+  const R = it.radius ?? 1.35
+  const domeRef = useRef<THREE.Group>(null)
+  const ring1Ref = useRef<THREE.Mesh>(null)
+  const ring2Ref = useRef<THREE.Mesh>(null)
+  const starsRef = useRef<THREE.Group>(null)
+  const shardRefs = useRef<(THREE.Mesh | null)[]>([])
+
+  const shards = useMemo(() => {
+    const N = 20
+    const golden = Math.PI * (3 - Math.sqrt(5))
+    return Array.from({ length: N }, (_, i) => {
+      const y = 1 - (i / (N - 1)) * 2
+      const rad = Math.sqrt(Math.max(0, 1 - y * y))
+      const theta = golden * i + (it.id % 17) * 0.37
+      const nx = Math.cos(theta) * rad
+      const ny = y
+      const nz = Math.sin(theta) * rad
+      const spd = 4.6 + ((i * 37) % 10) * 0.42
+      return {
+        nx, ny, nz,
+        vx: nx * spd,
+        vy: ny * spd + 2.2,
+        vz: nz * spd * 0.85,
+        rx: (i % 3 ? 1 : -1) * (8 + (i % 5) * 2.5),
+        ry: (i % 2 ? 1 : -1) * (10 + (i % 4) * 2.2),
+        rz: (i % 4 ? 1 : -1) * (9 + (i % 3) * 2.8),
+        sx: 0.24 + (i % 4) * 0.055,
+        sy: 0.32 + ((i + 1) % 3) * 0.06,
+        sz: 0.08 + (i % 2) * 0.03,
+        alt: i % 3 === 0,
+      }
+    })
+  }, [it.id])
+
+  const bornAt = useRef(performance.now())
+
+  useFrame(() => {
+    // 使用真實時間推進破盾碎裂動畫，避免在定格（hitstop / freezeMs）期間護盾球體僵直留在原地不動！
+    const t = Math.min(1, Math.max(0, (performance.now() - bornAt.current) / Math.max(1, it.ttl)))
+    // 1. 龜裂球殼（僅在最前 8% 瞬間閃裂，隨即立刻崩解成 20 枚碎片飛散，絕不殘留原地）
+    if (domeRef.current) {
+      const showDome = t < 0.08
+      domeRef.current.visible = showDome
+      if (showDome) {
+        const dt0 = t / 0.08
+        const sc = 1.0 + dt0 * 0.28
+        domeRef.current.scale.setScalar(sc)
+        domeRef.current.rotation.y = dt0 * 0.6
+      }
+    }
+    // 2. 20 枚 3D 水晶碎片立刻從球面炸裂飛散
+    const flyT = Math.max(0, (t - 0.03) / 0.97)
+    const shardScale = flyT <= 0 ? 0.001 : Math.max(0.001, (1 - flyT * 0.78) * (t < 0.14 ? t / 0.14 : 1))
+    for (let i = 0; i < shards.length; i++) {
+      const m = shardRefs.current[i]
+      if (!m) continue
+      const s = shards[i]
+      const px = s.nx * R * 0.82 + s.vx * flyT * 0.62
+      const py = s.ny * R * 0.82 + s.vy * flyT * 0.56 - 4.8 * flyT * flyT * 0.55
+      const pz = s.nz * R * 0.82 + s.vz * flyT * 0.55
+      m.position.set(px, py, pz)
+      m.rotation.set(s.rx * flyT, s.ry * flyT, s.rz * flyT)
+      m.scale.set(s.sx * shardScale, s.sy * shardScale, s.sz * shardScale)
+      const mat = m.material as THREE.MeshStandardMaterial
+      if (mat) mat.opacity = Math.max(0, 1 - flyT * 1.08)
+    }
+    // 3. 雙向 3D 震波管環
+    if (ring1Ref.current) {
+      const sc = 0.65 + t * 2.45
+      ring1Ref.current.scale.setScalar(sc)
+      const mat = ring1Ref.current.material as THREE.MeshBasicMaterial
+      if (mat) mat.opacity = Math.max(0, (1 - t) * 0.92)
+    }
+    if (ring2Ref.current) {
+      const sc = 0.5 + t * 1.95
+      ring2Ref.current.scale.setScalar(sc)
+      ring2Ref.current.rotation.z = t * 2.2
+      const mat = ring2Ref.current.material as THREE.MeshBasicMaterial
+      if (mat) mat.opacity = Math.max(0, (1 - t) * 0.75)
+    }
+    // 4. 頭頂旋轉 3D 金色暈眩星環
+    if (starsRef.current) {
+      starsRef.current.position.y = R * 0.95 + t * 0.45
+      starsRef.current.rotation.y = t * Math.PI * 3.2
+      const stSc = t < 0.15 ? t / 0.15 : Math.max(0.01, 1 - Math.max(0, t - 0.65) / 0.35)
+      starsRef.current.scale.setScalar(stSc)
+    }
+  })
+
+  return (
+    <group position={it.pos}>
+      {/* 龜裂 3D 水晶球殼＋線框裂紋 */}
+      <group ref={domeRef}>
+        <mesh>
+          <icosahedronGeometry args={[R, 1]} />
+          <meshStandardMaterial color="#bae6fd" emissive={it.color} emissiveIntensity={1.6} transparent opacity={0.48} roughness={0.12} metalness={0.35} />
+        </mesh>
+        <mesh>
+          <icosahedronGeometry args={[R * 1.03, 1]} />
+          <meshBasicMaterial color="#ffffff" wireframe transparent opacity={0.92} blending={ADD} depthWrite={false} />
+        </mesh>
+      </group>
+
+      {/* 20 枚 3D 立體水晶玻璃碎片 */}
+      {shards.map((s, i) => (
+        <mesh key={i} ref={(el) => { shardRefs.current[i] = el }}>
+          <octahedronGeometry args={[1, 0]} />
+          <meshStandardMaterial
+            color={s.alt ? '#ffffff' : '#7dd3fc'}
+            emissive={s.alt ? '#38bdf8' : it.color}
+            emissiveIntensity={s.alt ? 1.4 : 0.9}
+            roughness={0.12}
+            metalness={0.55}
+            transparent
+            opacity={0.95}
+          />
+        </mesh>
+      ))}
+
+      {/* 雙向 3D 能量震波管環 */}
+      <mesh ref={ring1Ref}>
+        <torusGeometry args={[R * 0.92, 0.085, 8, 28]} />
+        <meshBasicMaterial color="#e0f2fe" transparent opacity={0.9} blending={ADD} depthWrite={false} />
+      </mesh>
+      <mesh ref={ring2Ref} rotation={[Math.PI / 2.2, 0.35, 0]}>
+        <torusGeometry args={[R * 0.85, 0.06, 8, 24]} />
+        <meshBasicMaterial color={it.color} transparent opacity={0.75} blending={ADD} depthWrite={false} />
+      </mesh>
+
+      {/* 頭頂 5 顆旋轉 3D 金色暈眩星 */}
+      <group ref={starsRef} position={[0, R * 0.95, 0]}>
+        {[0, 1, 2, 3, 4].map((k) => {
+          const a = (k / 5) * Math.PI * 2
+          return (
+            <mesh key={k} position={[Math.cos(a) * 0.72, 0, Math.sin(a) * 0.72]} rotation={[0.4, a, 0.4]}>
+              <octahedronGeometry args={[0.15, 0]} />
+              <meshStandardMaterial color="#fef08a" emissive="#facc15" emissiveIntensity={1.35} roughness={0.2} metalness={0.5} />
+            </mesh>
+          )
+        })}
+      </group>
+    </group>
+  )
+}
+const MemoShieldBreakFx = memo(ShieldBreakFx)
+
+// GPU 打擊感特效系統：
+// 1. 沿速度向量拉伸的圓柱體公告板火花粒子（InstancedMesh Velocity-Stretched Sparks）
+// 2. 垂直於擊飛方向的 GLSL SDF 擴散衝擊波圓環（Shockwave Ring）
+// 3. 揮刀／重擊期間的雙錨點動態刀光軌跡（GLSL Weapon Trail Ribbon）
+// ============================================================================
+
+interface SparkInstance {
+  active: boolean
+  pos: THREE.Vector3
+  vel: THREE.Vector3
+  age: number
+  life: number
+  baseWidth: number
+  stretchFactor: number
+  color: THREE.Color
+}
+
+interface ShockwaveRingSlot {
+  active: boolean
+  age: number
+  duration: number
+  startRadius: number
+  endRadius: number
+  mesh: THREE.Mesh
+  mat: THREE.ShaderMaterial
+}
+
+const SPARK_VERT = /* glsl */ `
+  varying vec2 vUv;
+  varying vec3 vColor;
+  void main() {
+    vUv = uv;
+    #ifdef USE_INSTANCING_COLOR
+      vColor = instanceColor;
+    #else
+      vColor = vec3(1.0, 0.85, 0.35);
+    #endif
+    gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+  }
+`
+
+const SPARK_FRAG = /* glsl */ `
+  varying vec2 vUv;
+  varying vec3 vColor;
+  void main() {
+    float dx = (vUv.x - 0.5) * 2.0;
+    float dy = (vUv.y - 0.5) * 2.0;
+    float distSq = dx * dx + dy * dy;
+    if (distSq > 1.0) discard;
+    float core = exp(-distSq * 6.5);
+    float halo = pow(1.0 - distSq, 1.8);
+    vec3 finalColor = mix(vColor, vec3(1.0, 1.0, 1.0), core * 0.85);
+    float alpha = clamp(core + halo * 0.75, 0.0, 1.0);
+    gl_FragColor = vec4(finalColor * 2.2, alpha);
+  }
+`
+
+const SHOCKWAVE_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`
+
+const SHOCKWAVE_FRAG = /* glsl */ `
+  uniform float uProgress;
+  uniform float uThickness;
+  uniform vec3 uColorCore;
+  uniform vec3 uColorRim;
+  varying vec2 vUv;
+  void main() {
+    vec2 p = (vUv - 0.5) * 2.0;
+    float r = length(p);
+    if (r > 1.0) discard;
+    float outerEdge = 1.0 - smoothstep(0.92, 1.0, r);
+    float innerStart = max(0.0, 0.94 - uThickness);
+    float innerEdge = smoothstep(innerStart, 0.94, r);
+    float ringMask = outerEdge * innerEdge;
+    float angle = atan(p.y, p.x);
+    float streak = 0.82 + 0.18 * sin(angle * 12.0 + uProgress * 18.0);
+    float rimHighlight = smoothstep(0.86, 0.95, r) * outerEdge;
+    vec3 color = mix(uColorRim, uColorCore, rimHighlight) * 2.1;
+    float fadeOut = pow(1.0 - uProgress, 1.65);
+    float alpha = ringMask * streak * fadeOut;
+    if (alpha < 0.01) discard;
+    gl_FragColor = vec4(color, alpha);
+  }
+`
+
+const TRAIL_VERT = /* glsl */ `
+  attribute float aProgress;
+  varying vec2 vUv;
+  varying float vProgress;
+  void main() {
+    vUv = uv;
+    vProgress = aProgress;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`
+
+const TRAIL_FRAG = /* glsl */ `
+  uniform float uTime;
+  uniform float uOpacity;
+  uniform vec3 uColorCore;
+  uniform vec3 uColorEdge;
+  varying vec2 vUv;
+  varying float vProgress;
+  float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  }
+  float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+      mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+      u.y
+    );
+  }
+  void main() {
+    float lengthFade = pow(clamp(vProgress, 0.0, 1.0), 1.75);
+    float bladeSharpness = smoothstep(0.12, 0.96, vUv.x);
+    float edgeHighlight = smoothstep(0.75, 0.98, vUv.x);
+    float leadingGlow = smoothstep(0.82, 1.0, vProgress) * 0.65;
+    float n = noise(vec2(vProgress * 6.0 - uTime * 14.0, vUv.x * 4.0));
+    float tailErosion = smoothstep((1.0 - vProgress) * 0.52, 1.0, n + vProgress * 0.55);
+    vec3 color = mix(uColorEdge, uColorCore, edgeHighlight + leadingGlow);
+    color *= (1.4 + edgeHighlight * 1.1 + leadingGlow);
+    float alpha = lengthFade * bladeSharpness * tailErosion * uOpacity;
+    if (alpha < 0.015) discard;
+    gl_FragColor = vec4(color, clamp(alpha, 0.0, 1.0));
+  }
+`
+
+const IS_MOBILE_FX = typeof window !== 'undefined' && (
+  window.matchMedia?.('(pointer: coarse)').matches ||
+  window.innerWidth < 900 ||
+  (navigator.maxTouchPoints ?? 0) > 0
+)
+const MAX_SPARKS = IS_MOBILE_FX ? 96 : 220
+const MAX_RINGS = IS_MOBILE_FX ? 10 : 16
+const TRAIL_SEGMENTS = IS_MOBILE_FX ? 9 : 14
+
+function GpuImpactFeelSystem() {
+  const sparkMeshRef = useRef<THREE.InstancedMesh>(null)
+  const ringGroupRef = useRef<THREE.Group>(null)
+  const trailGroupRef = useRef<THREE.Group>(null)
+
+  const sparks = useMemo<SparkInstance[]>(() => Array.from({ length: MAX_SPARKS }, () => ({
+    active: false,
+    pos: new THREE.Vector3(),
+    vel: new THREE.Vector3(),
+    age: 0,
+    life: 0.3,
+    baseWidth: 0.08,
+    stretchFactor: 0.04,
+    color: new THREE.Color('#fde047'),
+  })), [])
+  const sparkCursor = useRef(0)
+
+  const sparkGeo = useMemo(() => new THREE.PlaneGeometry(1, 1), [])
+  const sparkMat = useMemo(() => new THREE.ShaderMaterial({
+    vertexShader: SPARK_VERT,
+    fragmentShader: SPARK_FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: ADD,
+    side: THREE.DoubleSide,
+  }), [])
+
+  const ringGeo = useMemo(() => new THREE.PlaneGeometry(2, 2), [])
+  const rings = useMemo<ShockwaveRingSlot[]>(() => Array.from({ length: MAX_RINGS }, () => {
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uProgress: { value: 0 },
+        uThickness: { value: 0.36 },
+        uColorCore: { value: new THREE.Color('#ffffff') },
+        uColorRim: { value: new THREE.Color('#fde047') },
+      },
+      vertexShader: SHOCKWAVE_VERT,
+      fragmentShader: SHOCKWAVE_FRAG,
+      transparent: true,
+      depthWrite: false,
+      blending: ADD,
+      side: THREE.DoubleSide,
+    })
+    const mesh = new THREE.Mesh(ringGeo, mat)
+    mesh.visible = false
+    mesh.renderOrder = 15
+    return { active: false, age: 0, duration: 0.25, startRadius: 0.35, endRadius: 2.6, mesh, mat }
+  }), [ringGeo])
+  const ringCursor = useRef(0)
+
+  // 8 位玩家各自的雙錨點刀光軌跡緩衝
+  const trails = useMemo(() => {
+    const vertCount = TRAIL_SEGMENTS * 2
+    return Array.from({ length: 8 }, () => {
+      const geo = new THREE.BufferGeometry()
+      const positions = new Float32Array(vertCount * 3)
+      const uvs = new Float32Array(vertCount * 2)
+      const progress = new Float32Array(vertCount)
+      const indices: number[] = []
+      for (let i = 0; i < TRAIL_SEGMENTS; i++) {
+        const u = i / Math.max(1, TRAIL_SEGMENTS - 1)
+        uvs[(i * 2) * 2] = 0; uvs[(i * 2) * 2 + 1] = u
+        uvs[(i * 2 + 1) * 2] = 1; uvs[(i * 2 + 1) * 2 + 1] = u
+        progress[i * 2] = 0; progress[i * 2 + 1] = 0
+      }
+      for (let i = 0; i < TRAIL_SEGMENTS - 1; i++) {
+        const b0 = i * 2, t0 = i * 2 + 1, b1 = (i + 1) * 2, t1 = (i + 1) * 2 + 1
+        indices.push(b0, t0, b1, t0, t1, b1)
+      }
+      geo.setIndex(indices)
+      const posAttr = new THREE.BufferAttribute(positions, 3)
+      posAttr.setUsage(THREE.DynamicDrawUsage)
+      const progAttr = new THREE.BufferAttribute(progress, 1)
+      progAttr.setUsage(THREE.DynamicDrawUsage)
+      geo.setAttribute('position', posAttr)
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2))
+      geo.setAttribute('aProgress', progAttr)
+
+      const mat = new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 },
+          uOpacity: { value: 0 },
+          uColorCore: { value: new THREE.Color('#ffffff') },
+          uColorEdge: { value: new THREE.Color('#fde047') },
+        },
+        vertexShader: TRAIL_VERT,
+        fragmentShader: TRAIL_FRAG,
+        transparent: true,
+        depthWrite: false,
+        blending: ADD,
+        side: THREE.DoubleSide,
+      })
+      const mesh = new THREE.Mesh(geo, mat)
+      mesh.frustumCulled = false
+      mesh.visible = false
+      mesh.renderOrder = 14
+      return {
+        mesh,
+        mat,
+        posAttr,
+        progAttr,
+        positions,
+        progress,
+        history: [] as { bx: number; by: number; bz: number; tx: number; ty: number; tz: number }[],
+        fade: 0,
+      }
+    })
+  }, [])
+
+  useEffect(() => {
+    const m = sparkMeshRef.current
+    if (m) {
+      const zero = new THREE.Matrix4().makeScale(0, 0, 0)
+      const white = new THREE.Color('#ffffff')
+      for (let i = 0; i < MAX_SPARKS; i++) {
+        m.setMatrixAt(i, zero)
+        m.setColorAt(i, white)
+      }
+      m.instanceMatrix.needsUpdate = true
+      if (m.instanceColor) m.instanceColor.needsUpdate = true
+    }
+    const rg = ringGroupRef.current
+    if (rg) rings.forEach((r) => rg.add(r.mesh))
+    const tg = trailGroupRef.current
+    if (tg) trails.forEach((t) => tg.add(t.mesh))
+    return () => {
+      if (rg) rings.forEach((r) => rg.remove(r.mesh))
+      if (tg) trails.forEach((t) => tg.remove(t.mesh))
+    }
+  }, [rings, trails])
+
+  const _axisX = useMemo(() => new THREE.Vector3(), [])
+  const _axisY = useMemo(() => new THREE.Vector3(), [])
+  const _axisZ = useMemo(() => new THREE.Vector3(), [])
+  const _viewDir = useMemo(() => new THREE.Vector3(), [])
+  const _mat4 = useMemo(() => new THREE.Matrix4(), [])
+  const _zeroMat = useMemo(() => new THREE.Matrix4().makeScale(0, 0, 0), [])
+  const _defNormal = useMemo(() => new THREE.Vector3(0, 0, 1), [])
+  const _ringDir = useMemo(() => new THREE.Vector3(), [])
+  const _quat = useMemo(() => new THREE.Quaternion(), [])
+  const _colCore = useMemo(() => new THREE.Color('#ffffff'), [])
+  const _colRim = useMemo(() => new THREE.Color('#fde047'), [])
+
+  useFrame(({ camera }, rawDt) => {
+    const dt = Math.min(0.05, rawDt)
+    const inHitstop = runtime.hitstopMs > 0
+    const sparkMesh = sparkMeshRef.current
+
+    // 1. 消費 runtime.impactEvents 生成雙向動量火花與垂直衝擊波圓環
+    const events = runtime.impactEvents
+    if (events && events.length > 0 && sparkMesh) {
+      while (events.length > 0) {
+        const ev = events.shift()!
+        const dirLen = Math.hypot(ev.dir[0], ev.dir[1]) || 1
+        const nx = ev.dir[0] / dirLen
+        const ny = ev.dir[1] / dirLen
+        const count = ev.heavy ? 26 : 12
+        const baseSpeed = Math.min(34, 12 + ev.speed * 0.72)
+        _colRim.set(ev.color)
+
+        for (let i = 0; i < count; i++) {
+          const idx = sparkCursor.current
+          sparkCursor.current = (sparkCursor.current + 1) % MAX_SPARKS
+          const s = sparks[idx]
+          s.active = true
+          s.age = 0
+          s.life = (ev.heavy ? 0.24 : 0.16) * (0.65 + Math.random() * 0.65)
+          s.pos.set(ev.pos[0], ev.pos[1], (Math.random() - 0.5) * 0.35)
+
+          // 80% 順著擊飛向量錐形噴射，20% 反向回濺
+          const isBackSplash = i >= count * 0.8
+          const signDir = isBackSplash ? -1 : 1
+          const spread = isBackSplash ? 0.65 : 0.44
+          const rx = nx * signDir + (Math.random() - 0.5) * spread
+          const ry = ny * signDir + (Math.random() - 0.5) * spread
+          const rz = (Math.random() - 0.5) * spread * 0.7
+          const rLen = Math.hypot(rx, ry, rz) || 1
+          const spd = baseSpeed * (isBackSplash ? 0.42 : 1.0) * (0.55 + Math.random() * 0.75)
+          s.vel.set((rx / rLen) * spd, (ry / rLen) * spd, (rz / rLen) * spd)
+          s.baseWidth = (ev.heavy ? 0.105 : 0.075) * (0.75 + Math.random() * 0.5)
+          s.stretchFactor = ev.heavy ? 0.048 : 0.036
+          s.color.copy(i % 3 === 0 ? _colCore : _colRim)
+          sparkMesh.setColorAt(idx, s.color)
+        }
+        if (sparkMesh.instanceColor) sparkMesh.instanceColor.needsUpdate = true
+
+        // 重擊或擊飛速度足夠時，生成垂直於擊飛方向的擴散氣浪圓環
+        if (ev.speed >= 10) {
+          const rSlot = rings[ringCursor.current]
+          ringCursor.current = (ringCursor.current + 1) % MAX_RINGS
+          rSlot.active = true
+          rSlot.age = 0
+          rSlot.duration = ev.heavy ? 0.28 : 0.20
+          rSlot.startRadius = ev.heavy ? 0.45 : 0.30
+          rSlot.endRadius = ev.heavy ? Math.min(4.2, 2.2 + ev.speed * 0.07) : 1.85
+          rSlot.mesh.position.set(ev.pos[0], ev.pos[1], 0)
+
+          // 將圓環法線對齊擊飛向量，並加上微幅側傾角讓正交側視攝影機能清楚看到立體橢圓環面
+          _ringDir.set(nx, ny, 0.38).normalize()
+          _quat.setFromUnitVectors(_defNormal, _ringDir)
+          rSlot.mesh.quaternion.copy(_quat)
+          rSlot.mesh.scale.setScalar(rSlot.startRadius)
+          rSlot.mesh.visible = true
+          rSlot.mat.uniforms.uProgress.value = 0
+          rSlot.mat.uniforms.uThickness.value = ev.heavy ? 0.42 : 0.32
+          rSlot.mat.uniforms.uColorCore.value.set('#ffffff')
+          rSlot.mat.uniforms.uColorRim.value.set(ev.heavy && ev.speed >= 20 ? '#fde047' : ev.color)
+        }
+      }
+    }
+
+    // 2. 更新火花圓柱體公告板矩陣（Hitstop 期間凍結物理位移，只重算朝向攝影機的公告板法線）
+    if (sparkMesh) {
+      let dirty = false
+      const damp = Math.exp(-9.5 * dt)
+      for (let i = 0; i < MAX_SPARKS; i++) {
+        const s = sparks[i]
+        if (!s.active) continue
+        dirty = true
+        if (!inHitstop) {
+          s.age += dt
+          if (s.age >= s.life) {
+            s.active = false
+            sparkMesh.setMatrixAt(i, _zeroMat)
+            continue
+          }
+          s.vel.multiplyScalar(damp)
+          s.vel.y -= 16.0 * dt
+          s.pos.addScaledVector(s.vel, dt)
+        }
+        const speed = s.vel.length()
+        const lifeT = s.age / s.life
+        const lifeScale = Math.sin((1.0 - lifeT) * Math.PI * 0.5)
+        if (speed < 0.05 || lifeScale <= 0.01) {
+          sparkMesh.setMatrixAt(i, _zeroMat)
+          continue
+        }
+        _axisY.copy(s.vel).divideScalar(speed)
+        _viewDir.subVectors(camera.position, s.pos).normalize()
+        _axisX.crossVectors(_viewDir, _axisY)
+        if (_axisX.lengthSq() < 1e-5) _axisX.set(1, 0, 0)
+        else _axisX.normalize()
+        _axisZ.crossVectors(_axisX, _axisY).normalize()
+
+        const width = s.baseWidth * lifeScale
+        const length = Math.max(width, (s.baseWidth + speed * s.stretchFactor) * lifeScale)
+        _axisX.multiplyScalar(width)
+        _axisY.multiplyScalar(length)
+        _axisZ.multiplyScalar(width)
+        _mat4.makeBasis(_axisX, _axisY, _axisZ)
+        _mat4.setPosition(s.pos)
+        sparkMesh.setMatrixAt(i, _mat4)
+      }
+      if (dirty) sparkMesh.instanceMatrix.needsUpdate = true
+    }
+
+    // 3. 更新垂直擊飛衝擊波圓環
+    for (let i = 0; i < MAX_RINGS; i++) {
+      const rSlot = rings[i]
+      if (!rSlot.active) continue
+      if (!inHitstop) rSlot.age += dt
+      const t = Math.min(1.0, rSlot.age / rSlot.duration)
+      if (t >= 1.0) {
+        rSlot.active = false
+        rSlot.mesh.visible = false
+        continue
+      }
+      const ease = 1.0 - Math.pow(1.0 - t, 3.0)
+      const radius = THREE.MathUtils.lerp(rSlot.startRadius, rSlot.endRadius, ease)
+      rSlot.mesh.scale.setScalar(radius)
+      rSlot.mat.uniforms.uProgress.value = t
+    }
+
+    // 4. 更新出招角色雙錨點動態刀光軌跡（Weapon Trail Ribbon）
+    const st = useGameStore.getState()
+    const fs = st.fighters
+    const pCount = st.playerCount
+    const pIds = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'] as const
+    const nowSec = performance.now() * 0.001
+
+    for (let idx = 0; idx < 8; idx++) {
+      const tr = trails[idx]
+      const f = idx < pCount ? fs[pIds[idx]] : null
+      const emitting = !!f && f.alive && f.fsm === 'ATTACK_ACTIVE' && !!f.skill
+
+      if (!inHitstop) {
+        if (emitting && f && f.skill) {
+          const def = f.skill.def
+          const hb = def.hitbox
+          const fDir = f.facing[0] >= 0 ? 1 : -1
+          const dur = Math.max(30, def.activeMs || 140)
+          const prog = THREE.MathUtils.clamp((f.skill.phaseMs || f.stateMs) / dur, 0, 1)
+          // 以角色手部（Base）與攻擊判定前端弧線（Tip）合成雙錨點截面線段
+          const reach = Math.max(1.15, (hb ? Math.hypot(hb.offset[0], hb.offset[1]) + hb.radius * 0.72 : 1.45))
+          const centerAng = hb ? Math.atan2(hb.offset[1], Math.max(0.2, Math.abs(hb.offset[0]))) : 0.15
+          const sweepAng = centerAng + (0.5 - prog) * 1.65
+          const bx = f.pos[0] + fDir * 0.28
+          const by = f.pos[1] + 0.12
+          const bz = 0.18
+          const tx = f.pos[0] + fDir * Math.cos(sweepAng) * reach
+          const ty = f.pos[1] + 0.15 + Math.sin(sweepAng) * reach
+          const tz = 0.28 + Math.sin(prog * Math.PI) * 0.22
+
+          tr.history.push({ bx, by, bz, tx, ty, tz })
+          if (tr.history.length > TRAIL_SEGMENTS) tr.history.shift()
+          tr.fade = Math.min(1, tr.fade + dt * 16)
+          tr.mat.uniforms.uColorEdge.value.set(PLAYER_COLORS[f.id])
+        } else {
+          tr.fade = Math.max(0, tr.fade - dt * 7.5)
+          if (tr.history.length > 0) tr.history.shift()
+        }
+      }
+
+      if (tr.history.length < 2 || tr.fade <= 0.01) {
+        tr.mesh.visible = false
+        continue
+      }
+
+      const n = tr.history.length
+      for (let i = 0; i < TRAIL_SEGMENTS; i++) {
+        const sampleIdx = Math.min(n - 1, Math.max(0, i - (TRAIL_SEGMENTS - n)))
+        const pt = tr.history[sampleIdx]
+        const normProg = n > 1 ? sampleIdx / (n - 1) : 0
+        const bOff = (i * 2) * 3
+        const tOff = (i * 2 + 1) * 3
+        tr.positions[bOff] = pt.bx; tr.positions[bOff + 1] = pt.by; tr.positions[bOff + 2] = pt.bz
+        tr.positions[tOff] = pt.tx; tr.positions[tOff + 1] = pt.ty; tr.positions[tOff + 2] = pt.tz
+        tr.progress[i * 2] = normProg
+        tr.progress[i * 2 + 1] = normProg
+      }
+      tr.posAttr.needsUpdate = true
+      tr.progAttr.needsUpdate = true
+      tr.mat.uniforms.uTime.value = nowSec
+      tr.mat.uniforms.uOpacity.value = tr.fade * 0.88
+      tr.mesh.visible = true
+    }
+  })
+
+  return (
+    <>
+      <instancedMesh ref={sparkMeshRef} args={[sparkGeo, sparkMat, MAX_SPARKS]} frustumCulled={false} renderOrder={16} />
+      <group ref={ringGroupRef} />
+      <group ref={trailGroupRef} />
+    </>
   )
 }
 
@@ -1039,28 +3056,120 @@ export function FxLayer() {
   useGameStore((s) => s.fxVersion)
   return (
     <>
+      <GpuImpactFeelSystem />
       {runtime.fx.map((it) => {
         switch (it.kind) {
-          case 'slash': return <Slash key={it.id} it={it} />
-          case 'ring': return <Ring key={it.id} it={it} />
-          case 'burst': return <Burst key={it.id} it={it} />
-          case 'afterimage': return <Afterimage key={it.id} it={it} />
-          case 'beam': return <Beam key={it.id} it={it} />
-          case 'pillar': return <Pillar key={it.id} it={it} />
-          case 'slingshot': return <SlingshotFx key={it.id} it={it} />
-          case 'summon': return <SummonFx key={it.id} it={it} />
-          case 'fatal': return <FatalFx key={it.id} it={it} />
-          case 'text': return <TextFx key={it.id} it={it} />
+          case 'slash': return <MemoSlash key={it.id} it={it} />
+          case 'ring': return <MemoRing key={it.id} it={it} />
+          case 'burst': return <MemoBurst key={it.id} it={it} />
+          case 'afterimage': return <MemoAfterimage key={it.id} it={it} />
+          case 'beam': return <MemoBeam key={it.id} it={it} />
+          case 'pillar': return <MemoPillar key={it.id} it={it} />
+          case 'slingshot': return <MemoSlingshotFx key={it.id} it={it} />
+          case 'summon': return <MemoSummonFx key={it.id} it={it} />
+          case 'fatal': return <MemoFatalFx key={it.id} it={it} />
+          case 'shieldBreak': return <MemoShieldBreakFx key={it.id} it={it} />
+          case 'text': return <MemoTextFx key={it.id} it={it} />
+          default: return null
         }
       })}
     </>
   )
 }
 
+const MAHJONG_TILE_TEX = new Map<number, THREE.CanvasTexture>()
+function getMahjongTileTex(rawIdx: number): THREE.CanvasTexture {
+  const idx = ((rawIdx % 8) + 8) % 8
+  const cached = MAHJONG_TILE_TEX.get(idx)
+  if (cached) return cached
+  const c = document.createElement('canvas')
+  c.width = 128
+  c.height = 160
+  const g = c.getContext('2d')!
+  // 象牙白底與淺灰內刻凹框
+  g.fillStyle = '#fefce8'
+  g.fillRect(0, 0, 128, 160)
+  g.strokeStyle = '#d6d3d1'
+  g.lineWidth = 4
+  g.strokeRect(8, 8, 112, 144)
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+
+  if (idx === 0) {
+    // 紅中
+    g.fillStyle = '#dc2626'
+    g.font = '900 84px serif'
+    g.fillText('中', 64, 84)
+  } else if (idx === 1) {
+    // 青發
+    g.fillStyle = '#15803d'
+    g.font = '900 76px serif'
+    g.fillText('發', 64, 84)
+  } else if (idx === 2) {
+    // 白板（經典藍金雙線框）
+    g.strokeStyle = '#1d4ed8'
+    g.lineWidth = 6
+    g.strokeRect(22, 22, 84, 116)
+    g.strokeStyle = '#d97706'
+    g.lineWidth = 2.5
+    g.strokeRect(30, 30, 68, 100)
+  } else if (idx === 3) {
+    // 九萬
+    g.fillStyle = '#0f172a'
+    g.font = '900 54px serif'
+    g.fillText('九', 64, 48)
+    g.fillStyle = '#dc2626'
+    g.font = '900 58px serif'
+    g.fillText('萬', 64, 112)
+  } else if (idx === 4) {
+    // 五筒（四隅藍綠餅＋正中紅餅）
+    const dots: Array<[number, number, string]> = [
+      [38, 42, '#1d4ed8'],
+      [90, 42, '#15803d'],
+      [38, 118, '#15803d'],
+      [90, 118, '#1d4ed8'],
+      [64, 80, '#dc2626'],
+    ]
+    for (const [dx, dy, col] of dots) {
+      g.fillStyle = col
+      g.beginPath(); g.arc(dx, dy, 16, 0, Math.PI * 2); g.fill()
+      g.strokeStyle = '#fefce8'
+      g.lineWidth = 3
+      g.beginPath(); g.arc(dx, dy, 10, 0, Math.PI * 2); g.stroke()
+      g.fillStyle = col
+      g.beginPath(); g.arc(dx, dy, 5, 0, Math.PI * 2); g.fill()
+    }
+  } else if (idx === 5) {
+    // 三條（翠綠竹節）
+    const drawBamboo = (bx: number, by: number, h: number) => {
+      g.fillStyle = '#15803d'
+      g.fillRect(bx - 7, by - h / 2, 14, h)
+      g.fillStyle = '#86efac'
+      g.fillRect(bx - 3, by - h / 2 + 4, 6, h - 8)
+      g.fillStyle = '#14532d'
+      g.fillRect(bx - 9, by - 3, 18, 6)
+    }
+    drawBamboo(64, 48, 42)
+    drawBamboo(42, 108, 44)
+    drawBamboo(86, 108, 44)
+  } else {
+    // 東風 / 南風
+    g.fillStyle = '#0f172a'
+    g.font = '900 82px serif'
+    g.fillText(idx === 6 ? '東' : '南', 64, 84)
+  }
+
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  MAHJONG_TILE_TEX.set(idx, tex)
+  return tex
+}
+
 function ProjectileView({ p }: { p: Projectile }) {
   const g = useRef<THREE.Group>(null)
   const spin = useRef<THREE.Group>(null)
-  const ownerChar = useGameStore.getState().selection[p.owner]
+  const gs = useGameStore.getState()
+  const ownerChar = gs.fighters[p.owner]?.character ?? gs.selection[p.owner]
   const ownerColor = PLAYER_COLORS[p.owner] ?? p.color
   const skillId = p.source.def.id
   // 漣伯理拿妖刀時招式是原持有者的：淵天＝千礦的金魚、飛宗＝座村、刳雲＝嚴一，投射物外觀也要照那位的
@@ -1077,12 +3186,17 @@ function ProjectileView({ p }: { p: Projectile }) {
       if (skillId === 'raloud.s1') g.current.rotation.z += 0.35
     }
     if (spin.current) {
-      if (
+      if (charId === 'mahjong') {
+        const tt = performance.now() * 0.001
+        spin.current.rotation.x = Math.sin(tt * 5 + p.id) * 0.45
+        spin.current.rotation.y = Math.sin(tt * 4 + p.id * 1.7) * 0.6
+        spin.current.rotation.z = Math.sin(tt * 3 + p.id) * 0.25
+      } else if (
         charId === 'minion' || charId === 'shopper' || charId === 'rayman' || charId === 'wheelchair' || charId === 'segway' || charId === 'dad' ||
         charId === 'taki' || charId === 'kikuri' || charId === 'nyamu' || charId === 'uika' || charId === 'mutsumi' || charId === 'miku' || charId === 'teto' ||
         charId === 'kong' || charId === 'mario' || charId === 'bomber' || charId === 'snake' || charId === 'marisa' || charId === 'reimu' ||
         charId === 'yugi' || charId === 'kaiba' || charId === 'tetro' || charId === 'rapi' || charId === 'yodaka' || charId === 'kaoruko' ||
-        charId === 'akira' || charId === 'kotone' || (charId === 'pig' && p.color !== '#ffffff')
+        charId === 'akira' || charId === 'kotone' || charId === 'chinatsu' || (charId === 'pig' && p.color !== '#ffffff')
       ) {
         spin.current.rotation.z -= Math.sign(p.vel[0] || 1) * dt * 10
         spin.current.rotation.y += dt * 4
@@ -1143,6 +3257,163 @@ function ProjectileView({ p }: { p: Projectile }) {
             <mesh><boxGeometry args={[r * 1.6, r * 1.6, r * 1.6]} /><meshStandardMaterial color={p.color} emissive={p.color} emissiveIntensity={0.6} /></mesh>
             <mesh><boxGeometry args={[r * 1.75, r * 1.75, r * 1.75]} /><meshBasicMaterial color="#ffffff" wireframe transparent opacity={0.45} /></mesh>
           </>
+        ) : charId === 'siren' ? (
+          /* NIKKE 小美人魚：3D 夢幻虹彩泡泡球 */
+          <group>
+            <mesh><sphereGeometry args={[r * 0.95, 16, 14]} /><meshStandardMaterial color="#bae6fd" emissive="#38bdf8" emissiveIntensity={0.85} transparent opacity={0.62} roughness={0.08} metalness={0.2} /></mesh>
+            <mesh position={[r * 0.32, r * 0.32, r * 0.42]}><sphereGeometry args={[r * 0.24, 8, 8]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.85} /></mesh>
+            <mesh><torusGeometry args={[r * 0.98, r * 0.06, 8, 20]} /><meshBasicMaterial color="#e0f2fe" transparent opacity={0.75} blending={ADD} depthWrite={false} /></mesh>
+          </group>
+        ) : charId === 'hkKnight' ? (
+          /* 空洞騎士小騎士：3D 暗影之魂（黑白顛倒！漆黑虛空本體＋發光純白雙眼＋白邊靈暈＋飄散黑影尾鬚與黑滴） */
+          <group>
+            {/* 外層白色靈暈輪廓，讓漆黑本體在暗背景仍清晰醒目 */}
+            <mesh position={[r * 0.2, 0, 0]} scale={[1.38, 1.02, 0.78]}><sphereGeometry args={[r * 0.78, 14, 12]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.32} depthWrite={false} /></mesh>
+            {/* 漆黑虛空主體 */}
+            <mesh position={[r * 0.25, 0, 0]} scale={[1.28, 0.92, 0.72]}><sphereGeometry args={[r * 0.75, 14, 12]} /><meshBasicMaterial color="#05070b" /></mesh>
+            {/* 招牌發光純白雙眼（正反兩側皆可見） */}
+            <mesh position={[r * 0.62, -r * 0.08, r * 0.44]} rotation={[0, 0, 0.35]} scale={[0.75, 1.25, 0.4]}><sphereGeometry args={[r * 0.22, 10, 10]} /><meshBasicMaterial color="#ffffff" /></mesh>
+            <mesh position={[r * 0.92, -r * 0.04, r * 0.24]} rotation={[0, 0, 0.15]} scale={[0.62, 1.15, 0.4]}><sphereGeometry args={[r * 0.18, 10, 10]} /><meshBasicMaterial color="#ffffff" /></mesh>
+            <mesh position={[r * 0.62, -r * 0.08, -r * 0.44]} rotation={[0, 0, 0.35]} scale={[0.75, 1.25, 0.4]}><sphereGeometry args={[r * 0.22, 10, 10]} /><meshBasicMaterial color="#ffffff" /></mesh>
+            <mesh position={[r * 0.92, -r * 0.04, -r * 0.24]} rotation={[0, 0, 0.15]} scale={[0.62, 1.15, 0.4]}><sphereGeometry args={[r * 0.18, 10, 10]} /><meshBasicMaterial color="#ffffff" /></mesh>
+            {/* 三股漆黑尾鬚＋兩顆飄散黑滴 */}
+            <mesh position={[-r * 0.68, r * 0.32, 0]} rotation={[0, 0, Math.PI / 2 - 0.12]}><coneGeometry args={[r * 0.24, r * 1.45, 8]} /><meshBasicMaterial color="#05070b" /></mesh>
+            <mesh position={[-r * 0.78, -r * 0.04, 0]} rotation={[0, 0, Math.PI / 2]}><coneGeometry args={[r * 0.26, r * 1.65, 8]} /><meshBasicMaterial color="#05070b" /></mesh>
+            <mesh position={[-r * 0.55, -r * 0.42, 0]} rotation={[0, 0, Math.PI / 2 + 0.15]}><coneGeometry args={[r * 0.18, r * 1.15, 8]} /><meshBasicMaterial color="#05070b" /></mesh>
+            <mesh position={[-r * 1.45, r * 0.22, 0]} scale={[1.25, 0.85, 0.8]}><sphereGeometry args={[r * 0.16, 8, 8]} /><meshBasicMaterial color="#05070b" /></mesh>
+            <mesh position={[-r * 1.28, -r * 0.3, 0]} scale={[1.2, 0.85, 0.8]}><sphereGeometry args={[r * 0.14, 8, 8]} /><meshBasicMaterial color="#05070b" /></mesh>
+          </group>
+        ) : charId === 'hornet' ? (
+          /* 絲之歌大黃蜂：3D 飛射銀白骨針＋尾環＋白絲線 */
+          <group>
+            <mesh position={[r * 0.4, 0, 0]} rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[r * 0.22, r * 2.8, 8]} /><meshStandardMaterial color="#f1f5f9" emissive="#e2e8f0" emissiveIntensity={0.5} metalness={0.85} /></mesh>
+            <mesh position={[-r * 1.15, 0, 0]}><torusGeometry args={[r * 0.3, r * 0.08, 6, 12]} /><meshStandardMaterial color="#cbd5e1" /></mesh>
+            <mesh position={[-r * 2.6, 0, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[r * 0.04, r * 0.04, r * 2.8, 6]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.75} /></mesh>
+          </group>
+        ) : charId === 'penitent' ? (
+          /* Blasphemous 懺悔者：3D 旋轉血紅荊棘斬月 */
+          <group>
+            <mesh><torusGeometry args={[r * 0.85, r * 0.2, 8, 16, Math.PI * 1.35]} /><meshStandardMaterial color="#dc2626" emissive="#991b1b" emissiveIntensity={1.2} /></mesh>
+            <mesh><torusGeometry args={[r * 0.95, r * 0.07, 6, 16, Math.PI * 1.35]} /><meshBasicMaterial color="#fef08a" transparent opacity={0.8} blending={ADD} /></mesh>
+          </group>
+        ) : charId === 'joseph' ? (
+          /* JOJO 喬瑟夫：3D 雙顆金色波紋鋼球（Clacker Volley）＋波紋電弧 */
+          <group>
+            <mesh position={[r * 0.55, 0, 0]}><sphereGeometry args={[r * 0.48, 12, 10]} /><meshStandardMaterial color="#facc15" emissive="#eab308" emissiveIntensity={0.9} metalness={0.8} /></mesh>
+            <mesh position={[-r * 0.55, 0, 0]}><sphereGeometry args={[r * 0.48, 12, 10]} /><meshStandardMaterial color="#facc15" emissive="#eab308" emissiveIntensity={0.9} metalness={0.8} /></mesh>
+            <mesh rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[r * 0.07, r * 0.07, r * 1.1, 6]} /><meshBasicMaterial color="#fef08a" /></mesh>
+          </group>
+        ) : charId === 'spongebob' ? (
+          /* 海綿寶寶：s2 拋出 3D 美味蟹堡，s1 吹出 3D 七彩大泡泡 */
+          skillId.endsWith('.s2') ? (
+            <group>
+              <mesh position={[0, r * 0.32, 0]}><sphereGeometry args={[r * 0.72, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2]} /><meshStandardMaterial color="#d97706" /></mesh>
+              <mesh position={[0, r * 0.14, 0]}><cylinderGeometry args={[r * 0.76, r * 0.76, r * 0.12, 12]} /><meshStandardMaterial color="#22c55e" /></mesh>
+              <mesh position={[0, 0, 0]}><cylinderGeometry args={[r * 0.74, r * 0.74, r * 0.22, 12]} /><meshStandardMaterial color="#78350f" /></mesh>
+              <mesh position={[0, -r * 0.24, 0]}><cylinderGeometry args={[r * 0.72, r * 0.68, r * 0.2, 12]} /><meshStandardMaterial color="#f59e0b" /></mesh>
+            </group>
+          ) : (
+            <group>
+              <mesh><sphereGeometry args={[r * 1.0, 16, 14]} /><meshStandardMaterial color="#e0f2fe" emissive="#7dd3fc" emissiveIntensity={0.65} transparent opacity={0.55} roughness={0.05} /></mesh>
+              <mesh position={[r * 0.35, r * 0.35, r * 0.45]}><sphereGeometry args={[r * 0.22, 8, 8]} /><meshBasicMaterial color="#ffffff" /></mesh>
+            </group>
+          )
+        ) : charId === 'patrick' ? (
+          /* 派大星：3D 三球巨無霸冰淇淋甜筒 */
+          <group>
+            <mesh position={[0, -r * 0.48, 0]} rotation={[Math.PI, 0, 0]}><coneGeometry args={[r * 0.48, r * 1.15, 10]} /><meshStandardMaterial color="#d97706" roughness={0.8} /></mesh>
+            <mesh position={[0, r * 0.2, 0]}><sphereGeometry args={[r * 0.52, 12, 10]} /><meshStandardMaterial color="#f9a8d4" /></mesh>
+            <mesh position={[0, r * 0.68, 0]}><sphereGeometry args={[r * 0.42, 12, 10]} /><meshStandardMaterial color="#fef3c7" /></mesh>
+          </group>
+        ) : charId === 'jake' ? (
+          /* Subway Surfers Jake：3D 塗鴉噴漆罐 */
+          <group>
+            <mesh><cylinderGeometry args={[r * 0.44, r * 0.44, r * 1.35, 12]} /><meshStandardMaterial color="#38bdf8" metalness={0.55} /></mesh>
+            <mesh position={[0, r * 0.75, 0]}><cylinderGeometry args={[r * 0.22, r * 0.42, r * 0.25, 10]} /><meshStandardMaterial color="#f8fafc" /></mesh>
+            <mesh position={[0, r * 0.94, 0]}><cylinderGeometry args={[r * 0.14, r * 0.14, r * 0.16, 8]} /><meshStandardMaterial color="#ef4444" /></mesh>
+          </group>
+        ) : charId === 'stsRegent' ? (
+          /* Slay the Spire 2 儲君：3D 旋轉金星彈 */
+          <group>
+            <mesh><octahedronGeometry args={[r * 0.95, 0]} /><meshStandardMaterial color="#fef08a" emissive="#fbbf24" emissiveIntensity={1.4} metalness={0.5} /></mesh>
+            <mesh rotation={[Math.PI / 4, Math.PI / 4, 0]}><octahedronGeometry args={[r * 0.95, 0]} /><meshStandardMaterial color="#fde047" emissive="#f59e0b" emissiveIntensity={1.1} /></mesh>
+          </group>
+        ) : charId === 'stsFool' ? (
+          /* Slay the Spire 2 愚者：3D 發光翡翠能量長箭＋紅羽箭尾 */
+          <group>
+            <mesh position={[0, 0, 0]} rotation={[0, 0, -Math.PI / 2]}><cylinderGeometry args={[r * 0.14, r * 0.14, r * 2.4, 8]} /><meshStandardMaterial color="#86efac" emissive="#4ade80" emissiveIntensity={1.6} /></mesh>
+            <mesh position={[r * 1.25, 0, 0]} rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[r * 0.45, r * 0.9, 4]} /><meshStandardMaterial color="#86efac" emissive="#22c55e" emissiveIntensity={1.8} /></mesh>
+            <mesh position={[-r * 1.05, 0, 0]}><boxGeometry args={[r * 0.55, r * 0.42, r * 0.12]} /><meshStandardMaterial color="#ef4444" emissive="#dc2626" emissiveIntensity={0.6} /></mesh>
+          </group>
+        ) : charId === 'stsDefect' ? (
+          /* Slay the Spire 2 故障機器人：3D 雷電／冰霜元素法球 */
+          <group>
+            <mesh><sphereGeometry args={[r * 0.78, 14, 12]} /><meshStandardMaterial color="#7dd3fc" emissive="#38bdf8" emissiveIntensity={1.3} /></mesh>
+            <mesh rotation={[Math.PI / 3, 0, 0]}><torusGeometry args={[r * 1.02, r * 0.09, 6, 18]} /><meshBasicMaterial color="#fde047" blending={ADD} /></mesh>
+            <mesh rotation={[-Math.PI / 3, Math.PI / 4, 0]}><torusGeometry args={[r * 1.02, r * 0.09, 6, 18]} /><meshBasicMaterial color="#38bdf8" blending={ADD} /></mesh>
+          </group>
+        ) : charId === 'stsNecro' ? (
+          /* Slay the Spire 2 亡靈契約師：3D 厄運亡靈紫焰骷髏球 */
+          <group>
+            <mesh><sphereGeometry args={[r * 0.75, 12, 10]} /><meshStandardMaterial color="#e2e8f0" emissive="#a855f7" emissiveIntensity={0.85} /></mesh>
+            <mesh position={[r * 0.45, r * 0.15, r * 0.45]}><sphereGeometry args={[r * 0.16, 6, 6]} /><meshBasicMaterial color="#4ade80" /></mesh>
+            <mesh position={[r * 0.45, -r * 0.15, r * 0.45]}><sphereGeometry args={[r * 0.16, 6, 6]} /><meshBasicMaterial color="#4ade80" /></mesh>
+            <mesh><sphereGeometry args={[r * 1.08, 10, 10]} /><meshBasicMaterial color="#9333ea" transparent opacity={0.35} blending={ADD} depthWrite={false} /></mesh>
+          </group>
+        ) : charId === 'donquixote' ? (
+          /* Limbus Company Don Quixote：3D 血紅 E.G.O 騎士長槍 */
+          <group>
+            <mesh position={[r * 0.3, 0, 0]} rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[r * 0.36, r * 2.8, 8]} /><meshStandardMaterial color="#dc2626" emissive="#ef4444" emissiveIntensity={1.1} metalness={0.5} /></mesh>
+            <mesh position={[-r * 1.15, 0, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[r * 0.42, r * 0.42, r * 0.24, 10]} /><meshStandardMaterial color="#fde047" metalness={0.7} /></mesh>
+          </group>
+        ) : charId === 'glimmer' ? (
+          /* Well Dweller 微光：s2 拋出 3D 燃燒瓶（玻璃瓶＋橘紅燃油＋燃燒布芯火焰），s1 飛射燃燒火柴棒 */
+          skillId.endsWith('.s2') ? (
+            <group rotation={[0, 0, -0.45]}>
+              {/* 半透明綠褐玻璃瓶身＋內部燃燒油液 */}
+              <mesh position={[0, -r * 0.15, 0]}><cylinderGeometry args={[r * 0.44, r * 0.46, r * 1.1, 12]} /><meshStandardMaterial color="#84cc16" transparent opacity={0.58} roughness={0.12} metalness={0.15} /></mesh>
+              <mesh position={[0, -r * 0.28, 0]}><cylinderGeometry args={[r * 0.38, r * 0.4, r * 0.72, 10]} /><meshStandardMaterial color="#f97316" emissive="#ea580c" emissiveIntensity={1.1} /></mesh>
+              {/* 瓶頸與塞布條 */}
+              <mesh position={[0, r * 0.62, 0]}><cylinderGeometry args={[r * 0.18, r * 0.28, r * 0.52, 10]} /><meshStandardMaterial color="#a3e635" transparent opacity={0.65} roughness={0.15} /></mesh>
+              <mesh position={[0, r * 0.94, 0]}><cylinderGeometry args={[r * 0.14, r * 0.14, r * 0.24, 8]} /><meshStandardMaterial color="#f8fafc" roughness={0.85} /></mesh>
+              {/* 瓶口高燃烈焰 */}
+              <mesh position={[0, r * 1.32, 0]}><coneGeometry args={[r * 0.38, r * 0.85, 8]} /><meshStandardMaterial color="#f97316" emissive="#f97316" emissiveIntensity={1.6} transparent opacity={0.92} /></mesh>
+              <mesh position={[0, r * 1.24, 0]}><coneGeometry args={[r * 0.22, r * 0.6, 8]} /><meshBasicMaterial color="#fef08a" /></mesh>
+            </group>
+          ) : (
+            <group>
+              <mesh position={[-r * 0.2, 0, 0]} rotation={[0, 0, -Math.PI / 2]}><boxGeometry args={[r * 0.24, r * 2.1, r * 0.24]} /><meshStandardMaterial color="#d6b48c" /></mesh>
+              <mesh position={[r * 0.9, 0, 0]}><sphereGeometry args={[r * 0.34, 10, 10]} /><meshStandardMaterial color="#dc2626" emissive="#ea580c" emissiveIntensity={1.0} /></mesh>
+              <mesh position={[r * 1.35, 0, 0]} rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[r * 0.42, r * 0.95, 8]} /><meshBasicMaterial color="#fef08a" /></mesh>
+            </group>
+          )
+        ) : charId === 'guardian' ? (
+          /* 守望傳說守護者：3D 利貝拉雷霆箭／金光劍氣 */
+          <group>
+            <mesh position={[r * 0.2, 0, 0]} rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[r * 0.3, r * 2.4, 8]} /><meshStandardMaterial color={p.color} emissive={p.color} emissiveIntensity={1.25} /></mesh>
+            <mesh position={[-r * 0.85, 0, 0]}><torusGeometry args={[r * 0.42, r * 0.08, 6, 14]} /><meshBasicMaterial color="#fde047" blending={ADD} /></mesh>
+          </group>
+        ) : charId === 'mahjong' ? (
+          (() => {
+            const mr = Math.min(r, 0.58) * 0.68
+            return (
+              <group>
+                {/* 3D 麻將牌：象牙白牌體正面 + 翡翠綠玉牌背 + 繪製牌面花色 */}
+                <mesh>
+                  <boxGeometry args={[mr * 1.35, mr * 1.8, mr * 0.48]} />
+                  <meshStandardMaterial color="#fefce8" roughness={0.28} metalness={0.05} />
+                </mesh>
+                <mesh position={[0, 0, -mr * 0.3]}>
+                  <boxGeometry args={[mr * 1.37, mr * 1.82, mr * 0.28]} />
+                  <meshStandardMaterial color="#15803d" emissive="#166534" emissiveIntensity={0.25} roughness={0.35} />
+                </mesh>
+                <mesh position={[0, 0, mr * 0.25]}>
+                  <planeGeometry args={[mr * 1.2, mr * 1.64]} />
+                  <meshBasicMaterial map={getMahjongTileTex(p.id % 8)} />
+                </mesh>
+              </group>
+            )
+          })()
         ) : charId === 'pacman' && skillId.includes('cherry') ? (
           <>
             <mesh position={[-r * 0.4, -r * 0.25, 0]}><sphereGeometry args={[r * 0.55, 12, 12]} /><meshStandardMaterial color="#ef4444" emissive="#991b1b" emissiveIntensity={0.4} /></mesh>
@@ -1598,12 +3869,7 @@ function ProjectileView({ p }: { p: Projectile }) {
             <mesh><sphereGeometry args={[r * 0.55, 10, 10]} /><meshBasicMaterial color="#ffffff" /></mesh>
           </>
         ) : skillId === 'raloud.s1' ? (
-          <>
-            <mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[r * 1.0, r * 1.0, r * 0.25, 28]} /><meshStandardMaterial color="#a8a29e" roughness={0.9} /></mesh>
-            <mesh><torusGeometry args={[r * 0.97, r * 0.1, 8, 28]} /><meshStandardMaterial color="#78716c" /></mesh>
-            {[0, 1, 2, 3, 4, 5].map((i) => <mesh key={i} position={[0, 0, r * 0.14]} rotation={[0, 0, (i / 6) * Math.PI]}><boxGeometry args={[r * 1.9, r * 0.08, r * 0.05]} /><meshStandardMaterial color="#57534e" /></mesh>)}
-            <mesh position={[-r * 1.8, r * 0.3, 0]} rotation={[0, 0, 0.3]}><cylinderGeometry args={[0.02, 0.02, r * 3, 5]} /><meshBasicMaterial color="#d6d3d1" /></mesh>
-          </>
+          <RaloudWheel3D radius={r * 1.12} tilt={[0.18, 0.42, 0]} autoSpin={14} withRope />
         ) : skillId === 'desscaras.side' ? (
           <>
             {/* 綱龍龍頭：蓬鬆鬃毛、尖吻，身後拖著長長的注連繩 */}
@@ -1849,9 +4115,16 @@ function ProjectileView({ p }: { p: Projectile }) {
           </>
         ) : charId === 'chatgpt' ? (
           <>
-            {/* ChatGPT：Token 六角稜鏡 */}
-            <mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[r * 0.9, r * 0.9, r * 0.7, 6]} /><meshStandardMaterial color="#18181b" emissive="#fafafa" emissiveIntensity={0.4} /></mesh>
-            <mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[r * 1.02, r * 1.02, r * 0.76, 6]} /><meshBasicMaterial color="#ffffff" wireframe /></mesh>
+            {/* ChatGPT：六瓣交織花結飛輪 */}
+            <mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[r * 0.96, r * 0.96, r * 0.22, 24]} /><meshStandardMaterial color="#0b1311" emissive="#10a37f" emissiveIntensity={0.45} /></mesh>
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <group key={i} rotation={[0, 0, (i * Math.PI) / 3]}>
+                <mesh position={[r * 0.14, r * 0.46, r * 0.14]} rotation={[0, 0, -0.52]}>
+                  <torusGeometry args={[r * 0.3, r * 0.095, 8, 16, Math.PI * 1.05]} />
+                  <meshBasicMaterial color="#ffffff" />
+                </mesh>
+              </group>
+            ))}
           </>
         ) : charId === 'claude' ? (
           <>
@@ -1865,6 +4138,37 @@ function ProjectileView({ p }: { p: Projectile }) {
             <mesh scale={[1.2, 0.55, 0.55]}><octahedronGeometry args={[r * 1.05, 0]} /><meshStandardMaterial color="#4285f4" emissive="#a78bfa" emissiveIntensity={1.2} /></mesh>
             <mesh scale={[0.55, 1.2, 0.55]}><octahedronGeometry args={[r * 1.05, 0]} /><meshStandardMaterial color="#a78bfa" emissive="#60a5fa" emissiveIntensity={1.2} /></mesh>
           </>
+        ) : charId === 'klee' ? (
+          <>
+            {/* 可莉：蹦蹦炸彈／詭雷（紅白兔耳彈體＋四葉草金徽＋引信火花） */}
+            <mesh><sphereGeometry args={[r * 0.9, 14, 12]} /><meshStandardMaterial color="#fef2f2" roughness={0.35} /></mesh>
+            <mesh position={[0, r * 0.22, 0]}><sphereGeometry args={[r * 0.78, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58]} /><meshStandardMaterial color="#dc2626" roughness={0.4} /></mesh>
+            <mesh position={[-r * 0.34, r * 0.98, 0]} rotation={[0, 0, 0.25]}><capsuleGeometry args={[r * 0.14, r * 0.42, 4, 8]} /><meshStandardMaterial color="#fef2f2" /></mesh>
+            <mesh position={[r * 0.34, r * 0.98, 0]} rotation={[0, 0, -0.25]}><capsuleGeometry args={[r * 0.14, r * 0.42, 4, 8]} /><meshStandardMaterial color="#fef2f2" /></mesh>
+            <mesh position={[0, r * 1.15, 0]}><sphereGeometry args={[r * 0.24, 8, 8]} /><meshBasicMaterial color={p.ttlMs < 650 ? '#ef4444' : '#fde047'} /></mesh>
+          </>
+        ) : charId === 'zhongli' ? (
+          <>
+            {/* 鍾離：岩脊共鳴金珀岩柱波 */}
+            <mesh><boxGeometry args={[r * 0.85, r * 1.95, r * 0.85]} /><meshStandardMaterial color="#451a03" emissive="#f59e0b" emissiveIntensity={0.85} /></mesh>
+            <mesh rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[r * 1.12, r * 0.1, 8, 18]} /><meshBasicMaterial color="#fde047" transparent opacity={0.85} blending={ADD} depthWrite={false} /></mesh>
+          </>
+        ) : charId === 'chinatsu' ? (
+          <>
+            {/* 鹿野千夏：3D 橘色籃球（橘色球體＋三道立體黑色籃球紋路） */}
+            <mesh><sphereGeometry args={[r * 0.96, 16, 14]} /><meshStandardMaterial color="#ea580c" roughness={0.6} /></mesh>
+            <mesh><torusGeometry args={[r * 0.97, Math.max(0.025, r * 0.055), 6, 20]} /><meshBasicMaterial color="#18181b" /></mesh>
+            <mesh rotation={[0, Math.PI / 2, 0]}><torusGeometry args={[r * 0.97, Math.max(0.025, r * 0.055), 6, 20]} /><meshBasicMaterial color="#18181b" /></mesh>
+            <mesh rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[r * 0.97, Math.max(0.025, r * 0.055), 6, 20]} /><meshBasicMaterial color="#18181b" /></mesh>
+          </>
+        ) : charId === 'taiki' ? (
+          <>
+            {/* 豬股大喜：3D 羽毛球（白色圓形軟木球頭＋藍白邊條＋後方放射狀羽毛裙擺，+X 朝飛行方向） */}
+            <mesh position={[r * 0.42, 0, 0]}><sphereGeometry args={[r * 0.34, 12, 10]} /><meshStandardMaterial color="#f8fafc" roughness={0.45} /></mesh>
+            <mesh position={[r * 0.2, 0, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[r * 0.32, r * 0.34, r * 0.14, 12]} /><meshStandardMaterial color="#0ea5e9" /></mesh>
+            <mesh position={[-r * 0.34, 0, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[r * 0.78, r * 0.3, r * 0.98, 12, 1, true]} /><meshStandardMaterial color="#ffffff" emissive="#e0f2fe" emissiveIntensity={0.28} side={2} roughness={0.5} /></mesh>
+            <mesh position={[-r * 0.34, 0, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[r * 0.72, r * 0.27, r * 0.94, 8, 1, true]} /><meshBasicMaterial color="#bae6fd" wireframe /></mesh>
+          </>
         ) : charId === 'grok' ? (
           <>
             {/* Grok：黑白電漿環刃 */}
@@ -1877,13 +4181,26 @@ function ProjectileView({ p }: { p: Projectile }) {
             <mesh><torusGeometry args={[r * 1.0, r * 0.12, 8, 20]} /><meshBasicMaterial color={p.color} transparent opacity={0.75} blending={ADD} depthWrite={false} /></mesh>
           </>
         )}
+        {p.timedBomb && (
+          <mesh>
+            <sphereGeometry args={[r * (p.ttlMs < 650 ? 1.38 : 1.18), 12, 12]} />
+            <meshBasicMaterial
+              color={p.ttlMs < 650 ? '#ef4444' : '#fde047'}
+              transparent
+              opacity={p.ttlMs < 650 ? 0.42 : 0.22}
+              blending={ADD}
+              depthWrite={false}
+            />
+          </mesh>
+        )}
       </group>
     </group>
   )
 }
+const MemoProjectileView = memo(ProjectileView)
 export function Projectiles() {
   useGameStore((s) => s.projVersion)
-  return <>{runtime.projectiles.map((p) => <ProjectileView key={p.id} p={p} />)}</>
+  return <>{runtime.projectiles.map((p) => <MemoProjectileView key={p.id} p={p} />)}</>
 }
 
 function PeelView({ z }: { z: Zone }) {
@@ -1906,6 +4223,7 @@ function PeelView({ z }: { z: Zone }) {
 function ZoneView({ z }: { z: Zone }) {
   if (z.peel) return <PeelView z={z} />
   const g = useRef<THREE.Group>(null)
+  const extraRef = useRef<THREE.Group>(null)
   const disc = useRef<THREE.MeshBasicMaterial>(null)
   const ring = useRef<THREE.Mesh>(null)
   const charId = useGameStore.getState().selection[z.owner]
@@ -1914,9 +4232,23 @@ function ZoneView({ z }: { z: Zone }) {
     const fade = Math.min(1, z.ttlMs / 300, (z.durationMs - z.ttlMs) / 150 + 0.01)
     if (disc.current) disc.current.opacity = 0.24 * fade
     if (ring.current) ring.current.rotation.z += dt * (charId === 'reimu' ? 2.2 : 1.5)
+    if (extraRef.current) extraRef.current.rotation.z += dt * 0.65
     g.current?.scale.setScalar(0.92 + 0.08 * Math.sin(performance.now() / 200))
   })
-  const hakuriZone = useGameStore.getState().selection[z.owner] === 'hakuri' ? (z.color === '#65a30d' ? 'web' : z.color === '#f472b6' ? 'sake' : null) : null
+  const hakuriZone = charId === 'hakuri' ? (z.color === '#65a30d' ? 'web' : z.color === '#f472b6' ? 'sake' : null) : null
+  const isIceZone = charId === 'ruri' && (z.color === '#7dd3fc' || z.color === '#bae6fd')
+  const isPoisonCloud = charId === 'maomao' || charId === 'viper'
+  const isWaterMist = charId === 'sojo'
+  const isBentoTrap = charId === 'saki'
+  const isLotusPond = charId === 'ladyfrog' || charId === 'frogger'
+  const isClockZone = charId === 'claude'
+  const isShikigamiZone = charId === 'kiyoka'
+  const isDreamZone = charId === 'miyo'
+  const isGardenZone = charId === 'mutsumi'
+  const isMatchaZone = charId === 'rana'
+  const isGothicZone = charId === 'sakiko' || charId === 'umiri' || charId === 'uika'
+  const isSingularity = (charId === 'gojo' || charId === 'acheron') && (z.pull ?? 0) > 5
+
   return (
     <group position={z.pos} rotation={[-Math.PI / 2, 0, 0]}>
       {hakuriZone === 'web' && ( // 勾罪「蛛」：蛛網（放射絲線＋同心圈）
@@ -1932,6 +4264,147 @@ function ZoneView({ z }: { z: Zone }) {
           {Array.from({ length: 6 }, (_, i) => { const a = (i / 6) * Math.PI * 2; return <mesh key={i} position={[Math.cos(a) * z.radius * 0.6, Math.sin(a) * z.radius * 0.6, 0.15]}><cylinderGeometry args={[0.22, 0.14, 0.2, 10]} /><meshStandardMaterial color="#fde68a" emissive="#f472b6" emissiveIntensity={0.7} /></mesh> })}
         </group>
       )}
+      {isIceZone && ( // 青木瑠璃「冰息凍結」：3D 結冰晶面與環狀冰刺
+        <group position={[0, 0, 0.04]}>
+          {Array.from({ length: 8 }, (_, i) => {
+            const a = (i / 8) * Math.PI * 2
+            return (
+              <mesh key={i} position={[Math.cos(a) * z.radius * 0.78, Math.sin(a) * z.radius * 0.78, 0.32]} rotation={[Math.PI / 2, 0, a]}>
+                <coneGeometry args={[0.24, 0.75, 5]} />
+                <meshStandardMaterial color="#e0f2fe" emissive="#38bdf8" emissiveIntensity={0.55} transparent opacity={0.85} />
+              </mesh>
+            )
+          })}
+        </group>
+      )}
+      {isPoisonCloud && ( // 猫猫／Viper：立體翻湧的藥草劇毒煙霧團
+        <group ref={extraRef} position={[0, 0, 0.28]}>
+          {Array.from({ length: 9 }, (_, i) => {
+            const a = (i / 9) * Math.PI * 2
+            const dist = (i % 2 === 0 ? 0.42 : 0.72) * z.radius
+            return (
+              <mesh key={i} position={[Math.cos(a) * dist, Math.sin(a) * dist, (i % 3) * 0.22]}>
+                <sphereGeometry args={[0.42 + (i % 3) * 0.14, 10, 10]} />
+                <meshBasicMaterial color={i % 2 === 0 ? '#a3e635' : '#4ade80'} transparent opacity={0.32} blending={ADD} depthWrite={false} />
+              </mesh>
+            )
+          })}
+        </group>
+      )}
+      {isWaterMist && ( // 雙城嚴一「降」：立體半透明水霧雲團＋游走電弧
+        <group ref={extraRef} position={[0, 0, 0.35]}>
+          {Array.from({ length: 8 }, (_, i) => {
+            const a = (i / 8) * Math.PI * 2
+            const dist = (0.35 + (i % 2) * 0.35) * z.radius
+            return (
+              <mesh key={i} position={[Math.cos(a) * dist, Math.sin(a) * dist, 0.2 + (i % 2) * 0.25]}>
+                <sphereGeometry args={[0.58, 10, 10]} />
+                <meshBasicMaterial color={i % 3 === 0 ? '#7dd3fc' : '#e2e8f0'} transparent opacity={0.28} blending={ADD} depthWrite={false} />
+              </mesh>
+            )
+          })}
+        </group>
+      )}
+      {isBentoTrap && ( // 花海咲季「營養便當」：中央 3D 便當盒＋詭異紫綠氣泡
+        <group position={[0, 0, 0.16]}>
+          <mesh rotation={[Math.PI / 2, 0, 0]}><boxGeometry args={[0.95, 0.28, 0.72]} /><meshStandardMaterial color="#1e293b" /></mesh>
+          <mesh position={[0, 0, 0.15]} rotation={[Math.PI / 2, 0, 0]}><boxGeometry args={[0.82, 0.08, 0.6]} /><meshStandardMaterial color="#65a30d" emissive="#a855f7" emissiveIntensity={0.6} /></mesh>
+          {[0, 1, 2, 3].map((i) => {
+            const a = (i / 4) * Math.PI * 2
+            return <mesh key={i} position={[Math.cos(a) * z.radius * 0.5, Math.sin(a) * z.radius * 0.5, 0.35]}><sphereGeometry args={[0.22, 8, 8]} /><meshBasicMaterial color={i % 2 ? '#a855f7' : '#84cc16'} transparent opacity={0.65} /></mesh>
+          })}
+        </group>
+      )}
+      {isLotusPond && ( // 粉紅蛙／青蛙：3D 荷葉與中央盛開粉紅荷花
+        <group ref={extraRef} position={[0, 0, 0.06]}>
+          {[0, 1, 2, 3, 4, 5].map((i) => {
+            const a = (i / 6) * Math.PI * 2
+            return (
+              <mesh key={i} position={[Math.cos(a) * 0.45, Math.sin(a) * 0.45, 0.12]} rotation={[0.3, 0, a]}>
+                <sphereGeometry args={[0.32, 8, 8]} />
+                <meshStandardMaterial color="#f9a8d4" emissive="#ec4899" emissiveIntensity={0.45} />
+              </mesh>
+            )
+          })}
+          <mesh position={[0, 0, 0.2]}><sphereGeometry args={[0.24, 8, 8]} /><meshStandardMaterial color="#fde047" /></mesh>
+        </group>
+      )}
+      {isClockZone && ( // Claude「延伸思考」：時間指針與思考刻度盤
+        <group ref={extraRef} position={[0, 0, 0.04]}>
+          <mesh position={[0, z.radius * 0.35, 0.02]}><boxGeometry args={[0.12, z.radius * 0.7, 0.03]} /><meshBasicMaterial color="#fde8d8" /></mesh>
+          <mesh position={[z.radius * 0.22, 0, 0.02]}><boxGeometry args={[z.radius * 0.45, 0.1, 0.03]} /><meshBasicMaterial color="#fdba74" /></mesh>
+          {Array.from({ length: 12 }, (_, i) => {
+            const a = (i / 12) * Math.PI * 2
+            return <mesh key={i} position={[Math.cos(a) * z.radius * 0.82, Math.sin(a) * z.radius * 0.82, 0.02]} rotation={[0, 0, a]}><boxGeometry args={[0.08, 0.28, 0.02]} /><meshBasicMaterial color="#fdba74" /></mesh>
+          })}
+        </group>
+      )}
+      {isShikigamiZone && ( // 久堂清霞「式神結界」：環繞佇立的陰陽道紙式神符咒
+        <group ref={extraRef} position={[0, 0, 0.35]}>
+          {Array.from({ length: 6 }, (_, i) => {
+            const a = (i / 6) * Math.PI * 2
+            return (
+              <mesh key={i} position={[Math.cos(a) * z.radius * 0.78, Math.sin(a) * z.radius * 0.78, 0.2]} rotation={[Math.PI / 2, a, 0]}>
+                <boxGeometry args={[0.32, 0.65, 0.04]} />
+                <meshStandardMaterial color="#fef3c7" emissive="#f97316" emissiveIntensity={0.6} />
+              </mesh>
+            )
+          })}
+        </group>
+      )}
+      {(isDreamZone || isGothicZone) && ( // 美世夢之結界／Ave Mujica 哥德玫瑰彼岸花舞台
+        <group ref={extraRef} position={[0, 0, 0.18]}>
+          {Array.from({ length: 8 }, (_, i) => {
+            const a = (i / 8) * Math.PI * 2
+            return (
+              <mesh key={i} position={[Math.cos(a) * z.radius * 0.7, Math.sin(a) * z.radius * 0.7, (i % 2) * 0.22]}>
+                <octahedronGeometry args={[0.22, 0]} />
+                <meshBasicMaterial color={isDreamZone ? (i % 2 ? '#f9a8d4' : '#c4b5fd') : (i % 2 ? '#ef4444' : z.color)} transparent opacity={0.85} blending={ADD} />
+              </mesh>
+            )
+          })}
+        </group>
+      )}
+      {(isGardenZone || isMatchaZone) && ( // 若葉睦小黃瓜菜園／要樂奈抹茶茶碗
+        <group position={[0, 0, 0.15]}>
+          {isMatchaZone ? (
+            <mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.48, 0.32, 0.38, 14]} /><meshStandardMaterial color="#14532d" emissive="#4ade80" emissiveIntensity={0.4} /></mesh>
+          ) : (
+            [0, 1, 2, 3].map((i) => {
+              const a = (i / 4) * Math.PI * 2
+              return <mesh key={i} position={[Math.cos(a) * z.radius * 0.45, Math.sin(a) * z.radius * 0.45, 0.1]} rotation={[0.4, a, 0]}><capsuleGeometry args={[0.11, 0.42, 4, 8]} /><meshStandardMaterial color="#15803d" emissive="#4ade80" emissiveIntensity={0.3} /></mesh>
+            })
+          )}
+        </group>
+      )}
+      {isSingularity && ( // 五條悟「蒼」／黃泉黑洞：中央懸浮引力球
+        <group position={[0, 0, 0.85]}>
+          <mesh><sphereGeometry args={[0.62, 16, 16]} /><meshBasicMaterial color={charId === 'acheron' ? '#09090b' : '#1d4ed8'} /></mesh>
+          <mesh><torusGeometry args={[0.95, 0.08, 8, 24]} /><meshBasicMaterial color={charId === 'acheron' ? '#e11d48' : '#60a5fa'} blending={ADD} /></mesh>
+        </group>
+      )}
+      {/* 領域型傷害垂直範圍視覺標示：明確顯示領域平面上方 2.6 格內會受傷，領域下方安全 */}
+      {z.damagePerSec > 0 && (
+        <group>
+          <mesh position={[0, 0, 1.3]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[z.radius, z.radius, 2.6, 28, 1, true]} />
+            <meshBasicMaterial color={z.color} transparent opacity={0.14} side={THREE.DoubleSide} blending={ADD} depthWrite={false} />
+          </mesh>
+          <mesh position={[0, 0, 2.6]}>
+            <ringGeometry args={[z.radius * 0.94, z.radius, 36]} />
+            <meshBasicMaterial color={z.color} transparent opacity={0.72} side={THREE.DoubleSide} blending={ADD} depthWrite={false} />
+          </mesh>
+          {[0, 1, 2, 3].map((i) => {
+            const a = (i / 4) * Math.PI * 2
+            return (
+              <mesh key={i} position={[Math.cos(a) * z.radius, Math.sin(a) * z.radius, 1.3]} rotation={[Math.PI / 2, 0, 0]}>
+                <cylinderGeometry args={[0.032, 0.032, 2.6, 6]} />
+                <meshBasicMaterial color={z.color} transparent opacity={0.55} blending={ADD} depthWrite={false} />
+              </mesh>
+            )
+          })}
+        </group>
+      )}
       <group ref={g}>
         <mesh><circleGeometry args={[z.radius, 48]} /><meshBasicMaterial ref={disc} color={z.color} transparent depthWrite={false} blending={ADD} /></mesh>
         <mesh ref={ring}>
@@ -1943,9 +4416,10 @@ function ZoneView({ z }: { z: Zone }) {
     </group>
   )
 }
+const MemoZoneView = memo(ZoneView)
 export function Zones() {
   useGameStore((s) => s.zoneVersion)
-  return <>{runtime.zones.map((z) => <ZoneView key={z.id} z={z} />)}</>
+  return <>{runtime.zones.map((z) => <MemoZoneView key={z.id} z={z} />)}</>
 }
 
 function LoongDragonMesh({ scale = 1 }: { scale?: number }) {
@@ -2003,58 +4477,95 @@ function CloudDragonMesh() {
 function SummonView({ s }: { s: Summon }) {
   const g = useRef<THREE.Group>(null)
   const spin = useRef<THREE.Group>(null)
+  const bornAt = useRef(performance.now())
   const lastPct = useRef(-1)
   const pctTex = useMemo(() => {
     const canvas = document.createElement('canvas')
-    canvas.width = 160
-    canvas.height = 64
+    canvas.width = 300
+    canvas.height = 120
     const tex = new THREE.CanvasTexture(canvas)
     return { canvas, tex }
   }, [])
+  useEffect(() => () => { pctTex.tex.dispose() }, [pctTex])
   useFrame((_, dt) => {
-    const pct = Math.round(s.selfDamage)
+    const pct = Math.round(s.label === 'Dog' ? (useGameStore.getState().fighters[s.owner]?.damage ?? s.selfDamage) : s.selfDamage)
     if (pct !== lastPct.current) {
       lastPct.current = pct
       const ctx = pctTex.canvas.getContext('2d')
       if (ctx) {
-        ctx.clearRect(0, 0, 160, 64)
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.78)'
+        ctx.clearRect(0, 0, 300, 120)
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.86)'
         ctx.beginPath()
-        ctx.roundRect(14, 10, 132, 44, 14)
+        ctx.roundRect(10, 8, 280, s.label ? 104 : 80, 18)
         ctx.fill()
         ctx.strokeStyle = s.color
-        ctx.lineWidth = 3
+        ctx.lineWidth = 4
         ctx.stroke()
-        ctx.font = '900 28px system-ui, sans-serif'
         ctx.textAlign = 'center'
         ctx.textBaseline = 'middle'
-        ctx.fillStyle = pct >= 140 ? '#ef4444' : pct >= 90 ? '#fb923c' : pct >= 45 ? '#fde047' : '#ffffff'
-        ctx.fillText(`${pct}%`, 80, 33)
+        if (s.label) {
+          ctx.font = '900 32px system-ui, sans-serif'
+          ctx.fillStyle = s.color
+          ctx.fillText(s.label, 150, 36)
+          ctx.font = '900 42px system-ui, sans-serif'
+          ctx.fillStyle = pct >= 140 ? '#ef4444' : pct >= 90 ? '#fb923c' : pct >= 45 ? '#fde047' : '#ffffff'
+          ctx.fillText(`${pct}%`, 150, 82)
+        } else {
+          ctx.font = '900 46px system-ui, sans-serif'
+          ctx.fillStyle = pct >= 140 ? '#ef4444' : pct >= 90 ? '#fb923c' : pct >= 45 ? '#fde047' : '#ffffff'
+          ctx.fillText(`${pct}%`, 150, 48)
+        }
         pctTex.tex.needsUpdate = true
       }
     }
     if (g.current) {
       const jitter = s.flashMs > 0 ? (Math.random() - 0.5) * 0.14 : 0
       g.current.position.set(s.pos[0] + jitter, s.pos[1] + jitter, s.pos[2])
-      const fade = Math.min(1, s.ttlMs / 350, (s.durationMs - s.ttlMs) / 180 + 0.05)
-      const pulse = 0.94 + 0.08 * Math.sin(performance.now() / 130 + s.id)
+      const ageMs = performance.now() - bornAt.current
+      const fadeIn = Math.min(1, ageMs / 180 + 0.05)
+      const fadeOut = s.durationMs >= 1e6 ? 1 : Math.min(1, s.ttlMs / 350)
+      const fade = Math.min(fadeIn, fadeOut)
+      const pulse = s.kind === 'classmate' || s.label === 'Dog' ? 1 : 0.94 + 0.08 * Math.sin(performance.now() / 130 + s.id)
       g.current.scale.setScalar(fade * pulse)
     }
     if (spin.current) {
-      if (s.kind === 'loong' || s.kind === 'cloudDragon') {
+      if (s.label === 'Dog') {
+        const dirX = Math.abs(s.vel[0]) > 0.15 ? Math.sign(s.vel[0]) : 1
+        const trot = s.grounded && Math.abs(s.vel[0]) > 0.5 ? Math.sin(performance.now() / 65) * 0.08 : 0
+        spin.current.rotation.set(0, dirX >= 0 ? Math.PI / 2 : -Math.PI / 2, trot)
+      } else if (s.label === 'Osty') {
+        const dirX = Math.abs(s.vel[0]) > 0.15 ? Math.sign(s.vel[0]) : 1
+        const sway = Math.sin(performance.now() / 220) * 0.16
+        spin.current.rotation.set(sway * 0.5, dirX >= 0 ? Math.PI / 2 : -Math.PI / 2, sway)
+      } else if (s.label === 'Paimon') {
+        const dirX = Math.abs(s.vel[0]) > 0.12 ? Math.sign(s.vel[0]) : 1
+        spin.current.rotation.set(0, dirX >= 0 ? Math.PI / 2 : -Math.PI / 2, Math.sin(performance.now() / 220 + s.id) * 0.08)
+      } else if (s.kind === 'loong' || s.kind === 'cloudDragon') {
         const dirX = Math.abs(s.vel[0]) > 0.2 ? Math.sign(s.vel[0]) : 1
-        spin.current.rotation.set(0, dirX < 0 ? Math.PI : 0, s.kind === 'loong' ? 0 : s.hitstunMs > 0 ? 0 : Math.sin(performance.now() / 180) * 0.14) // 今汐的龍：不旋轉、不晃，只面向移動方向
-      } else {
+        spin.current.rotation.set(0, dirX < 0 ? Math.PI : 0, s.kind === 'loong' ? 0 : s.hitstunMs > 0 ? 0 : Math.sin(performance.now() / 180) * 0.14)
+      } else if (s.kind !== 'classmate') {
         spin.current.rotation.y += dt * (s.hitstunMs > 0 ? 12 : 3.8)
         spin.current.rotation.z += dt * (s.hitstunMs > 0 ? 9 : 2.1)
       }
     }
   })
+  if (s.kind === 'classmate') {
+    return (
+      <group ref={g} position={s.pos}>
+        <sprite position={[0, 2.02, 0]} scale={[3.15, 1.24, 1]}>
+          <spriteMaterial map={pctTex.tex} transparent depthTest={false} />
+        </sprite>
+        <ClassmateAvatar s={s} />
+      </group>
+    )
+  }
   return (
     <group ref={g} position={s.pos}>
-      <sprite position={[0, s.radius + 0.72, 0]} scale={[1.45, 0.58, 1]}>
-        <spriteMaterial map={pctTex.tex} transparent depthTest={false} />
-      </sprite>
+      {s.label !== 'Dog' && (
+        <sprite position={[0, s.radius + (s.label ? 1.15 : 0.88), 0]} scale={[s.label ? 2.65 : 2.1, s.label ? 1.06 : 0.84, 1]}>
+          <spriteMaterial map={pctTex.tex} transparent depthTest={false} />
+        </sprite>
+      )}
       <group ref={spin}>
         {s.kind === 'drone' ? (
           <>
@@ -2062,6 +4573,51 @@ function SummonView({ s }: { s: Summon }) {
             <mesh position={[-s.radius * 0.65, 0, 0]}><boxGeometry args={[0.12, 0.52, 0.28]} /><meshStandardMaterial color="#e2e8f0" metalness={0.8} roughness={0.2} /></mesh>
             <mesh position={[s.radius * 0.65, 0, 0]}><boxGeometry args={[0.12, 0.52, 0.28]} /><meshStandardMaterial color="#e2e8f0" metalness={0.8} roughness={0.2} /></mesh>
           </>
+        ) : s.kind === 'puppet' && s.label === 'Dog' ? (
+          /* Subway Surfers 分離作戰中的忠犬搭檔 Dog：米白色尖耳牛頭梗＋招牌紅色尖刺項圈！ */
+          <group scale={[1.65, 1.65, 1.65]}>
+            <mesh position={[0, 0, -0.04]} rotation={[Math.PI / 2, 0, 0]}><capsuleGeometry args={[0.14, 0.24, 6, 10]} /><meshStandardMaterial color="#f5efe0" roughness={0.6} /></mesh>
+            <mesh position={[0, 0.16, 0.16]} scale={[0.95, 0.9, 1.25]}><sphereGeometry args={[0.13, 12, 10]} /><meshStandardMaterial color="#f5efe0" roughness={0.55} /></mesh>
+            <mesh position={[0, 0.14, 0.31]}><sphereGeometry args={[0.038, 8, 8]} /><meshStandardMaterial color="#18181b" /></mesh>
+            <mesh position={[-0.085, 0.3, 0.1]} rotation={[0.1, 0, 0.2]}><coneGeometry args={[0.048, 0.16, 6]} /><meshStandardMaterial color="#f5efe0" /></mesh>
+            <mesh position={[0.085, 0.3, 0.1]} rotation={[0.1, 0, -0.2]}><coneGeometry args={[0.048, 0.16, 6]} /><meshStandardMaterial color="#f5efe0" /></mesh>
+            <mesh position={[-0.055, 0.2, 0.25]}><sphereGeometry args={[0.024, 8, 8]} /><meshBasicMaterial color="#18181b" /></mesh>
+            <mesh position={[0.055, 0.2, 0.25]}><sphereGeometry args={[0.024, 8, 8]} /><meshBasicMaterial color="#18181b" /></mesh>
+            <mesh position={[0, 0.08, 0.09]} rotation={[Math.PI / 2.4, 0, 0]}><torusGeometry args={[0.12, 0.03, 8, 16]} /><meshStandardMaterial color="#dc2626" roughness={0.35} /></mesh>
+            <mesh position={[-0.13, 0.08, 0.1]} rotation={[0, 0, Math.PI / 2]}><coneGeometry args={[0.024, 0.06, 6]} /><meshStandardMaterial color="#e2e8f0" metalness={0.9} /></mesh>
+            <mesh position={[0.13, 0.08, 0.1]} rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[0.024, 0.06, 6]} /><meshStandardMaterial color="#e2e8f0" metalness={0.9} /></mesh>
+            <mesh position={[-0.08, -0.16, 0.05]}><cylinderGeometry args={[0.032, 0.028, 0.18, 6]} /><meshStandardMaterial color="#e7dcc6" /></mesh>
+            <mesh position={[0.08, -0.16, 0.05]}><cylinderGeometry args={[0.032, 0.028, 0.18, 6]} /><meshStandardMaterial color="#e7dcc6" /></mesh>
+            <mesh position={[-0.08, -0.16, -0.14]}><cylinderGeometry args={[0.032, 0.028, 0.18, 6]} /><meshStandardMaterial color="#e7dcc6" /></mesh>
+            <mesh position={[0.08, -0.16, -0.14]}><cylinderGeometry args={[0.032, 0.028, 0.18, 6]} /><meshStandardMaterial color="#e7dcc6" /></mesh>
+          </group>
+        ) : s.kind === 'puppet' && s.label === 'Osty' ? (
+          /* Slay the Spire 2 亡靈契約師搭檔「Osty」：巨型浮空蒼白骷髏左手（掌骨＋五指關節利爪＋幽冥紫藍腕環）！ */
+          <group scale={[1.45, 1.45, 1.45]}>
+            {/* 斷腕雙前臂骨＋幽冥靈焰環 */}
+            <mesh position={[-0.06, -0.34, -0.02]}><cylinderGeometry args={[0.045, 0.04, 0.24, 8]} /><meshStandardMaterial color="#d6d3c4" roughness={0.6} /></mesh>
+            <mesh position={[0.06, -0.34, -0.02]}><cylinderGeometry args={[0.045, 0.04, 0.24, 8]} /><meshStandardMaterial color="#d6d3c4" roughness={0.6} /></mesh>
+            <mesh position={[0, -0.36, -0.02]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.16, 0.028, 8, 16]} /><meshStandardMaterial color="#a855f7" emissive="#38bdf8" emissiveIntensity={1.4} /></mesh>
+            {/* 骷髏手掌主體與掌骨 */}
+            <mesh position={[0, -0.04, 0]} scale={[1.15, 1.0, 0.52]}><boxGeometry args={[0.36, 0.36, 0.24]} /><meshStandardMaterial color="#e5e5cb" roughness={0.55} /></mesh>
+            {/* 四根微彎骨指（食指、中指、無名指、小指）＋關節球＋尖骨爪 */}
+            {[
+              { x: -0.15, h: 0.26, rot: 0.14 },
+              { x: -0.05, h: 0.32, rot: 0.04 },
+              { x: 0.05, h: 0.3, rot: -0.04 },
+              { x: 0.15, h: 0.23, rot: -0.14 },
+            ].map((fg, i) => (
+              <group key={i} position={[fg.x, 0.16, 0]} rotation={[0.38, 0, fg.rot]}>
+                <mesh position={[0, fg.h * 0.45, 0]}><capsuleGeometry args={[0.036, fg.h * 0.7, 4, 8]} /><meshStandardMaterial color="#e5e5cb" roughness={0.55} /></mesh>
+                <mesh position={[0, fg.h * 0.9, 0.04]} rotation={[0.55, 0, 0]}><coneGeometry args={[0.034, 0.14, 6]} /><meshStandardMaterial color="#f5f5e8" /></mesh>
+              </group>
+            ))}
+            {/* 左手大拇指 */}
+            <group position={[-0.22, -0.04, 0.06]} rotation={[0.35, 0, 0.65]}>
+              <mesh position={[0, 0.12, 0]}><capsuleGeometry args={[0.04, 0.18, 4, 8]} /><meshStandardMaterial color="#e5e5cb" roughness={0.55} /></mesh>
+              <mesh position={[0, 0.25, 0.03]} rotation={[0.45, 0, 0]}><coneGeometry args={[0.036, 0.12, 6]} /><meshStandardMaterial color="#f5f5e8" /></mesh>
+            </group>
+          </group>
         ) : s.kind === 'puppet' ? (
           <>
             <mesh><boxGeometry args={[s.radius * 1.15, s.radius * 1.15, s.radius * 1.15]} /><meshStandardMaterial color={s.color} emissive={s.color} emissiveIntensity={0.65} roughness={0.35} /></mesh>
@@ -2085,6 +4641,46 @@ function SummonView({ s }: { s: Summon }) {
             <mesh position={[-s.radius * 0.3, s.radius * 0.1, s.radius * 0.68]}><sphereGeometry args={[s.radius * 0.17, 10, 10]} /><meshStandardMaterial color="#d9f99d" emissive="#a3e635" emissiveIntensity={0.7} /></mesh>
             <mesh position={[s.radius * 0.3, s.radius * 0.1, s.radius * 0.68]}><sphereGeometry args={[s.radius * 0.17, 10, 10]} /><meshStandardMaterial color="#d9f99d" emissive="#a3e635" emissiveIntensity={0.7} /></mesh>
           </>
+        ) : s.label === 'Paimon' ? (
+          /* 原神・派蒙（Paimon）：漂浮銀白鮑伯髮＋金色原石光環王冠＋玫瑰金髮夾＋星夜披風＋白金連身服＋金色小靴 */
+          <group scale={[1.28, 1.28, 1.28]}>
+            {/* 頭頂漂浮金光原石光環 */}
+            <group position={[0, 0.62, 0]} rotation={[0.35, 0, 0]}>
+              <mesh rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.17, 0.024, 8, 20]} /><meshStandardMaterial color="#fde047" emissive="#facc15" emissiveIntensity={1.1} metalness={0.85} /></mesh>
+              <mesh position={[0, 0.02, 0.16]} rotation={[0, 0, Math.PI / 4]}><octahedronGeometry args={[0.045, 0]} /><meshStandardMaterial color="#fef08a" emissive="#fde047" emissiveIntensity={1.4} /></mesh>
+            </group>
+            {/* 圓滾滾 Q 版小頭與亮銀白軟髮 */}
+            <mesh position={[0, 0.28, 0.02]}><sphereGeometry args={[0.21, 14, 12]} /><meshStandardMaterial color="#ffe4d6" /></mesh>
+            <mesh position={[0, 0.33, -0.02]}><sphereGeometry args={[0.23, 14, 12]} /><meshStandardMaterial color="#f8fafc" roughness={0.45} /></mesh>
+            <mesh position={[0, 0.39, 0.13]} rotation={[0.35, 0, 0]}><boxGeometry args={[0.3, 0.075, 0.11]} /><meshStandardMaterial color="#f8fafc" /></mesh>
+            <mesh position={[-0.18, 0.22, 0.05]}><boxGeometry args={[0.06, 0.18, 0.07]} /><meshStandardMaterial color="#f8fafc" /></mesh>
+            <mesh position={[0.18, 0.22, 0.05]}><boxGeometry args={[0.06, 0.18, 0.07]} /><meshStandardMaterial color="#f8fafc" /></mesh>
+            {/* 右側星形玫瑰金髮夾 */}
+            <mesh position={[0.15, 0.39, 0.15]} rotation={[0, 0, 0.4]}><octahedronGeometry args={[0.048, 0]} /><meshStandardMaterial color="#fb7185" emissive="#facc15" emissiveIntensity={0.65} /></mesh>
+            {/* 深星空大眼睛與星芒高光 */}
+            {[-0.07, 0.07].map((ex, i) => (
+              <group key={i} position={[ex, 0.28, 0]}>
+                <mesh position={[0, 0, 0.2]}><sphereGeometry args={[0.046, 8, 8]} /><meshBasicMaterial color="#ffffff" /></mesh>
+                <mesh position={[0, 0, 0.215]}><sphereGeometry args={[0.034, 8, 8]} /><meshStandardMaterial color="#312e81" emissive="#6366f1" emissiveIntensity={0.5} /></mesh>
+                <mesh position={[-0.01, 0.014, 0.228]}><sphereGeometry args={[0.01, 6, 6]} /><meshBasicMaterial color="#fde047" /></mesh>
+              </group>
+            ))}
+            {/* 白金神聖連身小衣＋深藍領結＋金色胸飾 */}
+            <mesh position={[0, -0.05, 0]}><cylinderGeometry args={[0.14, 0.2, 0.32, 12]} /><meshStandardMaterial color="#ffffff" roughness={0.4} /></mesh>
+            <mesh position={[0, 0.07, 0.06]}><cylinderGeometry args={[0.16, 0.17, 0.07, 12]} /><meshStandardMaterial color="#1e1b4b" /></mesh>
+            <mesh position={[0, -0.03, 0.17]}><octahedronGeometry args={[0.048, 0]} /><meshStandardMaterial color="#facc15" emissive="#eab308" emissiveIntensity={0.9} metalness={0.85} /></mesh>
+            {/* 背後飄動暗藍星空小披風 */}
+            <mesh position={[0, -0.04, -0.17]} rotation={[0.32, 0, 0]}><boxGeometry args={[0.34, 0.42, 0.04]} /><meshStandardMaterial color="#1e1b4b" emissive="#312e81" emissiveIntensity={0.55} /></mesh>
+            <mesh position={[0.06, -0.1, -0.2]}><sphereGeometry args={[0.025, 6, 6]} /><meshBasicMaterial color="#fde047" /></mesh>
+            <mesh position={[-0.08, -0.02, -0.2]}><sphereGeometry args={[0.02, 6, 6]} /><meshBasicMaterial color="#38bdf8" /></mesh>
+            {/* 小小雙臂與空中踢踏白金短靴 */}
+            <mesh position={[-0.19, 0.02, 0.05]} rotation={[0.4, 0, 0.3]}><capsuleGeometry args={[0.035, 0.12, 4, 8]} /><meshStandardMaterial color="#ffe4d6" /></mesh>
+            <mesh position={[0.19, 0.02, 0.05]} rotation={[0.4, 0, -0.3]}><capsuleGeometry args={[0.035, 0.12, 4, 8]} /><meshStandardMaterial color="#ffe4d6" /></mesh>
+            <mesh position={[-0.07, -0.27, 0.02]} rotation={[0.35, 0, 0]}><capsuleGeometry args={[0.04, 0.12, 4, 8]} /><meshStandardMaterial color="#ffffff" /></mesh>
+            <mesh position={[0.07, -0.27, -0.02]} rotation={[-0.25, 0, 0]}><capsuleGeometry args={[0.04, 0.12, 4, 8]} /><meshStandardMaterial color="#ffffff" /></mesh>
+            <mesh position={[-0.07, -0.36, 0.05]}><boxGeometry args={[0.075, 0.06, 0.1]} /><meshStandardMaterial color="#eab308" metalness={0.7} /></mesh>
+            <mesh position={[0.07, -0.36, 0.01]}><boxGeometry args={[0.075, 0.06, 0.1]} /><meshStandardMaterial color="#eab308" metalness={0.7} /></mesh>
+          </group>
         ) : s.kind === 'cloudDragon' ? (
           <CloudDragonMesh />
         ) : s.kind === 'loong' ? (
@@ -2096,21 +4692,59 @@ function SummonView({ s }: { s: Summon }) {
           </>
         )}
       </group>
-      {s.kind !== 'loong' && s.kind !== 'cloudDragon' && (
+      {s.kind !== 'loong' && s.kind !== 'cloudDragon' && s.label !== 'Dog' && s.label !== 'Paimon' && (
         <mesh><sphereGeometry args={[s.radius * 1.25, 12, 10]} /><meshBasicMaterial color={s.color} transparent opacity={0.18} blending={ADD} depthWrite={false} /></mesh>
       )}
     </group>
   )
 }
+const MemoSummonView = memo(SummonView)
 export function Summons() {
   useGameStore((s) => s.summonVersion)
-  return <>{runtime.summons.map((s) => <SummonView key={s.id} s={s} />)}</>
+  return <>{runtime.summons.map((s) => <MemoSummonView key={s.id} s={s} />)}</>
+}
+
+function ClassmateUltActorView({ burst, idx }: { burst: ClassmateUltBurst; idx: number }) {
+  const g = useRef<THREE.Group>(null)
+  const actor = burst.actors[idx]
+  useFrame(() => {
+    if (!g.current || !actor) return
+    const age = burst.elapsedMs
+    const fadeIn = Math.min(1, age / 200)
+    const fadeOut = Math.max(0, Math.min(1, (burst.durationMs - age) / 280))
+    g.current.position.set(actor.pos[0], actor.pos[1], actor.pos[2])
+    g.current.scale.setScalar(Math.max(0.001, Math.min(fadeIn, fadeOut)))
+  })
+  if (!actor) return null
+  return (
+    <group ref={g} position={actor.pos}>
+      <mesh position={[0, -0.5, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.38, 0.62, 20]} />
+        <meshBasicMaterial color={actor.color} transparent opacity={0.72} blending={ADD} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
+      <ClassmateModel3D style={actor.style} dir={actor.dir} running={actor.running} attacking={actor.attacking} seed={burst.id * 10 + idx} />
+    </group>
+  )
+}
+
+/** 薰子與凜太郎大招期間專用純演出／協攻同學特效（非 Summon 實體、無血量條、大招結束即消散） */
+export function ClassmateUltEffects() {
+  useGameStore((s) => s.fxVersion)
+  return (
+    <>
+      {activeClassmateUltBursts.flatMap((b) =>
+        b.actors.map((_, idx) => <ClassmateUltActorView key={`${b.id}-${idx}`} burst={b} idx={idx} />)
+      )}
+    </>
+  )
 }
 
 /** 判定框除錯顯示（H 鍵切換）：每幀把最近的查詢球體畫出來 */
+/** 判定框與受擊框除錯顯示（訓練模式／H 鍵切換）：零配置顯示紅框攻擊 Hitbox 與黃／青色角色多球體 Hurtbox（無敵狀態轉青藍） */
 export function DebugHitboxes() {
   const show = useGameStore((s) => s.showDebug)
   const pool = useRef<THREE.Mesh[]>([])
+  const hurtPool = useRef<THREE.Mesh[]>([])
   useFrame(() => {
     const list = runtime.debugSpheres
     pool.current.forEach((m, i) => {
@@ -2119,13 +4753,45 @@ export function DebugHitboxes() {
       m.visible = show && !!d
       if (d && show) { m.position.set(d.pos[0], d.pos[1], d.pos[2]); m.scale.setScalar(d.r) }
     })
+    if (!show) {
+      hurtPool.current.forEach((m) => { if (m) m.visible = false })
+      return
+    }
+    const gs = useGameStore.getState()
+    const ids = Object.keys(gs.fighters).slice(0, gs.playerCount)
+    let cursor = 0
+    for (const fid of ids) {
+      const f = gs.fighters[fid as keyof typeof gs.fighters]
+      if (!f?.alive) continue
+      const intangible = f.invulnMs > 0 || f.fsm === 'DODGE'
+      const col = intangible ? 0x38bdf8 : 0xfacc15
+      const parts: [number, number][] = [[0.42, 0.32], [0.0, 0.42], [-0.38, 0.34]]
+      for (const [dy, rad] of parts) {
+        const m = hurtPool.current[cursor++]
+        if (!m) break
+        m.visible = true
+        m.position.set(f.pos[0], f.pos[1] + dy, 0)
+        m.scale.setScalar(rad)
+          ; (m.material as THREE.MeshBasicMaterial).color.setHex(col)
+      }
+    }
+    for (let i = cursor; i < hurtPool.current.length; i++) {
+      const m = hurtPool.current[i]
+      if (m) m.visible = false
+    }
   })
   return (
     <>
       {Array.from({ length: 40 }, (_, i) => (
-        <mesh key={i} ref={(m) => { if (m) pool.current[i] = m }} visible={false}>
-          <sphereGeometry args={[1, 16, 12]} />
-          <meshBasicMaterial color="#ff2d55" wireframe transparent opacity={0.5} depthWrite={false} />
+        <mesh key={`hb-${i}`} ref={(m) => { if (m) pool.current[i] = m }} visible={false} renderOrder={999}>
+          <sphereGeometry args={[1, 14, 10]} />
+          <meshBasicMaterial color="#ff2a55" wireframe transparent opacity={0.72} depthTest={false} depthWrite={false} />
+        </mesh>
+      ))}
+      {Array.from({ length: 24 }, (_, i) => (
+        <mesh key={`hurt-${i}`} ref={(m) => { if (m) hurtPool.current[i] = m }} visible={false} renderOrder={997}>
+          <sphereGeometry args={[1, 12, 8]} />
+          <meshBasicMaterial color="#facc15" wireframe transparent opacity={0.48} depthTest={false} depthWrite={false} />
         </mesh>
       ))}
     </>
@@ -2133,59 +4799,93 @@ export function DebugHitboxes() {
 }
 
 /** 大招球：打破它的人獲得一次大招 */
-export function SmashBallView() {
+      export function SmashBallView() {
   const g = useRef<THREE.Group>(null)
-  const shell = useRef<THREE.Mesh>(null)
-  const core = useRef<THREE.MeshBasicMaterial>(null)
-  const glow = useRef<THREE.MeshBasicMaterial>(null)
-  const halo = useRef<THREE.Mesh>(null)
+        const shell = useRef<THREE.Mesh>(null)
+          const core = useRef<THREE.MeshBasicMaterial>(null)
+            const glow = useRef<THREE.MeshBasicMaterial>(null)
+              const halo = useRef<THREE.Mesh>(null)
   useFrame((_, dt) => {
     const b = runtime.ball
-    if (!g.current) return
-    g.current.visible = !!b
-    if (!b) return
-    g.current.position.set(b.pos[0], b.pos[1], 0)
-    const t = performance.now() / 1000
-    const hue = (t * 0.6) % 1
-    const blink = b.ttlMs < 4000 && Math.floor(t * 6) % 2 === 0
-    core.current?.color.setHSL(hue, 1, b.flashMs > 0 ? 0.95 : 0.6)
-    glow.current?.color.setHSL((hue + 0.5) % 1, 1, 0.55)
-    if (glow.current) glow.current.opacity = (blink ? 0.1 : 0.4) * (0.45 + 0.55 * Math.max(0, b.hp / b.maxHp))
-    if (shell.current) { shell.current.rotation.y += dt * 2; shell.current.rotation.x += dt * 1.3 }
-    if (halo.current) halo.current.scale.setScalar((0.75 + 0.85 * Math.max(0, b.hp / b.maxHp)) + 0.1 * Math.sin(t * 6)) // 血量越少，外圈光暈越小
+                if (!g.current) return
+                g.current.visible = !!b
+                if (!b) return
+                g.current.position.set(b.pos[0], b.pos[1], 0)
+                const t = performance.now() / 1000
+                const hue = (t * 0.6) % 1
+    const invulnBlink = (b.invulnMs ?? 0) > 0 && Math.floor(t * 24) % 2 === 0
+                const blink = (b.ttlMs < 4000 && Math.floor(t * 6) % 2 === 0) || invulnBlink
+    core.current?.color.setHSL(hue, 1, b.flashMs > 0 || invulnBlink ? 0.95 : 0.6)
+                glow.current?.color.setHSL((hue + 0.5) % 1, 1, 0.55)
+                if (glow.current) glow.current.opacity = (blink ? 0.08 : 0.42) * (0.45 + 0.55 * Math.max(0, b.hp / b.maxHp))
+                if (shell.current) {shell.current.rotation.y += dt * 2; shell.current.rotation.x += dt * 1.3; (shell.current.material as THREE.MeshBasicMaterial).opacity = invulnBlink ? 0.25 : 0.8 }
+                if (halo.current) halo.current.scale.setScalar((0.75 + 0.85 * Math.max(0, b.hp / b.maxHp)) + 0.1 * Math.sin(t * 6)) // 血量越少，外圈光暈越小
     g.current.scale.setScalar(b.flashMs > 0 ? 1.25 : 1)
   })
-  return (
-    <group ref={g} visible={false}>
-      <mesh><sphereGeometry args={[0.55, 20, 20]} /><meshBasicMaterial ref={core} color="#fff" /></mesh>
-      <mesh ref={halo}><sphereGeometry args={[0.85, 20, 20]} /><meshBasicMaterial ref={glow} color="#fff" transparent opacity={0.4} blending={ADD} depthWrite={false} /></mesh>
-      <mesh ref={shell}><icosahedronGeometry args={[0.95, 1]} /><meshBasicMaterial color="#ffffff" wireframe transparent opacity={0.8} /></mesh>
-    </group>
-  )
+                return (
+                <group ref={g} visible={false}>
+                  <mesh><sphereGeometry args={[0.55, 20, 20]} /><meshBasicMaterial ref={core} color="#fff" /></mesh>
+                  <mesh ref={halo}><sphereGeometry args={[0.85, 20, 20]} /><meshBasicMaterial ref={glow} color="#fff" transparent opacity={0.4} blending={ADD} depthWrite={false} /></mesh>
+                  <mesh ref={shell}><icosahedronGeometry args={[0.95, 1]} /><meshBasicMaterial color="#ffffff" wireframe transparent opacity={0.8} /></mesh>
+                </group>
+                )
 }
 
-/** 座村的黑羽標記：場上留下一根會轉動、發光的黑色大羽毛，標出下＋特招要傳送到的地方 */
-export function FeatherMarks() {
+                /** 座村的黑羽標記：場上留下一根會轉動、發光的黑色大羽毛（無遮擋版），標出下＋特招要傳送到的地方 */
+                export function FeatherMarks() {
   const refs = useRef<(THREE.Group | null)[]>([])
-  useFrame(({ clock }) => {
+                useFrame(({clock}) => {
     const list = allFeathers()
-    const t = clock.elapsedTime // 不能用 getElapsedTime()：它會偷偷呼叫 getDelta() 重置計時，害 SimLoop 拿到的 delta 變小、整個遊戲變慢
+                const t = clock.elapsedTime // 不能用 getElapsedTime()：它會偷偷呼叫 getDelta() 重置計時，害 SimLoop 拿到的 delta 變小、整個遊戲變慢
     refs.current.forEach((g, i) => {
       if (!g) return
-      const p = list[i]
-      g.visible = !!p
-      if (p) { g.position.set(p[0], p[1] + 1.1 + Math.sin(t * 3 + i) * 0.12, 0.2); g.rotation.y = t * 1.6 }
+                const p = list[i]
+                g.visible = !!p
+                if (p) {g.position.set(p[0], p[1] + 1.15 + Math.sin(t * 3 + i) * 0.12, 0.25); g.rotation.y = t * 1.6 }
     })
   })
-  return (
-    <>
-      {Array.from({ length: 8 }, (_, i) => (
-        <group key={i} ref={(el) => { refs.current[i] = el }} visible={false}>
-          <mesh scale={[0.28, 1.5, 0.05]}><sphereGeometry args={[0.5, 10, 10]} /><meshStandardMaterial color="#0b1020" emissive="#6366f1" emissiveIntensity={0.9} /></mesh>
-          <mesh position={[0, -0.95, 0]} scale={[0.05, 0.6, 0.05]}><cylinderGeometry args={[0.5, 0.5, 1, 6]} /><meshStandardMaterial color="#cbd5e1" /></mesh>
-          <mesh position={[0, -1.1, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[0.5, 0.65, 24]} /><meshBasicMaterial color="#a5b4fc" transparent opacity={0.85} blending={ADD} depthWrite={false} side={THREE.DoubleSide} /></mesh>
-        </group>
-      ))}
-    </>
-  )
+                return (
+                <>
+                  {Array.from({ length: 8 }, (_, i) => (
+                    <group key={i} ref={(el) => { refs.current[i] = el }} visible={false}>
+                      {/* 傾斜旋轉的 3D 烏鴉黑羽本體（BackSide 靛紫發光輪廓＋黑曜石羽片＋羽軸，不加前方透明罩避免遮住黑羽） */}
+                      <group rotation={[0, 0, 0.14]}>
+                        <mesh scale={[0.34, 1.56, 0.08]}>
+                          <sphereGeometry args={[0.5, 12, 12]} />
+                          <meshBasicMaterial color="#818cf8" side={THREE.BackSide} />
+                        </mesh>
+                        <mesh scale={[0.28, 1.46, 0.055]}>
+                          <sphereGeometry args={[0.5, 12, 12]} />
+                          <meshStandardMaterial color="#09090b" emissive="#1e1b4b" emissiveIntensity={0.35} roughness={0.35} />
+                        </mesh>
+                        {[-0.25, 0.05, 0.35].map((y, idx) => (
+                          <group key={idx} position={[0, y, 0]}>
+                            <mesh position={[-0.085, 0.03, 0]} rotation={[0, 0, 0.45]}>
+                              <boxGeometry args={[0.16, 0.055, 0.032]} />
+                              <meshStandardMaterial color="#09090b" roughness={0.4} />
+                            </mesh>
+                            <mesh position={[0.085, 0.03, 0]} rotation={[0, 0, -0.45]}>
+                              <boxGeometry args={[0.16, 0.055, 0.032]} />
+                              <meshStandardMaterial color="#09090b" roughness={0.4} />
+                            </mesh>
+                          </group>
+                        ))}
+                        <mesh position={[0, -0.22, 0]} scale={[0.042, 1.5, 0.072]}>
+                          <cylinderGeometry args={[0.35, 0.55, 1, 6]} />
+                          <meshStandardMaterial color="#e2e8f0" emissive="#c7d2fe" emissiveIntensity={0.45} />
+                        </mesh>
+                      </group>
+                      {/* 地面金色＆靛紫換位法陣底環 */}
+                      <mesh position={[0, -1.08, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                        <ringGeometry args={[0.34, 0.54, 24]} />
+                        <meshBasicMaterial color="#f59e0b" transparent opacity={0.9} side={THREE.DoubleSide} depthWrite={false} />
+                      </mesh>
+                      <mesh position={[0, -1.1, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                        <ringGeometry args={[0.56, 0.72, 24]} />
+                        <meshBasicMaterial color="#a5b4fc" transparent opacity={0.82} blending={ADD} depthWrite={false} side={THREE.DoubleSide} />
+                      </mesh>
+                    </group>
+                  ))}
+                </>
+                )
 }

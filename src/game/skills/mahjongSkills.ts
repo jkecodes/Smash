@@ -28,14 +28,14 @@ type Form = { name: string; glyph: string; color: string; s1: Spec; side: Spec; 
 export const MJ_FORMS: Form[] = [
   {
     name: '萬', glyph: '萬', color: '#dc2626',
-    s1: { k: 'shots', name: '萬・重擊（粗大彈）', angles: [0], speed: 19, radius: 1.0, dmg: 14, kb: 12, cd: 1700 },
+    s1: { k: 'shots', name: '萬・重擊（粗大彈）', angles: [0], speed: 19, radius: 0.58, dmg: 14, kb: 12, cd: 1700 },
     side: { k: 'rush', name: '萬・骰子翻滾（衝撞）', speed: 19, ms: 440, dmg: 12, radius: 1.4, kb: 12 },
     up: { k: 'leap', name: '萬・翻桌', vx: 2, vy: 16, dmg: 10, radius: 1.6 },
     down: { k: 'field', name: '萬・洗牌震地', radius: 2.8, ms: 1200, slow: 0.7, dps: 4, dmg: 12, kb: 12 },
   },
   {
     name: '筒', glyph: '筒', color: '#2563eb',
-    s1: { k: 'shots', name: '筒・圓彈散射', angles: [-24, -12, 0, 12, 24], speed: 17, radius: 0.38, dmg: 6, kb: 7, cd: 1700 },
+    s1: { k: 'shots', name: '筒・圓彈散射', angles: [-24, -12, 0, 12, 24], speed: 17, radius: 0.34, dmg: 6, kb: 7, cd: 1700 },
     side: custom('筒・滾輪突進（多段）', {
       cd: 1900, startup: 120, active: 520, recovery: 300, dmg: 7, kb: 9, radius: 1.4, hitbox: true,
       hooks: { onTick(c: SkillContext) { if (c.phase !== 'active') return; c.setLocalVelocity(0, null, 20); if (every(c, 'r', 150)) c.resetHits() } },
@@ -49,13 +49,13 @@ export const MJ_FORMS: Form[] = [
       cd: 1800, startup: 130, active: 120, recovery: 300, dmg: 8, kb: 8,
       hooks: { onActive(c: SkillContext) { for (const y of [-0.5, 0, 0.5]) { const o = at(c, 0.3 + y, 0.9); c.spawnProjectile({ pos: o, vel: [c.forward[0] * 24, 0, 0], radius: 0.3, ttlMs: 800, pierce: true, color: '#16a34a', maxRange: 16 }) } c.fx({ kind: 'ring', pos: at(c, 0.3, 1), color: '#4ade80', ttl: 300, radius: 1.4, plane: 'vertical' }) } },
     }),
-    side: { k: 'shots', name: '條・竹節連射', angles: [8, 0, -8], speed: 24, radius: 0.35, dmg: 6, pierce: true, kb: 7, cd: 1800 },
+    side: { k: 'shots', name: '條・竹節連射', angles: [8, 0, -8], speed: 24, radius: 0.32, dmg: 6, pierce: true, kb: 7, cd: 1800 },
     up: { k: 'leap', name: '條・竹竿撐跳', vx: 5, vy: 18, dmg: 8, radius: 1.4 },
     down: { k: 'field', name: '條・竹林（減速區）', radius: 3.2, ms: 2600, slow: 0.45, dps: 8, dmg: 7 },
   },
   {
     name: '風', glyph: '東', color: '#0ea5e9',
-    s1: { k: 'shots', name: '風・強風推擊（大擊飛）', angles: [0], speed: 15, radius: 1.6, dmg: 6, pierce: true, kb: 16, cd: 1800 },
+    s1: { k: 'shots', name: '風・強風推擊（大擊飛）', angles: [0], speed: 15, radius: 0.78, dmg: 6, pierce: true, kb: 16, cd: 1800 },
     side: { k: 'rush', name: '風・疾風突進', speed: 27, ms: 300, dmg: 8, radius: 1.3, kb: 11 },
     up: { k: 'leap', name: '風・旋風升空', vx: 1, vy: 21, dmg: 6, radius: 1.8 },
     down: { k: 'field', name: '風・龍捲（大擊飛）', radius: 3.4, ms: 1600, slow: 0.5, dps: 6, dmg: 7, kb: 15 },
@@ -67,8 +67,8 @@ export const MJ_FORMS: Form[] = [
       hooks: {
         onActive(c: SkillContext) {
           const o = at(c, 0.3, 0.9), f = c.forward[0]
-          c.spawnProjectile({ pos: o, vel: [f * 34, 0, 0], radius: 0.6, ttlMs: 700, pierce: true, color: '#ef4444', maxRange: 24 }) // 中：貫穿紅光
-          c.spawnProjectile({ pos: o, vel: [f * 12, 5, 0], radius: 0.5, ttlMs: 1300, pierce: false, color: '#22c55e', gravity: -24, explodeRadius: 2.4 }) // 發：爆炸彈
+          c.spawnProjectile({ pos: o, vel: [f * 34, 0, 0], radius: 0.45, ttlMs: 700, pierce: true, color: '#ef4444', maxRange: 24 }) // 中：貫穿紅光
+          c.spawnProjectile({ pos: o, vel: [f * 12, 5, 0], radius: 0.42, ttlMs: 1300, pierce: false, color: '#22c55e', gravity: -24, explodeRadius: 2.4 }) // 發：爆炸彈
           c.caster.damage = Math.max(0, c.caster.damage - 4) // 白：回復一點
           c.fx({ kind: 'burst', pos: [c.caster.pos[0], c.caster.pos[1], 0], color: '#f8fafc', ttl: 500, count: 10, speed: 3, size: 0.12 })
           text(c, '中・發・白', '#facc15')
@@ -130,7 +130,7 @@ for (let i = 0; i < MJ_FORMS.length; i++) {
   if (d) {
     Object.assign(d, {
       charge: undefined, projectile: undefined, chain: undefined, noAim: undefined, hitbox: undefined,
-      name: '《天和》整副牌從天而降！',
+      name: '《天和》整副牌從天而降！', ultStyle: 'barrage',
       startupMs: 420, activeMs: 2600, recoveryMs: 420,
       damage: 7, knockback: { dir: [0, -0.2, 0.6], base: 9, scaling: 9, hitstunMs: 260 },
       hooks: {
@@ -145,16 +145,15 @@ for (let i = 0; i < MJ_FORMS.length; i++) {
             c.fx({ kind: 'ring', pos: [c.caster.pos[0], c.caster.pos[1] + 0.5, 0], color: '#fde047', ttl: 700, radius: 6, plane: 'vertical' })
             for (let i = 0; i < 15; i++) {
               const a = (i / 15) * Math.PI * 2
-              c.spawnProjectile({ pos: [c.caster.pos[0], c.caster.pos[1] + 0.8, 0], vel: [Math.cos(a) * 14, Math.sin(a) * 14, 0], radius: 0.5, ttlMs: 700, pierce: true, color: MJ_FORMS[i % MJ_FORMS.length].color, maxRange: 10 })
+              c.spawnProjectile({ pos: [c.caster.pos[0], c.caster.pos[1] + 0.8, 0], vel: [Math.cos(a) * 14, Math.sin(a) * 14, 0], radius: 0.42, ttlMs: 700, pierce: true, color: MJ_FORMS[i % MJ_FORMS.length].color, maxRange: 10 })
             }
             c.shake(0.45)
           }
-          if (!every(c, 't', 60)) return
+          if (!every(c, 't', 75)) return
           for (let k = 0; k < 2; k++) {
             const x = c.caster.pos[0] + (Math.random() * 2 - 1) * 11
             const f = MJ_FORMS[Math.floor(Math.random() * MJ_FORMS.length)]
-            c.spawnProjectile({ pos: [x, c.caster.pos[1] + 8 + Math.random() * 2, 0], vel: [(Math.random() - 0.5) * 2, -(14 + Math.random() * 6), 0], radius: 0.45, ttlMs: 1200, pierce: false, color: f.color, maxRange: 16 })
-            if (Math.random() < 0.3) c.fx({ kind: 'text', pos: [x, c.caster.pos[1] + 4, 0], color: f.color, ttl: 700, text: f.glyph })
+            c.spawnProjectile({ pos: [x, c.caster.pos[1] + 8 + Math.random() * 2, 0], vel: [(Math.random() - 0.5) * 2, -(14 + Math.random() * 6), 0], radius: 0.38, ttlMs: 1200, pierce: false, color: f.color, maxRange: 16 })
           }
         },
       },

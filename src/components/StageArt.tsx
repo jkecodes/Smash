@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { groundSegments, STAGES, type StageDef, type StageId } from '../game/stages'
-import { StageBackdrop, StageBasePedestal, UpgradedAnimeDecor, biomeOf } from './StageSceneryExtras'
+import { StageBackdrop, StageBasePedestal, UpgradedAnimeDecor } from './StageSceneryExtras'
 
 function makeCanvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void): THREE.CanvasTexture {
   const c = document.createElement('canvas')
@@ -381,7 +381,8 @@ export function useStageSurfaceTexture(stageId: StageId): THREE.CanvasTexture {
 
 /** 各場地環境漂浮粒子（涵蓋全地圖水平跨度與深淺景深） */
 export function StageParticles({ stage }: { stage: StageDef }) {
-  const count = 260
+  const isMobile = typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || (navigator.maxTouchPoints ?? 0) > 0)
+  const count = isMobile ? 75 : 260
   const ptsRef = useRef<THREE.Points>(null)
   const spanX = Math.max(116, stage.blast.x * 2.9)
   const halfSpanX = spanX / 2
@@ -603,7 +604,10 @@ function InvaderDecor({ stage }: { stage: StageDef }) {
             <mesh position={[0, 0.7, 0]}><boxGeometry args={[0.9, 0.4, 0.5]} /><meshBasicMaterial color="#4ade80" /></mesh>
           </group>
         ))}
-        <mesh position={[0, 3.6, 0]}><sphereGeometry args={[1.3, 12, 8]} /><meshBasicMaterial color="#ff3366" /></mesh>
+        <group position={[0, 3.6, 0]}>
+          <mesh><cylinderGeometry args={[1.5, 2.1, 0.48, 16]} /><meshStandardMaterial color="#dc2626" emissive="#ef4444" emissiveIntensity={0.45} /></mesh>
+          <mesh position={[0, 0.2, 0]}><sphereGeometry args={[1.05, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5]} /><meshBasicMaterial color="#fde047" /></mesh>
+        </group>
       </group>
     </>
   )
@@ -948,7 +952,7 @@ function SchoolsDecor({ stage }: { stage: StageDef }) {
       <mesh position={[lcx, BOT / 2 - 0.6, -0.07]}><boxGeometry args={[lw, -BOT, DEPTH]} /><meshStandardMaterial color="#cbd5e1" roughness={0.8} /></mesh>
       <mesh position={[lcx, -1.0, h.z - 0.02]}><boxGeometry args={[lw + 0.16, 0.28, 0.2]} /><meshStandardMaterial color="#64748b" /></mesh>
       {windows(lcx, lw, '#7dd3fc', '#bae6fd')}
-      <mesh position={[lcx, -1.75, h.z - 0.1]}><planeGeometry args={[Math.min(5.2, lw * 0.65), 0.9]} /><meshBasicMaterial map={chidoriSign} /></mesh>
+      <mesh position={[lcx, -1.75, h.z + 0.03]} renderOrder={5}><planeGeometry args={[Math.min(5.2, lw * 0.65), 0.9]} /><meshBasicMaterial map={chidoriSign} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} /></mesh>
       {/* 千鳥：頂樓圍網、水塔、樓梯間、旗桿 */}
       {Array.from({ length: lfCount }, (_, i) => (
         <mesh key={`fp${i}`} position={[left.x0 + 0.35 + (i * (lw - 0.7)) / (lfCount - 1), 0.8, -h.z + 0.25]}>
@@ -957,8 +961,8 @@ function SchoolsDecor({ stage }: { stage: StageDef }) {
       ))}
       <mesh position={[lcx, 1.55, -h.z + 0.25]}><boxGeometry args={[lw - 0.2, 0.06, 0.06]} /><meshStandardMaterial color="#94a3b8" /></mesh>
       <mesh position={[lcx, 0.8, -h.z + 0.25]}><boxGeometry args={[lw - 0.2, 1.6, 0.02]} /><meshStandardMaterial color="#cbd5e1" transparent opacity={0.22} /></mesh>
-      <mesh position={[lcx - lw * 0.14, 1.95, 0]}><cylinderGeometry args={[0.58, 0.58, 1.9, 14]} /><meshStandardMaterial color="#e2e8f0" metalness={0.4} roughness={0.4} /></mesh>
-      <mesh position={[lcx - lw * 0.14, 3.0, 0]}><coneGeometry args={[0.66, 0.4, 14]} /><meshStandardMaterial color="#94a3b8" /></mesh>
+      <mesh position={[-11.4, 1.95, -1.15]}><cylinderGeometry args={[0.58, 0.58, 1.9, 14]} /><meshStandardMaterial color="#e2e8f0" metalness={0.4} roughness={0.4} /></mesh>
+      <mesh position={[-11.4, 3.0, -1.15]}><coneGeometry args={[0.66, 0.4, 14]} /><meshStandardMaterial color="#94a3b8" /></mesh>
       <mesh position={[lcx - lw * 0.26, 2.2, -1.5]}><boxGeometry args={[1.9, 2.4, 1.8]} /><meshStandardMaterial color="#b6c2d1" /></mesh>
       <mesh position={[lcx - lw * 0.26, 1.55, -0.58]}><boxGeometry args={[0.7, 1.2, 0.06]} /><meshStandardMaterial color="#475569" /></mesh>
       <mesh position={[left.x1 - 1.1, 3.2, -1.6]}><cylinderGeometry args={[0.04, 0.04, 6.4, 6]} /><meshStandardMaterial color="#e2e8f0" /></mesh>
@@ -968,7 +972,7 @@ function SchoolsDecor({ stage }: { stage: StageDef }) {
       <mesh position={[rcx, BOT / 2 - 0.6, -0.07]}><boxGeometry args={[rw, -BOT, DEPTH]} /><meshStandardMaterial color="#9f4a58" roughness={0.85} /></mesh>
       <mesh position={[rcx, -1.0, h.z - 0.02]}><boxGeometry args={[rw + 0.16, 0.28, 0.2]} /><meshStandardMaterial color="#fbcfe8" /></mesh>
       {windows(rcx, rw, '#fde68a', '#fcd34d')}
-      <mesh position={[rcx, -1.75, h.z - 0.1]}><planeGeometry args={[Math.min(5.2, rw * 0.65), 0.9]} /><meshBasicMaterial map={kikyoSign} /></mesh>
+      <mesh position={[rcx, -1.75, h.z + 0.03]} renderOrder={5}><planeGeometry args={[Math.min(5.2, rw * 0.65), 0.9]} /><meshBasicMaterial map={kikyoSign} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} /></mesh>
       {/* 桔梗：石欄杆、鐘塔、花拱 */}
       {Array.from({ length: rfCount }, (_, i) => (
         <mesh key={`bp${i}`} position={[right.x0 + 0.35 + (i * (rw - 0.7)) / (rfCount - 1), 0.42, -h.z + 0.3]}>
@@ -976,7 +980,7 @@ function SchoolsDecor({ stage }: { stage: StageDef }) {
         </mesh>
       ))}
       <mesh position={[rcx, 0.9, -h.z + 0.3]}><boxGeometry args={[rw - 0.2, 0.14, 0.26]} /><meshStandardMaterial color="#fbcfe8" /></mesh>
-      <mesh position={[rcx + rw * 0.14, 2.2, 0]}><boxGeometry args={[1.5, 2.4, 1.6]} /><meshStandardMaterial color="#f9a8d4" /></mesh>
+      <mesh position={[11.4, 2.2, -1.15]}><boxGeometry args={[1.5, 2.4, 1.6]} /><meshStandardMaterial color="#f9a8d4" /></mesh>
       <mesh position={[rcx + rw * 0.24, 4.6, -1.6]}><boxGeometry args={[2.0, 7.4, 1.8]} /><meshStandardMaterial color="#a8445a" /></mesh>
       <mesh position={[rcx + rw * 0.24, 8.9, -1.6]}><coneGeometry args={[1.5, 2.2, 4]} /><meshStandardMaterial color="#f472b6" /></mesh>
       <mesh position={[rcx + rw * 0.24, 6.0, -0.68]}><circleGeometry args={[0.7, 28]} /><meshBasicMaterial color="#fff7ed" /></mesh>
@@ -992,33 +996,31 @@ function SchoolsDecor({ stage }: { stage: StageDef }) {
 }
 
 export function StageDecor({ stage }: { stage: StageDef }) {
-  const { theme } = stage
   return (
     <>
       <StageBackdrop stage={stage} />
       {stage.id === 'reimu' ? <ReimuDecor stage={stage} />
         : stage.id === 'marisa' ? <MarisaDecor stage={stage} />
-        : stage.id === 'tetro' ? <TetroDecor stage={stage} />
-        : stage.id === 'pacman' ? <PacmanDecor stage={stage} />
-        : stage.id === 'mario' ? <MarioDecor stage={stage} />
-        : stage.id === 'invader' ? <InvaderDecor stage={stage} />
-        : stage.id === 'bomber' ? <BomberDecor stage={stage} />
-        : stage.id === 'snake' ? <SnakeDecor stage={stage} />
-        : stage.id === 'frogger' ? <FroggerDecor stage={stage} />
-        : stage.id === 'kong' ? <KongDecor stage={stage} />
-        : stage.id === 'pong' ? <PongDecor stage={stage} />
-        : stage.id === 'ryu' ? <RyuDecor stage={stage} />
-        : stage.id === 'chunli' ? <ChunliDecor stage={stage} />
-        : stage.id === 'yugi' ? <YugiDecor stage={stage} />
-        : stage.id === 'kaiba' ? <KaibaDecor stage={stage} />
-        : stage.id === 'omnom' ? <OmnomDecor stage={stage} />
-        : stage.id === 'tom' ? <TomBenDecor stage={stage} />
-        : stage.id === 'ben' ? <TomBenDecor stage={stage} lab />
-        : stage.id === 'crossy' ? <CrossyDecor stage={stage} />
-        : stage.id === 'red' ? <RedDecor stage={stage} />
-        : stage.id === 'kaoruko' ? <SchoolsDecor stage={stage} />
-        : <UpgradedAnimeDecor stage={stage} />}
-      {biomeOf(stage.id) === 'cyber' && <gridHelper args={[280, 110, theme.gridColor1, theme.gridColor2]} position={[0, -16, 0]} />}
+          : stage.id === 'tetro' ? <TetroDecor stage={stage} />
+            : stage.id === 'pacman' ? <PacmanDecor stage={stage} />
+              : stage.id === 'mario' ? <MarioDecor stage={stage} />
+                : stage.id === 'invader' ? <InvaderDecor stage={stage} />
+                  : stage.id === 'bomber' ? <BomberDecor stage={stage} />
+                    : stage.id === 'snake' ? <SnakeDecor stage={stage} />
+                      : stage.id === 'frogger' ? <FroggerDecor stage={stage} />
+                        : stage.id === 'kong' ? <KongDecor stage={stage} />
+                          : stage.id === 'pong' ? <PongDecor stage={stage} />
+                            : stage.id === 'ryu' ? <RyuDecor stage={stage} />
+                              : stage.id === 'chunli' ? <ChunliDecor stage={stage} />
+                                : stage.id === 'yugi' ? <YugiDecor stage={stage} />
+                                  : stage.id === 'kaiba' ? <KaibaDecor stage={stage} />
+                                    : stage.id === 'omnom' ? <OmnomDecor stage={stage} />
+                                      : stage.id === 'tom' ? <TomBenDecor stage={stage} />
+                                        : stage.id === 'ben' ? <TomBenDecor stage={stage} lab />
+                                          : stage.id === 'crossy' ? <CrossyDecor stage={stage} />
+                                            : stage.id === 'red' ? <RedDecor stage={stage} />
+                                              : stage.id === 'kaoruko' ? <SchoolsDecor stage={stage} />
+                                                : <UpgradedAnimeDecor stage={stage} />}
     </>
   )
 }

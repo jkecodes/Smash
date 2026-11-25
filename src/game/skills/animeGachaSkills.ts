@@ -5,9 +5,10 @@ import { PARTNERS, partnerHas } from '../partners'
 import { runtime } from '../runtime'
 import { bellQueue, gravQueue, nishiki, tortleQueue, wheelQueue } from '../tortleBridge'
 import { getMechanic, drainIskandar } from '../mechanics'
+import { DRAGON_COST_PER_UNIT, magicHpOf, magicSpendLen } from '../magicHp'
 import { getPlatformPos, groundSegments, hasGround, resolveStage } from '../stages'
 import { useGameStore } from '../store'
-import type { SkillContext, SkillDef, Vec3 } from '../types'
+import type { FighterId, FighterState, SkillContext, SkillDef, Vec3 } from '../types'
 
 const reg = (d: SkillDef) => registerSkill(d)
 const yawOf = (c: SkillContext) => Math.atan2(c.forward[0], c.forward[2])
@@ -387,7 +388,7 @@ function registerKit(k: KitSpec) {
           c.fx({ kind: 'summon', model: 'thunderFox', pos: at(c, 0.25, 1.05), color: '#facc15', ttl: 420, size: 0.72, dir: c.forward[0] })
           c.fx({ kind: 'burst', pos: at(c, 0.2, 1.0), color: '#facc15', ttl: 200, count: 10, speed: 5.5, size: 0.14 })
         } else if (p === 'desscaras') {
-          // 笛絲卡菈絲普攻 a1：釋放「金色束縛魔石」
+          // 黛絲卡菈思普攻 a1：釋放「金色束縛魔石」
           c.fx({ kind: 'ring', pos: at(c, 0.2, 1.0), color: '#fde047', ttl: 260, radius: 1.45, plane: 'vertical' })
           c.fx({ kind: 'burst', pos: at(c, 0.2, 1.0), color: '#eab308', ttl: 200, count: 8, speed: 4.5, size: 0.14 })
         }
@@ -420,7 +421,7 @@ function registerKit(k: KitSpec) {
           c.fx({ kind: 'summon', model: 'iceShark', pos: at(c, 0.2, 1.15), color: '#38bdf8', ttl: 460, size: 0.78, dir: c.forward[0] })
           c.fx({ kind: 'burst', pos: at(c, 0.2, 1.1), color: '#bae6fd', ttl: 220, count: 12, speed: 6, size: 0.15 })
         } else if (p === 'desscaras') {
-          // 笛絲卡菈絲普攻 a2：釋放「深淵雷電魔石」
+          // 黛絲卡菈思普攻 a2：釋放「深淵雷電魔石」
           c.fx({ kind: 'pillar', pos: at(c, 0.1, 1.15), color: '#a855f7', ttl: 240, radius: 0.85 })
           c.fx({ kind: 'burst', pos: at(c, 0.2, 1.15), color: '#c084fc', ttl: 220, count: 12, speed: 6, size: 0.15 })
         }
@@ -443,7 +444,7 @@ function registerKit(k: KitSpec) {
             // 伊奇終結 a3：召喚「夢貘 × 烏洛洛」王之魔法重擊
             c.fx({ kind: 'summon', model: 'baku', pos: at(c, 0.3, 1.25), color: '#a855f7', ttl: 540, size: 0.9, dir: c.forward[0] })
           } else if (p === 'desscaras') {
-            // 笛絲卡菈絲終結 a3：萬魔石共鳴「封魔石化」貫穿細劍！
+            // 黛絲卡菈思終結 a3：萬魔石共鳴「封魔石化」貫穿細劍！
             c.fx({ kind: 'beam', pos: at(c, 0.2, 1.0), yaw: yawOf(c), length: 4.5, radius: 0.22, color: '#fde047', ttl: 220 })
             c.fx({ kind: 'ring', pos: at(c, 0.2, 1.2), color: '#a855f7', ttl: 280, radius: 1.8 })
           }
@@ -541,7 +542,7 @@ function registerKit(k: KitSpec) {
     reg({
       id: `${p}.s1`, name: k.s1.name, energyCost: 0,
       // 天降型（鎖定頭頂）：冷卻長、擊退低，避免連發把人直接轟出場外
-      cooldownMs: p === 'mino' || p === 'doh' || p === 'jinhsi' ? 3200 : 1200, startupMs: 135, activeMs: 50, recoveryMs: 215,
+      cooldownMs: p === 'mino' || p === 'doh' || p === 'jinhsi' ? 3200 : p === 'desscaras' ? 1500 : 1200, startupMs: 135, activeMs: 50, recoveryMs: 215,
       damage: p === 'mino' || p === 'doh' || p === 'jinhsi' ? 7 : 9.5,
       knockback: p === 'mino' || p === 'doh' || p === 'jinhsi'
         ? { dir: [0, 0.7, 0.6], base: 6, scaling: 6.5 }
@@ -603,13 +604,12 @@ function registerKit(k: KitSpec) {
           } else if (p === 'youmu') {
             spawnMain(c.forward[0] * baseVel, 0)
             spawnMain(c.forward[0] * (baseVel * 1.18), 1.2)
-          } else if (p === 'blinky' || p === 'lumine' || p === 'desscaras') {
-            // 可控追蹤魔彈（笛絲卡菈絲額外附帶多色魔石連射）
+          } else if (p === 'desscaras') {
+            // 黛絲卡菈思：只發射一顆直線飛行的魔彈（不追蹤；比原本的魔彈略大、爆炸範圍也大一點，補回少掉的兩顆；冷卻 1.2→1.5 秒）
+            c.spawnProjectile({ pos: at(c, 0.2, 0.9), vel: [c.forward[0] * 17, 0, 0], radius: 0.6, ttlMs: 1800, color: k.s1.projColor, maxRange: 24, explodeRadius: 2.2 })
+          } else if (p === 'blinky' || p === 'lumine') {
+            // 可控追蹤魔彈
             c.spawnProjectile({ pos: at(c, 0.2, 0.9), vel: [c.forward[0] * 17, 0, 0], radius: 0.52, ttlMs: 1500, color: k.s1.projColor, steerable: 5.0, explodeRadius: k.s1.explode })
-            if (p === 'desscaras') {
-              c.spawnProjectile({ pos: at(c, 0.45, 0.8), vel: [c.forward[0] * 19, 2.2, 0], radius: 0.36, ttlMs: 1100, color: '#fde047', explodeRadius: 1.8 })
-              c.spawnProjectile({ pos: at(c, -0.05, 0.8), vel: [c.forward[0] * 19, -2.0, 0], radius: 0.36, ttlMs: 1100, color: '#38bdf8', explodeRadius: 1.8 })
-            }
           } else {
             spawnMain(c.forward[0] * baseVel, k.s1.explode ? 3 : 0)
           }
@@ -632,19 +632,36 @@ function registerKit(k: KitSpec) {
           const empowered = !!m && ((m.kind === 'awaken' && m.activeMs > 0) || (m.kind === 'limit' && m.gauge >= 95))
           const startPos: Vec3 = [...c.caster.pos]
           const dist = empowered ? 8.2 : 6.2
-          const dest = clampStageX(startPos[0] + c.forward[0] * dist)
-          c.fx({ kind: 'beam', pos: [startPos[0], startPos[1] + 0.15, 0], yaw: yawOf(c), length: Math.max(2, Math.abs(dest - startPos[0])), radius: empowered ? 0.34 : 0.18, color: empowered ? '#fde047' : color, ttl: empowered ? 320 : 200 })
-          if (p === 'sojo') { // 鳴：雷電沿路徑劈下，路上的人也會被打到
-            c.strike({ offset: [0, 0.15, Math.abs(dest - startPos[0]) / 2], radius: Math.abs(dest - startPos[0]) / 2 + 0.8 })
-            c.fx({ kind: 'pillar', pos: [startPos[0] + c.forward[0] * 2.5, startPos[1], 0], color: '#bae6fd', ttl: 220, radius: 0.7 })
+          // 座村／千礦（淵天）／嚴一（刳雲）及拿妖刀的漣伯理：傳送方向跟著搖桿 360° 改變（斜上、斜下、正上、正下都行），沒推方向就是面向的水平方向；軌跡光束也沿著這個方向畫
+          let dirX = c.forward[0], dirY = 0
+          {
+            const ax = c.aimX ?? 0, ay = c.aimY ?? 0
+            const m2 = Math.hypot(ax, ay)
+            if (m2 > 0.4) { dirX = ax / m2; dirY = ay / m2 }
+            if (Math.abs(dirX) > 0.2) c.caster.facing[0] = dirX > 0 ? 1 : -1
           }
-          c.teleport([dest, startPos[1], 0])
+          const destX = clampStageX(startPos[0] + dirX * dist)
+          const realDist = Math.abs(dirX) > 0.001 ? Math.abs(destX - startPos[0]) / Math.abs(dirX) : dist
+          let destY = startPos[1] + dirY * Math.min(dist, realDist)
+          const stg0 = resolveStage(useGameStore.getState().stageId, useGameStore.getState().stageForm)
+          if (destY < 0.6 && hasGround(stg0, destX)) destY = Math.max(startPos[1] > 0.6 ? 0.6 : startPos[1], 0.6) // 往下傳送不要鑽進地面
+          destY = Math.min(destY, 22)
+          const dest = destX
+          const trailLen = Math.max(2, Math.hypot(destX - startPos[0], destY - startPos[1]))
+          c.fx({ kind: 'beam', pos: [startPos[0], startPos[1] + 0.15, 0], yaw: dirX >= 0 ? Math.PI / 2 : -Math.PI / 2, tilt: Math.atan2(destY - startPos[1], Math.max(0.0001, Math.abs(destX - startPos[0]))), length: trailLen, radius: empowered ? 0.34 : 0.18, color: empowered ? '#fde047' : color, ttl: empowered ? 320 : 200 })
+          if (p === 'sojo') { // 鳴：雷電沿路徑劈下，路上的人也會被打到
+            c.strike({ offset: [0, 0.15 + (destY - startPos[1]) / 2, Math.abs(dest - startPos[0]) / 2], radius: trailLen / 2 + 0.8 })
+            c.fx({ kind: 'pillar', pos: [startPos[0] + dirX * 2.5, startPos[1] + dirY * 2.5, 0], color: '#bae6fd', ttl: 220, radius: 0.7 })
+          }
+          const endY = destY
+          c.teleport([dest, endY, 0])
+          c.setVelocity(0, 0, 0)
           slash(c, empowered ? '#fde047' : color, { r: empowered ? 2.4 : 1.7 })
-          c.fx({ kind: 'ring', pos: [dest, startPos[1], 0], color, ttl: 280, radius: empowered ? 2.2 : 1.5, plane: 'vertical' })
-          c.fx({ kind: 'burst', pos: [dest, startPos[1], 0], color: empowered ? '#ffffff' : color, ttl: 260, count: empowered ? 18 : 10, speed: empowered ? 7.5 : 5, size: 0.16 })
+          c.fx({ kind: 'ring', pos: [dest, endY, 0], color, ttl: 280, radius: empowered ? 2.2 : 1.5, plane: 'vertical' })
+          c.fx({ kind: 'burst', pos: [dest, endY, 0], color: empowered ? '#ffffff' : color, ttl: 260, count: empowered ? 18 : 10, speed: empowered ? 7.5 : 5, size: 0.16 })
           if (empowered) {
             c.strike({ offset: [0, 0.15, 0], radius: 2.3 })
-            c.spawnProjectile({ pos: [dest, startPos[1] + 0.15, 0], vel: [c.forward[0] * 26, 0, 0], radius: 0.55, ttlMs: 850, pierce: true, color })
+            c.spawnProjectile({ pos: [dest, endY + 0.15, 0], vel: [dirX * 26, dirY * 26, 0], radius: 0.55, ttlMs: 850, pierce: true, color })
             c.shake(0.45)
           }
         },
@@ -658,7 +675,12 @@ function registerKit(k: KitSpec) {
       hooks: {
         onStart(c) { c.fx({ kind: 'afterimage', pos: [...c.caster.pos], color, ttl: 260, size: 0.7 }) },
         onActive(c) {
-          let dest = clampStageX(c.caster.pos[0] + c.forward[0] * 6.4)
+          // 傳送方向跟著搖桿 360° 改變；沒推方向就是面向的水平方向
+          let dirX = c.forward[0], dirY = 0
+          { const ax = c.aimX ?? 0, ay = c.aimY ?? 0, m2 = Math.hypot(ax, ay); if (m2 > 0.4) { dirX = ax / m2; dirY = ay / m2 }; if (Math.abs(dirX) > 0.2) c.caster.facing[0] = dirX > 0 ? 1 : -1 }
+          let dest = clampStageX(c.caster.pos[0] + dirX * 6.4)
+          let destY = c.caster.pos[1] + dirY * 6.4 * (Math.abs(dirX) > 0.001 ? Math.min(1, Math.abs(dest - c.caster.pos[0]) / Math.abs(dirX * 6.4)) : 1)
+          { const stg0 = resolveStage(useGameStore.getState().stageId, useGameStore.getState().stageForm); if (destY < 0.6 && hasGround(stg0, dest)) destY = Math.max(c.caster.pos[1], 0.6); destY = Math.min(destY, 22) }
           if (p === 'seija') {
             const tgt = c.nearestEnemy()
             if (tgt) {
@@ -666,9 +688,11 @@ function registerKit(k: KitSpec) {
               c.caster.facing[0] = tgt.facing[0]
             }
           }
-          c.teleport([dest, c.caster.pos[1], 0])
-          c.fx({ kind: 'ring', pos: [dest, c.caster.pos[1], 0], color, ttl: 280, radius: 1.5, plane: 'vertical' })
-          c.fx({ kind: 'burst', pos: [dest, c.caster.pos[1], 0], color, ttl: 260, count: 10, speed: 5, size: 0.14 })
+          if (p === 'seija') destY = c.caster.pos[1]
+          c.teleport([dest, destY, 0])
+          c.setVelocity(0, 0, 0)
+          c.fx({ kind: 'ring', pos: [dest, destY, 0], color, ttl: 280, radius: 1.5, plane: 'vertical' })
+          c.fx({ kind: 'burst', pos: [dest, destY, 0], color, ttl: 260, count: 10, speed: 5, size: 0.14 })
         },
       },
     })
@@ -690,6 +714,25 @@ function registerKit(k: KitSpec) {
         },
       },
     })
+  } else if (p === 'chuck') {
+    const baseSide = aimDashMove(`${p}.side`, '彈弓音速發射！', prof.sideColor ?? color, { speed: prof.sideSpeed ?? 34, dmg: 10.5, base: 12.5, scaling: 13.5 })
+    const prevStart = baseSide.hooks?.onStart
+    const prevActive = baseSide.hooks?.onActive
+    baseSide.startupMs = Math.max(baseSide.startupMs, 150)
+    baseSide.hooks = {
+      ...baseSide.hooks,
+      onStart(c) {
+        prevStart?.(c)
+        c.setVelocity(-c.forward[0] * 2.5, 0.5, 0)
+      },
+      onActive(c) {
+        // 蓄力結束放開的瞬間才出現彈弓並彈射出去！
+        c.fx({ kind: 'slingshot', pos: [...c.caster.pos], color: '#92400e', ttl: 950, yaw: c.forward[0] > 0 ? Math.PI / 2 : -Math.PI / 2 })
+        prevActive?.(c)
+        c.fx({ kind: 'burst', pos: [...c.caster.pos], color: '#fde047', ttl: 260, count: 14, speed: 7, size: 0.16 })
+      },
+    }
+    reg(baseSide)
   } else if (AIM_DASH_CHARS.has(p)) {
     reg(aimDashMove(`${p}.side`, k.side, prof.sideColor ?? color, { speed: prof.sideSpeed ?? 24, dmg: 9.5, base: 12, scaling: 13 }))
   } else {
@@ -704,22 +747,26 @@ function registerKit(k: KitSpec) {
       hooks: {
         onActive(c) {
           const s = useGameStore.getState()
-          const hx = resolveStage(s.stageId, s.stageForm).half.x
-          const side = c.caster.pos[0] >= 0 ? 1 : -1
-          const ledgePos: Vec3 = [side * hx, 0.25, 0]
+          void s
+          const ld = nearestLedge(c)
+          const hx = Math.abs(ld.x)
+          const side = ld.side
+          c.scratch.ledgeX = ld.x
+          const ledgePos: Vec3 = [ld.x, 0.25, 0]
           const dx = ledgePos[0] - c.caster.pos[0]
           const dy = ledgePos[1] - c.caster.pos[1]
           const dist = Math.hypot(dx, dy)
           c.scratch.hooked = false
-          if (dist < 14 && (Math.abs(c.caster.pos[0]) > hx - 2.2 || c.caster.pos[1] < 0.8)) {
+          // 只有「在空中、而且高度低於邊緣」才自動用線勾邊回場；站在地上或比邊緣高時不自動勾邊，照一般上特招（往上瞬移）
+          if (dist < 14 && !c.caster.grounded && c.caster.pos[1] < 0.8) {
             // 魔絲勾住場邊，像鐘擺一樣垂著盪：從外側擺進來，到內側最高點時放手往上翻上場
             c.scratch.hooked = true
             c.scratch.side = side
-            const ax = side * (hx - 0.3), ay = 1.2
+            const ax = ld.x - side * 0.3, ay = 1.2
             const rx = c.caster.pos[0] - ax, ry = c.caster.pos[1] - ay
             const L = Math.max(2.4, Math.min(6.5, Math.hypot(rx, ry)))
             c.scratch.pend = { ax, ay, L, th: Math.atan2(rx, -ry), w: 0, t: 0, dot: 0 }
-            const dd = getSkill('nona.up'); if (dd) dd.activeMs = 1600
+            c.def.activeMs = 3200 // 招式在 startSkill 時已被複製一份：要改「正在施放的這份」（c.def），改註冊表不會生效
             c.fx({ kind: 'ring', pos: [ax, ay, 0], color: '#e879f9', ttl: 360, radius: 1.2, plane: 'vertical' })
             c.setGravityScale(0)
             c.setVelocity(0, 0, 0)
@@ -742,30 +789,29 @@ function registerKit(k: KitSpec) {
           const tx = P.ax + Math.sin(P.th) * P.L, ty = P.ay - Math.cos(P.th) * P.L
           c.setVelocity((tx - c.caster.pos[0]) / dt, (ty - c.caster.pos[1]) / dt, 0)
           // 魔絲：沿著繩子畫一排光點
-          P.dot -= dt * 1000
-          if (P.dot <= 0) {
-            P.dot = 40
-            for (let k = 0; k <= 5; k++) c.fx({ kind: 'burst', pos: [P.ax + (c.caster.pos[0] - P.ax) * (k / 5), P.ay + (c.caster.pos[1] - P.ay) * (k / 5), 0], color: '#e879f9', ttl: 90, count: 1, speed: 0.5, size: 0.08 })
-          }
+          drawThread(c, c.scratch.ledgeX as number, 0.15, '#f0abfc')
           // 按一下跳躍：把自己拉去抓邊（瞬間拉到場邊外側、結束技能，下一幀由一般抓邊判定接手）
           if ((c.jumpPressed || c.skillPressed) && P.t > 0.08) {
             const st = useGameStore.getState()
-            const lx = resolveStage(st.stageId, st.stageForm).ledgeX
+            void st
+            const lx = c.scratch.ledgeX as number
             c.scratch.reeled = true
             c.setGravityScale(0)
             c.setVelocity(0, 0, 0)
-            c.teleport([c.scratch.side * (lx + 0.5), -0.6, 0])
+            c.teleport([lx + c.scratch.side * 0.5, -0.6, 0])
             c.caster.ledgeCd = 0
             c.caster.vel = [0, 0, 0]
-            c.fx({ kind: 'ring', pos: [c.scratch.side * lx, 0, 0], color: '#e879f9', ttl: 320, radius: 1.3, plane: 'vertical' })
+            c.caster.forceLedge = { x: lx, side: c.scratch.side }
+            c.def.recoveryMs = 0 // 收線後立刻交給抓邊判定，不要等收招
+            c.fx({ kind: 'ring', pos: [lx, 0, 0], color: '#e879f9', ttl: 320, radius: 1.3, plane: 'vertical' })
             c.fx({ kind: 'burst', pos: [...c.caster.pos], color: '#e879f9', ttl: 260, count: 12, speed: 5, size: 0.14 })
             c.endActive()
             return
           }
           // 擺到場內那一側（外側→內側）最高點、或擺太久：放手，往上翻上場
+          // 不再在擺到最高點／垂直時自己放手：一直垂著盪，等玩家按跳躍／特招拉去抓邊；撐太久（3 秒）才放手往上翻
           const inward = -c.scratch.side
-          const swungIn = (P.th * c.scratch.side) < 0 // θ 朝場內
-          if ((swungIn && P.w * c.scratch.side > 0 && P.t > 0.25) || P.t > 1.4) {
+          if (P.t > 3) {
             c.scratch.reeled = true
             c.setGravityScale(1)
             c.setVelocity(inward * 4.5 + Math.sin(P.th) * Math.abs(P.w) * 0.6, 9.5, 0)
@@ -999,6 +1045,30 @@ function registerKit(k: KitSpec) {
             c.fx({ kind: 'slash', pos: [pos[0], pos[1] + 0.8, 0], yaw: 0.4, plane: 'horizontal', tilt: 0.3, color: '#ef4444', ttl: 300, radius: 3.2 })
           }
           if (p === 'lumine') {
+            c.caster.damage = Math.max(0, c.caster.damage - 4)
+            const existingPaimon = runtime.summons.find((s) => s.owner === c.caster.id && s.label === 'Paimon')
+            if (existingPaimon) {
+              existingPaimon.ttlMs = Math.max(existingPaimon.ttlMs, 16000)
+              existingPaimon.durationMs = Math.max(existingPaimon.durationMs, 16000)
+              existingPaimon.fireCdMs = 0
+              c.fx({ kind: 'ring', pos: [...existingPaimon.pos], color: '#fde047', ttl: 340, radius: 1.4, plane: 'vertical' })
+            } else {
+              c.spawnSummon({
+                kind: 'drone',
+                behavior: 'shoot',
+                label: 'Paimon',
+                durationMs: 16000,
+                fireIntervalMs: 1050,
+                damage: 6.8,
+                kbBase: 8.5,
+                kbScaling: 9.5,
+                speed: 11.5,
+                radius: 0.52,
+                color: '#fde047',
+                offset: [-c.forward[0] * 0.9, 1.35, 0],
+              })
+            }
+            c.fx({ kind: 'burst', pos: [pos[0], pos[1] + 1.0, 0], color: '#fde047', ttl: 420, count: 16, speed: 6.5, size: 0.16 })
             for (const vx of [-7, 7]) {
               c.spawnProjectile({ pos: [pos[0], pos[1] + 0.8, 0], vel: [vx, 7, 0], radius: 0.45, ttlMs: 1100, color: '#4ade80', gravity: -18, explodeRadius: 2.0 })
             }
@@ -1072,12 +1142,157 @@ function registerKit(k: KitSpec) {
   }
   registerSmashes(p, { color, names: k.smashes })
 
+  const CATCH_BURST_CHARS = new Set(['deku', 'bakugo', 'luigi', 'jinshi'])
+  const isCatchUlt = k.ult.kind === 'omnislash' || k.ult.kind === 'rush' || (k.ult.kind === 'burst' && CATCH_BURST_CHARS.has(p))
+
+  if (isCatchUlt) {
+    // 第一類大招（突進捕獲型）：先快速突進／揮擊抓住 1 名以上對手 → 觸發特寫並僅對被捕獲對象輸出全套連段與終結擊飛；沒抓到則直接空揮收招
+    reg({
+      id: `${p}.ult`, name: k.ult.name, energyCost: 0, requiresUlt: true, ultStyle: 'catch',
+      startupMs: 180, activeMs: 1350, recoveryMs: 360,
+      hitbox: { offset: [0, 0.2, 1.1], radius: 2.6, manual: true },
+      damage: 7,
+      knockback: { dir: [0, 0.22, 0.2], base: 2.0, scaling: 0.4, hitstunMs: 600 },
+      hooks: {
+        onStart(c) {
+          c.setGravityScale(0.18)
+          c.setVelocity(0, 1.6, 0)
+          c.scratch.caught = [] as FighterId[]
+          c.scratch.stage = 'catch'
+        },
+        onActive(c) {
+          c.setLocalVelocity(0, 1.0, 22)
+          if (k.ult.kind === 'omnislash') slash(c, k.ult.color, { r: 2.8, ttl: 240 })
+          else {
+            c.fx({ kind: 'ring', pos: at(c, 0.2, 0.8), color: k.ult.color, ttl: 240, radius: 2.2, plane: 'vertical' })
+            c.fx({ kind: 'afterimage', pos: [...c.caster.pos], yaw: yawOf(c), color: k.ult.color, ttl: 220 })
+          }
+        },
+        onHit(c, tgt) {
+          if (c.scratch.stage !== 'catch') return
+          const caught = c.scratch.caught as FighterId[]
+          if (!caught.includes(tgt.id)) {
+            caught.push(tgt.id)
+            c.fx({ kind: 'ring', pos: [tgt.pos[0], tgt.pos[1] + 0.2, 0], color: '#fde047', ttl: 340, radius: 2.0, plane: 'vertical' })
+            c.fx({ kind: 'burst', pos: [tgt.pos[0], tgt.pos[1] + 0.2, 0], color: k.ult.color, ttl: 320, count: 16, speed: 7, size: 0.18 })
+            c.holdTarget(tgt, [clampStageX(c.caster.pos[0] + c.forward[0] * (1.8 + (caught.length - 1) * 0.65)), Math.max(1.5, c.caster.pos[1] + 0.5), 0], 500)
+          }
+        },
+        onTick(c) {
+          if (c.phase === 'recovery') return
+          c.setInvulnerable(140)
+          if (c.phase !== 'active') return
+
+          const caughtIds = (c.scratch.caught ?? []) as FighterId[]
+          if (c.scratch.stage === 'catch') {
+            if (c.phaseMs < 260) {
+              c.setLocalVelocity(0, 0.2, 22)
+              trail(c, 32, k.ult.color, 220)
+              c.strike({ offset: [0, 0.2, 1.0], radius: 2.6 })
+              const living = c.enemies()
+              caughtIds.forEach((id, idx) => {
+                const t = living.find((e) => e.id === id)
+                if (t) c.holdTarget(t, [clampStageX(c.caster.pos[0] + c.forward[0] * (1.8 + idx * 0.65)), Math.max(1.5, c.caster.pos[1] + 0.5), 0], 500)
+              })
+              return
+            }
+
+            const living = c.enemies()
+            const caughtTargets = caughtIds.map((id) => living.find((e) => e.id === id)).filter((e): e is FighterState => !!e)
+            if (caughtTargets.length === 0) {
+              c.setVelocity(c.forward[0] * 4, 0, 0)
+              c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#94a3b8', ttl: 280, radius: 1.8, plane: 'vertical' })
+              c.fx({ kind: 'text', pos: [c.caster.pos[0], c.caster.pos[1] + 1.4, 0], color: '#cbd5e1', ttl: 600, text: 'MISS' })
+              c.endActive()
+              return
+            }
+
+            const ax = clampStageX(c.caster.pos[0] + c.forward[0] * 1.2)
+            const ay = Math.max(2.2, c.caster.pos[1] + 0.6)
+            c.scratch.anchor = [ax, ay, 0]
+            c.scratch.stage = 'combo'
+            c.scratch.comboMs = 0
+            c.scratch.hitTimer = 0
+            c.scratch.step = 0
+            caughtTargets.forEach((t, idx) => {
+              const tx = clampStageX(ax + (idx - (caughtTargets.length - 1) / 2) * 0.95)
+              c.holdTarget(t, [tx, ay, 0], 520)
+            })
+            const model = KIT_SUMMONS[p]
+            if (model) c.fx({ kind: 'summon', model, pos: [ax, ay + 0.8, 0], color: k.ult.color, ttl: 1200, size: 1.45, dir: c.forward[0] })
+            c.triggerUltCutin(caughtTargets.length)
+            return
+          }
+
+          if (c.scratch.stage === 'combo') {
+            c.scratch.comboMs = (c.scratch.comboMs ?? 0) + c.dt * 1000
+            const living = c.enemies()
+            const targets = caughtIds.map((id) => living.find((e) => e.id === id)).filter((e): e is FighterState => !!e)
+            if (targets.length === 0) { c.endActive(); return }
+
+            const [ax, ay] = c.scratch.anchor as Vec3
+            const slotPos = (idx: number): Vec3 => [clampStageX(ax + (idx - (targets.length - 1) / 2) * 0.95), ay, 0]
+
+            if (c.scratch.comboMs < 780) {
+              targets.forEach((t, idx) => c.holdTarget(t, slotPos(idx), 420))
+              c.scratch.hitTimer = (c.scratch.hitTimer ?? 0) - c.dt * 1000
+              if (c.scratch.hitTimer <= 0) {
+                c.scratch.hitTimer = 150
+                const step = (c.scratch.step = (c.scratch.step ?? 0) + 1)
+                const primary = targets[step % targets.length]
+                const side = step % 2 === 0 ? 1.55 : -1.55
+                c.teleport([clampStageX(primary.pos[0] + side), primary.pos[1] + (step % 3) * 0.25, 0])
+                c.caster.facing[0] = side > 0 ? -1 : 1
+
+                targets.forEach((t, idx) => {
+                  if (k.ult.kind === 'omnislash') {
+                    c.fx({ kind: 'slash', pos: [t.pos[0], t.pos[1] + 0.15, 0], yaw: yawOf(c), plane: 'horizontal', tilt: (Math.random() - 0.5) * 1.6, flip: step % 2 === 0, color: k.ult.color, ttl: 240, radius: 2.8 })
+                  } else if (p === 'bakugo') {
+                    c.fx({ kind: 'ring', pos: [t.pos[0], t.pos[1] + 0.15, 0], color: '#fb923c', ttl: 240, radius: 2.7 })
+                    c.fx({ kind: 'burst', pos: [t.pos[0], t.pos[1] + 0.15, 0], color: '#fde047', ttl: 220, count: 16, speed: 8, size: 0.18 })
+                  } else {
+                    c.fx({ kind: 'ring', pos: [t.pos[0], t.pos[1] + 0.15, 0], color: k.ult.color, ttl: 240, radius: 2.3, plane: 'vertical' })
+                    c.fx({ kind: 'burst', pos: [t.pos[0], t.pos[1] + 0.15, 0], color: '#ffffff', ttl: 220, count: 14, speed: 7, size: 0.18 })
+                  }
+                  c.hitTarget(t, { damage: 6.5, kb: { dir: [0, 0.2, 0.15], base: 0.8, scaling: 0.1, hitstunMs: 420 } })
+                  c.holdTarget(t, slotPos(idx), 420)
+                })
+                c.shake(0.38)
+              }
+              return
+            }
+
+            if (!c.scratch.finished) {
+              c.scratch.finished = true
+              for (const t of targets) {
+                const fxColor = p === 'bakugo' ? '#f97316' : k.ult.color
+                c.fx({ kind: 'ring', pos: [t.pos[0], t.pos[1] + 0.2, 0], color: '#ffffff', ttl: 540, radius: 4.8, plane: 'vertical' })
+                c.fx({ kind: 'ring', pos: [t.pos[0], t.pos[1] + 0.2, 0], color: fxColor, ttl: 600, radius: 5.6 })
+                c.fx({ kind: 'pillar', pos: [t.pos[0], t.pos[1] - 0.5, 0], color: fxColor, ttl: 620, radius: 3.0 })
+                c.fx({ kind: 'burst', pos: [t.pos[0], t.pos[1] + 0.2, 0], color: fxColor, ttl: 720, count: 48, speed: 14, size: 0.25 })
+                if (k.ult.kind === 'omnislash') {
+                  c.fx({ kind: 'slash', pos: [t.pos[0], t.pos[1] + 0.2, 0], yaw: yawOf(c), plane: 'vertical', tilt: 0.3, color: '#ffffff', ttl: 420, radius: 4.6 })
+                }
+                c.hitTarget(t, { damage: 18, kb: { dir: [0, 0.68, 1], base: 27, scaling: 19, hitstunMs: 1400 } })
+              }
+              c.shake(1.35)
+              c.endActive()
+            }
+          }
+        },
+        onEnd(c) { c.setGravityScale(1) },
+      },
+    })
+    return
+  }
+
+  // 第二類大招（全場彈幕／領域型）：發動瞬間進特寫並直接向場地傾瀉全場彈幕、光束或天降轟炸
   const isRadialUlt = k.ult.kind === 'burst' || k.ult.kind === 'ghostSpin' || k.ult.kind === 'timestop'
   reg({
-    id: `${p}.ult`, name: k.ult.name, energyCost: 0, requiresUlt: true,
-    startupMs: 520, activeMs: k.ult.kind === 'omnislash' || k.ult.kind === 'rush' || k.ult.kind === 'barrage' ? 1150 : 1000, recoveryMs: 400,
+    id: `${p}.ult`, name: k.ult.name, energyCost: 0, requiresUlt: true, ultStyle: 'barrage',
+    startupMs: 520, activeMs: k.ult.kind === 'barrage' ? 1150 : 1000, recoveryMs: 400,
     hitbox: { offset: [0, 0.2, isRadialUlt ? 0 : 0.9], radius: isRadialUlt ? 4.8 : 2.3 },
-    damage: k.ult.kind === 'omnislash' ? 11.5 : k.ult.kind === 'barrage' ? 7 : 22, // 瞬移連斬每刀 7→11.5（約 5～6 刀，原本總傷害太低、而且還會被重複招式衰減吃掉）
+    damage: k.ult.kind === 'barrage' ? 7 : 22,
     knockback: { dir: [0, 0.65, 1], base: 25, scaling: 18, radial: isRadialUlt, hitstunMs: 1350 },
     hooks: {
       onStart(c) {
@@ -1113,41 +1328,6 @@ function registerKit(k: KitSpec) {
               c.spawnProjectile({ pos: [x, 13.2, 0], vel: [(Math.random() - 0.5) * 3, -21, 0], radius: 0.62, ttlMs: 1500, color: k.ult.color, gravity: -14, explodeRadius: 2.5 })
             }
           }
-        } else if (k.ult.kind === 'omnislash') {
-          // 大亂鬥超究武神霸斬式：瞬移圍繞最近敵人多段斬擊＋最終擊飛
-          c.scratch.sl = (c.scratch.sl ?? 0) - c.dt * 1000
-          if (c.scratch.sl <= 0) {
-            c.scratch.sl = 210
-            c.scratch.step = (c.scratch.step ?? 0) + 1
-            const tgt = c.nearestEnemy()
-            if (tgt) {
-              const side = c.scratch.step % 2 === 0 ? 1.5 : -1.5
-              c.teleport([clampStageX(tgt.pos[0] + side), tgt.pos[1] + (c.scratch.step % 3) * 0.45, 0])
-              c.caster.facing[0] = side > 0 ? -1 : 1
-            } else {
-              c.setLocalVelocity(0, 0.5, 16)
-            }
-            slash(c, k.ult.color, { r: 2.8, tilt: (Math.random() - 0.5) * 1.4, flip: c.scratch.step % 2 === 0, ttl: 260 })
-            // 每一刀都要能再次命中同一人：前幾刀低擊退＋短硬直把人留在原地連斬，最後一刀才大擊飛
-            const fin = c.phaseMs >= 850
-            const ud = getSkill(`${p}.ult`)
-            if (ud) ud.knockback = fin ? { dir: [0, 0.65, 1], base: 25, scaling: 18, hitstunMs: 1350 } : { dir: [0, 0.25, 0.2], base: 2.5, scaling: 0.5, hitstunMs: 260 }
-            c.resetHits()
-            c.strike({ offset: [0, 0.2, 0.3], radius: 3.0 })
-            c.shake(fin ? 0.8 : 0.35)
-          }
-        } else if (k.ult.kind === 'rush') {
-          // 高速衝線／神速暗殺：在場地左右來回高速突進＋殘影
-          trail(c, 32, k.ult.color, 260)
-          c.scratch.ru = (c.scratch.ru ?? 0) - c.dt * 1000
-          if (c.scratch.ru <= 0) {
-            c.scratch.ru = 240
-            c.scratch.dir = -(c.scratch.dir ?? -c.forward[0])
-            c.caster.facing[0] = c.scratch.dir
-            c.setVelocity(c.scratch.dir * 26, 1.5, 0)
-            c.fx({ kind: 'ring', pos: [...c.caster.pos], color: k.ult.color, ttl: 260, radius: 2.2, plane: 'vertical' })
-            c.strike({ offset: [0, 0.2, 0.5], radius: 2.3 })
-          }
         } else if (k.ult.kind === 'barrage') {
           // 全彈發射：雙連發扇形高爆導彈＋終結雷射光束
           c.scratch.ba = (c.scratch.ba ?? 0) - c.dt * 1000
@@ -1176,30 +1356,6 @@ function registerKit(k: KitSpec) {
             c.strike({ offset: [0, 0.2, 0], radius: 5.5 })
             c.shake(0.25)
           }
-        } else if (p === 'bakugo') {
-          // 爆豪榴彈砲撞擊（Howitzer Impact）：空中高速旋轉火焰龍捲風 → 俯衝核爆！
-          trail(c, 28, '#f97316', 240)
-          if (c.phaseMs < 620) {
-            const ang = c.phaseMs * 0.024
-            c.setVelocity(Math.cos(ang) * 7 + c.forward[0] * 5, 5.5 + Math.sin(ang) * 2.5, 0)
-            c.scratch.bk = (c.scratch.bk ?? 0) - c.dt * 1000
-            if (c.scratch.bk <= 0) {
-              c.scratch.bk = 95
-              c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#fb923c', ttl: 240, radius: 2.8 })
-              c.fx({ kind: 'burst', pos: [...c.caster.pos], color: '#fde047', ttl: 220, count: 14, speed: 7, size: 0.18 })
-              c.strike({ offset: [0, 0.2, 0], radius: 3.2 })
-            }
-          } else if (!c.scratch.howitzerBoom) {
-            c.scratch.howitzerBoom = true
-            c.setGravityScale(1)
-            c.setVelocity(c.forward[0] * 14, -22, 0)
-            c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#ef4444', ttl: 620, radius: 6.2 })
-            c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#fde047', ttl: 540, radius: 5.2, plane: 'vertical' })
-            c.fx({ kind: 'pillar', pos: [...c.caster.pos], color: '#f97316', ttl: 640, radius: 3.2 })
-            c.fx({ kind: 'burst', pos: [...c.caster.pos], color: '#f97316', ttl: 760, count: 80, speed: 15, size: 0.28 })
-            c.strike({ offset: [0, 0, 0], radius: 5.8 })
-            c.shake(1.4)
-          }
         } else if (k.ult.kind === 'dragonBreath') {
           // 九霄雷炎吐息：斜向火球掃射＋落雷
           c.scratch.dr = (c.scratch.dr ?? 0) - c.dt * 1000
@@ -1219,20 +1375,36 @@ function registerKit(k: KitSpec) {
             c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#fde047', ttl: 280, radius: 4.5 })
             c.strike({ offset: [0, 0.2, 0], radius: 4.8 })
           }
+        } else if (k.ult.kind === 'train') {
+          // 星穹列車星軌火花＋持續震動
+          if (c.phaseMs < 950) {
+            c.scratch.trT = (c.scratch.trT ?? 0) - c.dt * 1000
+            if (c.scratch.trT <= 0) {
+              c.scratch.trT = 95
+              const dist = -3 + (c.phaseMs / 1350) * 34
+              c.fx({ kind: 'burst', pos: at(c, 0.25, dist), color: '#fde047', ttl: 260, count: 10, speed: 6, size: 0.18 })
+              c.fx({ kind: 'ring', pos: at(c, 0.5, dist + 2), color: '#38bdf8', ttl: 220, radius: 1.6, plane: 'vertical' })
+              c.shake(0.28)
+            }
+          }
         } else if (k.ult.kind === 'burst') {
-          // 蓄力爆發型大招（綠谷／流螢／苦力怕／炸彈人等）：先聚能多段震波，再引爆 5.6m 終極大爆炸！
-          if (c.phaseMs < 560) {
+          // 場地彈幕爆發型大招（米諾／黑炸彈／苦力怕／藍寶石等）：蓄能震波同時向全場放射彈幕，最後引爆 5.6m 終極大爆炸！
+          if (c.phaseMs < 650) {
             c.scratch.bu = (c.scratch.bu ?? 0) - c.dt * 1000
             if (c.scratch.bu <= 0) {
-              c.scratch.bu = 120
+              c.scratch.bu = 130
               c.fx({ kind: 'ring', pos: [...c.caster.pos], color: k.ult.color, ttl: 240, radius: 2.8, plane: 'vertical' })
               c.fx({ kind: 'burst', pos: [...c.caster.pos], color: '#ffffff', ttl: 220, count: 14, speed: 6, size: 0.18 })
+              for (const dir of [-1, 0, 1]) {
+                const vx = dir === 0 ? c.forward[0] * 18 : dir * (16 + Math.random() * 5)
+                const vy = dir === 0 ? 7 + Math.random() * 4 : (Math.random() - 0.25) * 9
+                c.spawnProjectile({ pos: [c.caster.pos[0], c.caster.pos[1] + 0.5, 0], vel: [vx, vy, 0], radius: 0.52, ttlMs: 1200, color: k.ult.color, explodeRadius: 2.1, dmgMult: 0.35, kbMult: 0.55 })
+              }
               c.strike({ offset: [0, 0.2, 0], radius: 3.4 })
               c.shake(0.35)
             }
           } else if (!c.scratch.burstFinisher) {
             c.scratch.burstFinisher = true
-            if (p === 'deku' || p === 'firefly') c.setLocalVelocity(0, 2, 16)
             if (p === 'mino') {
               for (const yOff of [-0.6, 0.2, 1.0, 1.8]) {
                 c.spawnProjectile({ pos: [c.caster.pos[0], c.caster.pos[1] + yOff, 0], vel: [c.forward[0] * 26, 0, 0], radius: 0.55, ttlMs: 1200, color: '#22d3ee', pierce: true })
@@ -1254,9 +1426,7 @@ function registerKit(k: KitSpec) {
         }
       },
       onActive(c) {
-        if (p === 'bakugo') {
-          c.setVelocity(c.forward[0] * 3, 7.5, 0)
-        } else if (p === 'ichi') {
+        if (p === 'ichi') {
           c.fx({ kind: 'summon', model: 'thunderFox', pos: at(c, 0.8, 1.2), color: '#facc15', ttl: 1200, size: 1.25, dir: c.forward[0] })
           c.fx({ kind: 'summon', model: 'iceShark', pos: at(c, -0.4, 2.2), color: '#38bdf8', ttl: 1200, size: 1.25, dir: c.forward[0] })
           c.fx({ kind: 'summon', model: 'baku', pos: at(c, 0.2, 0.6), color: '#a855f7', ttl: 1200, size: 1.25, dir: -c.forward[0] })
@@ -1267,9 +1437,9 @@ function registerKit(k: KitSpec) {
           c.spawnProjectile({ pos: at(c, 0.3, 1.2), vel: [c.forward[0] * 20, 0, 0], radius: 1.85, ttlMs: 1600, color: '#a855f7', pierce: true, maxRange: 28 })
           c.fx({ kind: 'summon', model: 'hollow', pos: at(c, 0.3, 1.2), color: '#a855f7', ttl: 1350, size: 1.85, dir: c.forward[0] })
         } else if (k.ult.kind === 'train') {
-          // 星穹列車全速撞擊：巨型貫穿列車投射物
-          c.spawnProjectile({ pos: at(c, 0.5, 1.4), vel: [c.forward[0] * 24, 0, 0], radius: 1.9, ttlMs: 1600, color: '#facc15', pierce: true, maxRange: 32 })
-          c.fx({ kind: 'summon', model: 'train', pos: at(c, 0.6, 1.4), color: '#facc15', ttl: 1300, size: 1.65, dir: c.forward[0] })
+          // 星穹列車全速撞擊：巨型貫穿列車投射物＋星穹列車 3D 模型（含車頭與客車廂）
+          c.spawnProjectile({ pos: at(c, 0.5, 1.4), vel: [c.forward[0] * 25, 0, 0], radius: 1.9, ttlMs: 1350, color: '#facc15', pierce: true, maxRange: 34 })
+          c.fx({ kind: 'summon', model: 'train', pos: at(c, 0.7, 0.6), color: '#facc15', ttl: 1350, size: 1.25, dir: c.forward[0] })
         } else if (k.ult.kind === 'ghostSpin') {
           // 安神秘法：大範圍橫掃＋向四面八方飛出會爆炸的 Boo Tao 鬼火
           for (const vx of [-11, -5, 5, 11]) {
@@ -1401,18 +1571,18 @@ const KITS: KitSpec[] = [
     tilts: ['風刃橫斬', '岩劍上挑', '雷閃下切'],
     s1: { name: '風渦劍氣彈', projColor: '#34d399', speed: 20 },
     side: '雷極瞬閃突進', up: '風場上升氣流！', down: '荒星墜落重砸',
-    s2: { name: '草元素超綻放領域', kind: 'zone', color: '#4ade80' },
+    s2: { name: '呼喚派蒙！「最好的夥伴」星輝援護', kind: 'zone', color: '#4ade80' },
     smashes: ['七元素共鳴斬', '荒星沖天破', '千岩震地'],
     ult: { name: '元素爆發「星命定數・萬星墜落」！', kind: 'rain', color: '#fde047' },
   },
   {
-    p: 'miyabi', color: '#22d3ee', a1: '風花・無尾居合', a2: '霜月・三段拔刀',
-    tilts: ['寒霜橫斬', '對空居合', '冰焰下切'],
-    s1: { name: '花弁・冰焰妖狐斬波', projColor: '#22d3ee', pierce: true, speed: 24 },
-    side: '踏雪・極速納刀閃', up: '霜月・飛燕升空', down: '冰雪無聲・冰裂斬',
-    s2: { name: '我心如明鏡・霜落結界爆', kind: 'ring', color: '#22d3ee' },
-    smashes: ['霜月三段蓄力斬', '狐火沖天拔刀', '絕對零度震'],
-    ult: { name: '終結技「殘雪・惡即斬」！', kind: 'omnislash', color: '#38bdf8' },
+    p: 'miyabi', color: '#22d3ee', a1: '普通攻擊：風花', a2: '普通攻擊：霜月',
+    tilts: ['風花・橫斬', '風花・對空居合', '風花・烈霜下切'],
+    s1: { name: '強化特殊技：飛雪', projColor: '#22d3ee', pierce: true, speed: 25 },
+    side: '水鳥・花信風', up: '連攜技：春臨', down: '招架支援：花筏',
+    s2: { name: '霜月架勢・三段拔刀', kind: 'ring', color: '#22d3ee' },
+    smashes: ['霜月・三段蓄力斬', '寒炎・沖天拔刀', '霜灼・破'],
+    ult: { name: '終結技「名殘雪」！', kind: 'omnislash', color: '#38bdf8' },
   },
   {
     p: 'rover', color: '#facc15', a1: '衍射迅刀斬', a2: '共鳴解放連擊',
@@ -1448,7 +1618,7 @@ const KITS: KitSpec[] = [
     side: '打工衝刺・全速趕場！', up: '偶像飛躍高音跳', down: '閃耀金幣墜地衝',
     s2: { name: '黃色大爆炸應援區', kind: 'zone', color: '#facc15' },
     smashes: ['世界第一可愛重擊！', '黃金麥克風上鉤', '大豐收震地拍'],
-    ult: { name: '「世界第一可愛的我！」黃金星雨 LIVE！', kind: 'rain', color: '#fde047' },
+    ult: { name: '《自己肯定感爆上げ↑↑しゅきしゅきソング》（自我肯定感爆棚↑↑超愛超愛之歌）', kind: 'rain', color: '#f472b6' },
   },
   {
     p: 'hutao', color: '#ef4444', a1: '往生堂秘傳槍法', a2: '蝶引來生火炎掃',
@@ -1606,7 +1776,7 @@ function addSummonFx(id: string, model: 'cageSpider' | 'mushroom', color: string
 addSummonFx('ichi.up', 'cageSpider', '#64748b', 0.3, 0.9, 0.9)
 addSummonFx('ichi.down', 'mushroom', '#86efac', 2.4, 0.9, 1.0)
 
-// 笛絲卡菈絲：荷葉裙巨像與星芒聖劍
+// 黛絲卡菈思：荷葉裙巨像與星芒聖劍
 {
   const wrap = (id: string, fn: (c: SkillContext) => void, hook: 'onActive' | 'onStart' = 'onActive') => {
     const d = getSkill(id)
@@ -1650,7 +1820,7 @@ addSummonFx('ichi.down', 'mushroom', '#86efac', 2.4, 0.9, 1.0)
   })
 }
 
-// 笛絲卡菈絲：Iskandar 模式中（魔力滿 100 後 8 秒），每次施放特招都再追加一道 Iskandar 的貫穿光束
+// 黛絲卡菈思：Iskandar 模式中（魔力滿 100 後 8 秒），每次施放特招都再追加一道 Iskandar 的貫穿光束
 {
   let lastCall = 0
   const callIskandar = (c: SkillContext) => {
@@ -1673,7 +1843,7 @@ addSummonFx('ichi.down', 'mushroom', '#86efac', 2.4, 0.9, 1.0)
   }
 }
 
-// 笛絲卡菈絲：飛鱝（上特招，載著她向上飛）與爆蛸「幾」（下特招，投下會爆炸的炸彈章魚）
+// 黛絲卡菈思：飛鱝（上特招，載著她向上飛）與爆蛸「幾」（下特招，投下會爆炸的炸彈章魚）
 {
   const wrapA = (id: string, fn: (c: SkillContext) => void) => {
     const d = getSkill(id)
@@ -1683,7 +1853,7 @@ addSummonFx('ichi.down', 'mushroom', '#86efac', 2.4, 0.9, 1.0)
   }
 }
 
-// 笛絲卡菈絲：籠龜（技能2，把敵人關進竹籠、長硬直，但可被掙脫）與綱龍（大招）
+// 黛絲卡菈思：籠龜（技能2，把敵人關進竹籠、長硬直，但可被掙脫）與綱龍（大招）
 {
   const wrapA = (id: string, hook: 'onActive' | 'onStart', fn: (c: SkillContext) => void) => {
     const d = getSkill(id)
@@ -1693,11 +1863,6 @@ addSummonFx('ichi.down', 'mushroom', '#86efac', 2.4, 0.9, 1.0)
   }
   const s2 = getSkill('desscaras.s2')
   if (s2 && s2.knockback) s2.knockback = { ...s2.knockback, dir: [0, 0.15, 0.2], base: 2, scaling: 1, hitstunMs: 900 }
-  wrapA('desscaras.s2', 'onActive', (c) => {
-    c.fx({ kind: 'summon', model: 'tortle', pos: at(c, 1.6, 1.6), color: '#d6c9a3', ttl: 1000, size: 1.2, dir: c.forward[0] })
-    c.fx({ kind: 'ring', pos: at(c, 0.8, 1.6), color: '#d6c9a3', ttl: 400, radius: 2.0 })
-    c.strike({ offset: [0, 0.6, 1.6], radius: 2.1 })
-  })
   wrapA('desscaras.ult', 'onStart', (c) => {
     c.fx({ kind: 'summon', model: 'yatsukami', pos: at(c, 1.4, -5), color: '#f5f5f4', ttl: 1300, size: 1.8, dir: c.forward[0] })
     c.fx({ kind: 'summon', model: 'yatsukami', pos: at(c, 2.4, 5), color: '#f5f5f4', ttl: 1300, size: 1.8, dir: -c.forward[0] })
@@ -1705,7 +1870,7 @@ addSummonFx('ichi.down', 'mushroom', '#86efac', 2.4, 0.9, 1.0)
   })
 }
 
-// 笛絲卡菈絲（最終版魔法配置）
+// 黛絲卡菈思（最終版魔法配置）
 //  側特招＝綱龍 Yatsukami（長長的繩龍伸出去咬對手，可用搖桿控制方向）
 //  下特招＝象鐘 Dingdong（巨鐘向下蓋，蓋到地面產生衝擊波，被蓋到的人 1 秒無法動）
 //  前重擊＝拉茲德 Lazud（貫穿衝）、下重擊＝爆蛸 Kizashi（炸彈章魚）
@@ -1717,7 +1882,7 @@ addSummonFx('ichi.down', 'mushroom', '#86efac', 2.4, 0.9, 1.0)
     d.hooks = { ...d.hooks, onActive: (c: SkillContext) => { fn(c); prev?.(c) } }
   }
   const side = getSkill('desscaras.side')
-  if (side) side.name = '綱龍之魔法「八神」（可操控）'
+  if (side) { side.name = '綱龍之魔法「八神」（可蓄力：蓄越久龍伸越長、越痛）'; side.charge = { maxMs: 900, knockbackMult: [1, 1.5], damageMult: [1, 1.8] } }
   // 綱龍：在場外（離開地面或超出場邊）使用時，繩龍會伸長鉤住場邊並把她拉回場上（回場手段）
   {
     const d2 = getSkill('desscaras.side')
@@ -1728,16 +1893,19 @@ addSummonFx('ichi.down', 'mushroom', '#86efac', 2.4, 0.9, 1.0)
       d2.hooks = {
         ...d2.hooks,
         onActive(c: SkillContext) {
-          const st = useGameStore.getState()
-          const hx = resolveStage(st.stageId, st.stageForm).half.x
-          const side = pickHookSide(c)
-          const ledge: Vec3 = [side * hx, 0.25, 0]
+          const ld = nearestLedge(c, pickHookSide(c))
+          const side = ld.side
+          c.scratch.ledgeX = ld.x
+          const ledge: Vec3 = [ld.x, 0.25, 0]
           const dx = ledge[0] - c.caster.pos[0], dy = ledge[1] - c.caster.pos[1]
           const dist = Math.hypot(dx, dy)
           c.scratch.hooked = false
-          if (dist <= HOOK_MAX && (Math.abs(c.caster.pos[0]) > hx - 1.5 || c.caster.pos[1] < 0.6)) {
+          // 綱龍是攻擊技（朝面向發射）：只有「在空中、而且高度低於邊緣」才自動鉤邊回場；站在地上或高於邊緣時一律朝面向打人
+          // 鉤邊的龍也依長度扣血：要伸到邊緣的距離 × 每格消耗；生命值不夠就不鉤，改成朝面向發射
+          if (dist <= HOOK_MAX && !c.caster.grounded && c.caster.pos[1] < 0.6 && magicHpOf(c.caster.id, 'desscaras.side') >= dist * DRAGON_COST_PER_UNIT) {
+            magicSpendLen(c.caster.id, 'desscaras.side', dist)
             c.scratch.hooked = true
-            c.scratch.dest = [side * (hx - 0.9), 1.05, 0]
+            c.scratch.dest = [ld.x - side * 0.9, 1.05, 0]
             c.scratch.side = side
             // 綱龍咬住推桿方向那一側的場邊，身體從場邊拉直到本人身上（不擺盪）；再按一次特招／跳躍＝把自己拉到邊緣變成抓邊
             c.fx({ kind: 'summon', model: 'yatsuHook', pos: [ledge[0], ledge[1] + 0.1, 0], color: '#f5f5f4', ttl: 520, size: 1, dir: side, yaw: Math.atan2(-dy, -dx) + Math.PI, length: dist })
@@ -1746,8 +1914,8 @@ addSummonFx('ichi.down', 'mushroom', '#86efac', 2.4, 0.9, 1.0)
             c.setVelocity(0, 1.5, 0)
             return
           }
-          c.fx({ kind: 'summon', model: 'yatsukami', pos: at(c, 0.6, -0.4), color: '#f5f5f4', ttl: 500, size: 0.8, dir: c.forward[0] })
-          c.spawnProjectile({ pos: at(c, 0.5, 1.0), vel: [c.forward[0] * 26, 0, 0], radius: 0.65, ttlMs: 2200, color: '#f5f5f4', steerable: 9, maxRange: 36 })
+          // 身體由投射物（龍頭）畫面自己接到施放者身上（會伸縮），不再另外放一條固定的龍
+          c.spawnProjectile({ pos: at(c, 0.5, 1.0), vel: [c.forward[0] * 78, 0, 0], radius: 0.65, ttlMs: 900, color: '#f5f5f4', steerable: 9, maxRange: 6 + 8 * c.chargeRatio }) // 蓄力越久龍伸越長（6～14 格）
           prevA?.(c)
         },
         onTick(c: SkillContext) {
@@ -1805,7 +1973,7 @@ addSummonFx('ichi.down', 'mushroom', '#86efac', 2.4, 0.9, 1.0)
   })
 }
 
-// 笛絲卡菈絲：技能2 = 籠龜（把前方敵人關住）。Iskandar 模式中，技能2（長按特招）改成 Iskandar 的大絕「射落・十字星孔」：
+// 黛絲卡菈思：技能2 = 籠龜（把前方敵人關住）。Iskandar 模式中，技能2（長按特招）改成 Iskandar 的大絕「射落・十字星孔」：
 // 非常痛的貫穿重擊，但會消耗掉全部魔力 → Iskandar 立刻消失，要重新等魔力滿
 {
   const d = getSkill('desscaras.s2')
@@ -1813,22 +1981,33 @@ addSummonFx('ichi.down', 'mushroom', '#86efac', 2.4, 0.9, 1.0)
     // 原本的 s2 是「召喚領域」型（沒有判定），這裡補上籠龜的判定：前方範圍，擊退很小、長硬直
     d.hitbox = { offset: [0, 0.6, 1.6], radius: 2.1, manual: true }
     d.damage = 4
-    const CAGE_KB = { dir: [0, 0.15, 0.2] as [number, number, number], base: 2, scaling: 1, hitstunMs: 900 }
-    const HEAVY_KB = { dir: [0.75, 0.45, 0] as [number, number, number], base: 16, scaling: 17 }
-    d.knockback = CAGE_KB
-    const restore = () => { d.knockback = CAGE_KB; d.damage = 4 }
-    const tortle = d.hooks?.onActive
-    const tortleStart = d.hooks?.onStart
+    // knockback.dir 是角色本地座標 [側向Z, 向上Y, 向前X]：原本誤寫成 [0.7, 0.5, 0] 導致向前分量為 0、敵人只會垂直往上飛
+    const DRAGON_KB = { dir: [0, 0.35, 0.9] as [number, number, number], base: 13, scaling: 14 } // 沒有 Iskandar 時：綱龍重擊
+    const HEAVY_KB = { dir: [0, 0.32, 0.95] as [number, number, number], base: 16, scaling: 17 }
+    d.knockback = DRAGON_KB
+    d.damage = 15
+    d.charge = { maxMs: 800, knockbackMult: [1, 1.5], damageMult: [1, 1.7] } // 長按特招後繼續按住＝蓄力：龍伸越長、越痛
+    const restore = () => { d.knockback = DRAGON_KB; d.damage = 15 }
     d.hooks = {
       ...d.hooks,
       onStart(c: SkillContext) {
         restore()
         const m = getMechanic(c.caster.id)
         c.scratch.isk = !!(m && m.activeMs > 0)
-        if (!c.scratch.isk) tortleStart?.(c)
       },
       onActive(c: SkillContext) {
-        if (!c.scratch.isk) { tortle?.(c); return }
+        if (!c.scratch.isk) {
+          // 沒有 Iskandar：叫出綱龍打一記重擊（伸縮型：龍頭伸出去再縮回來，比平常打人的綱龍更大、金色，特效不同）
+          c.shake(0.7)
+          const L = 6 + 8 * c.chargeRatio // 蓄力越久龍伸越長（6～14 格）
+          c.fx({ kind: 'summon', model: 'yatsuLunge', pos: at(c, 0.9, 0.1), color: '#fde047', ttl: 700, size: 1.5, dir: c.forward[0], length: L / 1.5 }) // 伸縮型：龍頭伸出去再縮回來
+          c.fx({ kind: 'beam', pos: at(c, 1.0, 0.3), yaw: yawOf(c), length: L + 1, radius: 1.1, color: '#fde047', ttl: 380 })
+          c.fx({ kind: 'beam', pos: at(c, 1.0, 0.3), yaw: yawOf(c), length: L + 1, radius: 0.45, color: '#ffffff', ttl: 480 })
+          c.fx({ kind: 'ring', pos: at(c, 1.0, L * 0.55), color: '#fde047', ttl: 420, radius: 2.6 })
+          c.fx({ kind: 'burst', pos: at(c, 1.0, L * 0.65), color: '#fef08a', ttl: 460, count: 26, speed: 8, size: 0.2 })
+          c.strike({ offset: [0, 0.9, 0.3], radius: 1.5, length: L })
+          return
+        }
         d.knockback = HEAVY_KB
         d.damage = 22
         c.shake(1.0)
@@ -1841,11 +2020,11 @@ addSummonFx('ichi.down', 'mushroom', '#86efac', 2.4, 0.9, 1.0)
       },
       onEnd() { restore() },
     }
-    d.name = '籠龜之魔法「托塔魯」／Iskandar・射落'
+    d.name = '綱龍之魔法「八神」・蓄力重擊／Iskandar・射落'
   }
 }
 
-// 笛絲卡菈絲：上+特招 = 把籠龜往下丟（把下方的敵人關住，長硬直、可掙脫），自己則向上飛起
+// 黛絲卡菈思：上+特招 = 把籠龜往下丟（把下方的敵人關住，長硬直、可掙脫），自己則向上飛起
 {
   const d = getSkill('desscaras.up')
   if (d) {
@@ -1874,21 +2053,24 @@ addSummonFx('ichi.down', 'mushroom', '#86efac', 2.4, 0.9, 1.0)
       ...d.hooks,
       onActive(c: SkillContext) {
         const st = useGameStore.getState()
-        const hx = resolveStage(st.stageId, st.stageForm).half.x
-        const side = pickHookSide(c)
-        const ledge: Vec3 = [side * hx, 0.25, 0]
+        void st
+        const ld = nearestLedge(c, pickHookSide(c))
+        const side = ld.side
+        c.scratch.ledgeX = ld.x
+        const ledge: Vec3 = [ld.x, 0.25, 0]
         const dx = ledge[0] - c.caster.pos[0], dy = ledge[1] - c.caster.pos[1]
         const dist = Math.hypot(dx, dy)
         c.scratch.hooked = false
-        if (dist <= HOOK_MAX && (Math.abs(c.caster.pos[0]) > hx - 1.5 || c.caster.pos[1] < 0.6)) {
+        // 只有「在空中、而且高度低於邊緣」才自動用蜘蛛絲勾邊回場；站在地上或比邊緣高時不自動勾邊
+        if (dist <= HOOK_MAX && !c.caster.grounded && c.caster.pos[1] < 0.6) {
           // 蜘蛛絲勾住場邊，像 Nona 一樣垂著盪（單擺）；再按一次特招／跳躍＝把自己拉到邊緣變成抓邊
           c.scratch.hooked = true
           c.scratch.side = side
-          const ax = side * (hx - 0.3), ay = 1.2
+          const ax = ld.x - side * 0.3, ay = 1.2
           const rx = c.caster.pos[0] - ax, ry = c.caster.pos[1] - ay
           const L = Math.max(2.4, Math.min(6.5, Math.hypot(rx, ry)))
           c.scratch.pend = { ax, ay, L, th: Math.atan2(rx, -ry), w: 0, t: 0, dot: 0 }
-          const dd = getSkill('ichi.up'); if (dd) dd.activeMs = 1600
+          c.def.activeMs = 3200
           c.fx({ kind: 'summon', model: 'cageSpider', pos: [ledge[0] - side * 1.0, ledge[1] + 0.6, 0], color: '#64748b', ttl: 480, size: 0.9, dir: -side })
           c.fx({ kind: 'ring', pos: [ax, ay, 0], color: '#e2e8f0', ttl: 320, radius: 1.3, plane: 'vertical' })
           c.setGravityScale(0)
@@ -1920,15 +2102,10 @@ function swingTick(c: SkillContext, color: string) {
   P.th += P.w * dt
   const tx = P.ax + Math.sin(P.th) * P.L, ty = P.ay - Math.cos(P.th) * P.L
   c.setVelocity((tx - c.caster.pos[0]) / dt, (ty - c.caster.pos[1]) / dt, 0)
-  P.dot -= dt * 1000
-  if (P.dot <= 0) {
-    P.dot = 40
-    for (let k = 0; k <= 5; k++) c.fx({ kind: 'burst', pos: [P.ax + (c.caster.pos[0] - P.ax) * (k / 5), P.ay + (c.caster.pos[1] - P.ay) * (k / 5), 0], color, ttl: 90, count: 1, speed: 0.5, size: 0.08 })
-  }
+  drawThread(c, c.scratch.ledgeX as number, 0.15, color)
   if ((c.jumpPressed || c.skillPressed) && P.t > 0.08) { snapToLedge(c, c.scratch.side, color); return }
   const inward = -c.scratch.side
-  const swungIn = (P.th * c.scratch.side) < 0
-  if ((swungIn && P.w * c.scratch.side > 0 && P.t > 0.25) || P.t > 1.4) {
+  if (P.t > 3) {
     c.scratch.reeled = true
     c.setGravityScale(1)
     c.setVelocity(inward * 4.5 + Math.sin(P.th) * Math.abs(P.w) * 0.6, 9.5, 0)
@@ -1985,7 +2162,7 @@ function swingTick(c: SkillContext, color: string) {
         c.fx({ kind: 'summon', model: 'bolt', pos: [x, gy - 0.5, 0], color: '#facc15', ttl: 600, size: 1, dir: 3 }) // 雲的位置改成雷狐：狐狸站在那裡放閃電
         c.fx({ kind: 'summon', model: 'thunderFox', pos: [x, gy + 10.9, 0], color: '#facc15', ttl: 620, size: 1.0, dir: c.forward[0], length: 1 })
         c.fx({ kind: 'ring', pos: [x, gy + 10.9, 0], color: '#facc15', ttl: 300, radius: 1.6, plane: 'vertical' })
-        ;(c.scratch.pend ??= []).push({ x, gy, t: 240 })
+          ; (c.scratch.pend ??= []).push({ x, gy, t: 240 })
       },
     }
     d.name = '超越特化「雷狐」落雷'
@@ -1995,17 +2172,42 @@ function swingTick(c: SkillContext, color: string) {
 // ---- 鉤邊回場：搖桿瞄準 + 最大距離
 const HOOK_MAX = 11
 /** 鉤到場邊後「按一下跳躍」：立刻把自己拉到場邊外側並結束技能，下一幀由一般抓邊判定接手。成功回傳 true */
+/** 鉤索的線：從錨點到施放者畫一條細線（每幀重畫，壽命很短） */
+function drawThread(c: SkillContext, ax: number, ay: number, color: string) {
+  const cx = c.caster.pos[0], cy = c.caster.pos[1] + 0.35
+  const dx = cx - ax, dy = cy - ay
+  const len = Math.hypot(dx, dy)
+  if (len < 0.05) return
+  c.fx({ kind: 'beam', thread: true, pos: [ax, ay, 0], yaw: dx >= 0 ? Math.PI / 2 : -Math.PI / 2, tilt: Math.atan2(dy, Math.abs(dx)), length: len, radius: 0.016, color, ttl: 70 })
+}
+/** 實際可抓的場邊（跟 sim 的 tryGrabLedge 同一套：地面區段的左右端點，含缺口場地）；以離施放者最近的為準，aimSide≠0 時優先該側 */
+function nearestLedge(c: SkillContext, aimSide = 0): { x: number; side: number } {
+  const st = useGameStore.getState()
+  const stg = resolveStage(st.stageId, st.stageForm)
+  const edges = groundSegments(stg).flatMap((sg) => [{ x: sg.x0, side: -1 }, { x: sg.x1, side: 1 }])
+  const px = c.caster.pos[0]
+  let best = edges[0] ?? { x: stg.half.x, side: 1 }, bd = 1e9
+  for (const e of edges) {
+    // 只看「從外側靠近」：施放者在該崖緣外側（或離得很近）才算；aimSide 指定時偏好該側
+    const d = Math.abs(px - e.x) + (aimSide && e.side !== aimSide ? 6 : 0) + ((px - e.x) * e.side < -2 ? 8 : 0)
+    if (d < bd) { bd = d; best = e }
+  }
+  return best
+}
 function snapToLedge(c: SkillContext, side: number, color: string): boolean {
   if (!(c.jumpPressed || (c.skillPressed && c.phaseMs > 70)) || c.phase !== 'active') return false
   const st = useGameStore.getState()
-  const lx = resolveStage(st.stageId, st.stageForm).ledgeX
+  void st
+  const lx = c.scratch.ledgeX as number
   c.scratch.reeled = true
   c.setGravityScale(0)
   c.setVelocity(0, 0, 0)
-  c.teleport([side * (lx + 0.5), -0.6, 0])
+  c.teleport([lx + side * 0.5, -0.6, 0])
   c.caster.ledgeCd = 0
   c.caster.vel = [0, 0, 0]
-  c.fx({ kind: 'ring', pos: [side * lx, 0, 0], color, ttl: 320, radius: 1.3, plane: 'vertical' })
+  c.caster.forceLedge = { x: lx, side }
+  c.def.recoveryMs = 0
+  c.fx({ kind: 'ring', pos: [lx, 0, 0], color, ttl: 320, radius: 1.3, plane: 'vertical' })
   c.fx({ kind: 'burst', pos: [...c.caster.pos], color, ttl: 260, count: 12, speed: 5, size: 0.14 })
   c.endActive()
   return true
@@ -2185,6 +2387,9 @@ function pickHookSide(c: SkillContext): number {
 // 居合白禊流：瞬間移動到指定方向，路徑上所有人都會被斬到。覺醒時（座村「雀」覺醒／千礦錦滿）有特殊演出與更痛的傷害。
 const feathers = new Map<string, { pos: Vec3; until: number }>() // 座村留下的黑羽標記（可與之換位）
 const akaStored: Record<string, number> = {} // 千礦「赤」吸收後的解放時限（performance.now 毫秒）
+/** 羽毛是否還有效：剩餘時間必須在 0～7 秒內。重新開局時遊戲時鐘會歸零，上一場留下的羽毛（到期時間遠大於 7 秒後）就視為已失效 */
+const featherLive = (f: { until: number }) => { const left = f.until - runtime.gameMs; return left > 0 && left <= 7000 }
+export const clearFeathers = () => feathers.clear()
 const nowMs = () => runtime.gameMs // 遊戲時鐘：暫停時羽毛／迷霧／雲的秒數不會繼續跑
 /** 千礦「錦」滿／座村「雀」覺醒中，在空中蓄力時給緩降（重力變小、下墜速度上限降低） */
 const isEmpowered = (c: SkillContext) => {
@@ -2284,7 +2489,6 @@ for (const who of ['chihiro', 'samura'] as const) {
           c.fx({ kind: 'burst', pos: [sp[0] + dx * t, sp[1] + dy * t + 0.3, 0], color: '#0f172a', ttl: 900, count: emp ? 14 : 7, speed: 2.5, size: 0.2 })
         }
         feathers.set(c.caster.id, { pos: [sp[0], sp[1], 0], until: nowMs() + 7000 })
-        c.fx({ kind: 'pillar', pos: [sp[0], sp[1], 0], color: '#0f172a', ttl: 7000, radius: 0.3 })
       }
       c.teleport([destX, destY, 0])
       slash(c, emp ? '#ffffff' : col, { r: emp ? 3 : 1.8, ttl: emp ? 360 : 240 })
@@ -2306,17 +2510,15 @@ for (const who of ['chihiro', 'samura'] as const) {
         const f0 = feathers.get(c.caster.id)
         const f = f0 && f0.pos[1] > -8 && Math.abs(f0.pos[0]) < 26 ? f0 : undefined // 羽毛掉到場外／太遠就視為失效，不會把人傳到怪地方
         const here: Vec3 = [c.caster.pos[0], c.caster.pos[1], 0]
-        if (f && f.until > nowMs()) {
+        if (f && featherLive(f)) {
           c.fx({ kind: 'burst', pos: here, color: '#0f172a', ttl: 700, count: 22, speed: 5, size: 0.2 })
           c.teleport([f.pos[0], f.pos[1], 0])
           feathers.set(c.caster.id, { pos: here, until: nowMs() + 7000 }) // 原位置留下新的羽毛，可再換回去
-          c.fx({ kind: 'pillar', pos: here, color: '#0f172a', ttl: 7000, radius: 0.3 })
           c.fx({ kind: 'burst', pos: [f.pos[0], f.pos[1], 0], color: '#0f172a', ttl: 700, count: 22, speed: 5, size: 0.2 })
           c.fx({ kind: 'ring', pos: [f.pos[0], f.pos[1], 0], color: '#f59e0b', ttl: 320, radius: 1.8, plane: 'vertical' })
           c.strike({ offset: [0, 0.1, 0], radius: 1.7 })
         } else {
           feathers.set(c.caster.id, { pos: here, until: nowMs() + 7000 })
-          c.fx({ kind: 'pillar', pos: here, color: '#0f172a', ttl: 7000, radius: 0.3 })
           c.fx({ kind: 'burst', pos: here, color: '#0f172a', ttl: 600, count: 14, speed: 4, size: 0.18 })
         }
       },
@@ -2395,15 +2597,15 @@ for (const who of ['chihiro', 'samura'] as const) {
 /** 給電腦玩家：千礦的「赤」是否已吸收（下一發涅會變紅）／座村目前可換位的黑羽位置 */
 export const akaReady = (id: string): boolean => (akaStored[id] ?? 0) > nowMs()
 /** 目前所有有效的黑羽位置（給 3D 標記顯示用） */
-export const allFeathers = (): Vec3[] => { const out: Vec3[] = []; for (const f of feathers.values()) if (f.until > nowMs()) out.push(f.pos); return out }
+export const allFeathers = (): Vec3[] => { const out: Vec3[] = []; for (const f of feathers.values()) if (featherLive(f)) out.push(f.pos); return out }
 /** 連線同步：座村的黑羽 */
-export const netExportFeathers = () => [...feathers.entries()].filter(([, f]) => f.until > nowMs()).map(([id, f]) => [id, f.pos, Math.round(f.until - nowMs())] as const)
+export const netExportFeathers = () => [...feathers.entries()].filter(([, f]) => featherLive(f)).map(([id, f]) => [id, f.pos, Math.round(f.until - nowMs())] as const)
 export function netImportFeathers(list: any) {
   if (!Array.isArray(list)) return
   feathers.clear()
   for (const [id, pos, remain] of list) feathers.set(id, { pos, until: nowMs() + remain })
 }
-export const featherPos = (id: string): Vec3 | null => { const f = feathers.get(id); return f && f.until > nowMs() ? f.pos : null }
+export const featherPos = (id: string): Vec3 | null => { const f = feathers.get(id); return f && featherLive(f) ? f.pos : null }
 
 // ================================================================ 雙城嚴一（Sojo）：妖刀「刳雲」——鳴（雷）、結（冰）、降（水霧）、雲龍
 // 依原作設定：鳴＝可蓄力的雷電（蓄越久越強，高蓄力會使目標麻痺）；鳴（披風）＝把雷披在身上的雷速突進；
@@ -2464,7 +2666,7 @@ const inMist = (c: SkillContext) => mist.until > nowMs() && Math.hypot(c.caster.
         const bx = e && Math.abs(e.pos[0] - c.caster.pos[0]) < 12 ? e.pos[0] : c.caster.pos[0] + c.forward[0] * 5
         const ty = e && Math.abs(e.pos[0] - c.caster.pos[0]) < 12 ? e.pos[1] : c.caster.pos[1]
         const gy = groundYAt(bx, ty + 0.5) // 從目標高度往下找第一個地板：雷劈到碰到地板才停
-        ;(c.scratch.pend ??= []).push({ bx, gy, r, wet, t: 240 })
+          ; (c.scratch.pend ??= []).push({ bx, gy, r, wet, t: 240 })
         c.fx({ kind: 'summon', model: 'bolt', pos: [bx, gy - 0.5, 0], color: '#facc15', ttl: 600, size: 1, dir: 1 }) // 先聚雲（前 40%），再劈下
         if (wet) for (const dx of [-2.2, 2.2]) c.fx({ kind: 'summon', model: 'bolt', pos: [bx + dx, groundYAt(bx + dx) - 0.5, 0], color: '#facc15', ttl: 600, size: 1, dir: 1 })
         c.fx({ kind: 'ring', pos: [...c.caster.pos], color: BOLT, ttl: 300, radius: 1.4 + r, plane: 'vertical' })

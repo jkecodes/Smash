@@ -37,7 +37,7 @@ function concert(id: string, name: string, finale: string, c1: string, c2: strin
   if (!d) return
   Object.assign(d, {
     charge: undefined, projectile: undefined, chain: undefined, noAim: undefined, hitbox: undefined,
-    name, startupMs: 420, activeMs: ms, recoveryMs: 420,
+    name, ultStyle: 'barrage', startupMs: 420, activeMs: ms, recoveryMs: 420,
     damage: 6, knockback: { dir: [0, -0.2, 0.6], base: 8, scaling: 8, hitstunMs: 260 },
     hooks: {
       onStart(c: SkillContext) { text(c, name, c1, 1400) },

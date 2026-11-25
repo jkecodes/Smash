@@ -35,3 +35,38 @@ export const LEDGE_X = STAGE_HALF.x
 export const LEDGE_HANG_MS = 4000
 export const LEDGE_REGRAB_MS = 800
 export const SPAWN_X = { p1: -4, p2: 4 } as const
+
+/**
+ * 逆境增傷（% 數越高越痛，同大亂鬥路卡利歐「波導」機制）：
+ * 指定角色自身累積的損傷 % 越高，造成的傷害與擊飛力隨之大幅成長（150% 達上限）。
+ */
+export interface AuraRageDef {
+  label: string
+  color: string
+  maxDmgBonus: number // 150% 時額外傷害倍率（例如 0.65 = 最高 1.65 倍傷害）
+  maxKbBonus: number  // 150% 時額外擊飛倍率（例如 0.42 = 最高 1.42 倍擊飛）
+}
+export const AURA_RAGE_CHARS: Record<string, AuraRageDef> = {
+  deku: { label: 'OFA 突破', color: '#22c55e', maxDmgBonus: 0.65, maxKbBonus: 0.42 },
+  bakugo: { label: '爆裂狂怒', color: '#f97316', maxDmgBonus: 0.6, maxKbBonus: 0.4 },
+  hutao: { label: '蝶引壓血', color: '#ef4444', maxDmgBonus: 0.7, maxKbBonus: 0.42 },
+  sukuna: { label: '詛咒興起', color: '#dc2626', maxDmgBonus: 0.6, maxKbBonus: 0.38 },
+  chihiro: { label: '銘記憎恨', color: '#38bdf8', maxDmgBonus: 0.58, maxKbBonus: 0.38 },
+  gojo: { label: '瀕死覺醒', color: '#a855f7', maxDmgBonus: 0.58, maxKbBonus: 0.36 },
+  ryu: { label: '殺意波動', color: '#ef4444', maxDmgBonus: 0.62, maxKbBonus: 0.42 },
+  firefly: { label: '燃燒生命', color: '#fb923c', maxDmgBonus: 0.62, maxKbBonus: 0.4 },
+  taiki: { label: '賽點鬥志', color: '#0ea5e9', maxDmgBonus: 0.55, maxKbBonus: 0.35 },
+  kong: { label: '巨猩狂怒', color: '#eab308', maxDmgBonus: 0.6, maxKbBonus: 0.42 },
+}
+
+export function auraRageOf(charId: string, damage: number): { dmgMult: number; kbMult: number; ratio: number; def: AuraRageDef } | null {
+  const def = AURA_RAGE_CHARS[charId]
+  if (!def) return null
+  const ratio = Math.max(0, Math.min(1, damage / 150))
+  return {
+    dmgMult: 1 + ratio * def.maxDmgBonus,
+    kbMult: 1 + ratio * def.maxKbBonus,
+    ratio,
+    def,
+  }
+}

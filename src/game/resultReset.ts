@@ -1,6 +1,8 @@
 import { chessForm, counters, denjin, nishiki, raidenBlade, raidenEye, raidenZap, riding, samWings, spirit, tetoPear } from './tortleBridge'
 import { zouLast } from './skills/hakuriSkills'
 import { resetMechanics } from './mechanics'
+import { clearFeathers } from './skills/animeGachaSkills'
+import { clearClassmateUltAssists } from './classmateUltEffect'
 import { useGameStore } from './store'
 import { ALL_FIGHTER_IDS } from './types'
 
@@ -11,6 +13,8 @@ export function resetFormsForResult() {
   }
   for (const k of Object.keys(zouLast)) delete zouLast[k]
   resetMechanics()
+  clearFeathers() // 座村的黑羽標記也一併清掉
+  clearClassmateUltAssists()
   // 比賽結束的那一瞬間，有人可能正被打中（閃白、受擊後仰顫抖、無敵閃爍、異常狀態）：結算畫面上一律還原成正常站姿
   const fs = useGameStore.getState().fighters
   for (const id of ALL_FIGHTER_IDS) {
