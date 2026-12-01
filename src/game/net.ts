@@ -9,10 +9,12 @@ import { netExportTetro, netImportTetro } from './skills/tetroSkills'
 import { netExportMagic, netImportMagic } from './magicHp'
 import { netExportAmmo, netImportAmmo } from './ammo'
 import { zouLast, zouTier } from './skills/hakuriSkills'
-import { chessForm, denjin, nishiki, raidenBlade, raidenEye, raidenZap, riding, samWings, spirit, tetoPear } from './tortleBridge'
+import { chessForm, denjin, guardianWeapon, marchPath, nishiki, raidenBlade, raidenEye, raidenZap, riding, samWings, spirit, tetoPear } from './tortleBridge'
+import { sfx } from './audio'
+import { ultTimelineClock, type UltClockNetEvent } from './ai/UltTimelineClock'
 import { useGameStore } from './store'
-import { useProfileStore } from './profile'
-import { handleFriendMessage } from './friends'
+import { getAuthToken, useProfileStore } from './profile'
+import { handleFriendMessage, useFriendsStore } from './friends'
 import type { StageForm, StageId } from './stages'
 import { ALL_FIGHTER_IDS, type CharacterId, type FighterId } from './types'
 
@@ -80,9 +82,11 @@ export const netRuntime = {
   pfx: new Map<number, any>(),
   /** 房客端：房主最新快照的角色位置目標（用來平滑，不直接瞬移） */
   targets: {} as Partial<Record<FighterId, { pos: [number, number, number]; vel: [number, number, number]; at: number }>>,
+  /** 房客端剛送出暫停／繼續請求時，短暫忽略在途快照的 paused 狀態，避免閃回原狀 */
+  pauseGuardUntil: 0,
 }
-/** 每位角色的「外觀／變身狀態」：只存在房主的模擬裡，要隨快照傳給房客，房客才看得到（棋子型態、梨子、翅膀、鬼火…） */
-const VIS: Record<string, Record<string, number>> = { chessForm, riding, nishiki, spirit, denjin, raidenEye, raidenBlade, raidenZap, tetoPear, samWings }
+/** 每位角色的「外觀／變身狀態」：只存在房主的模擬裡，要隨快照傳給房客，房客才看得到（棋子型態、守護者武器、梨子、翅膀、鬼火…） */
+const VIS: Record<string, Record<string, number>> = { chessForm, guardianWeapon, marchPath, riding, nishiki, spirit, denjin, raidenEye, raidenBlade, raidenZap, tetoPear, samWings }
 /** 召喚物：只留可序列化的基本欄位（source 含 Set，不能傳） */
 const plainSummon = (s: any) => Object.fromEntries(Object.entries(s).filter(([k, v]) => k !== 'source' && (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean' || (Array.isArray(v) && v.every((x) => typeof x === 'number')))).map(([k, v]) => [k, typeof v === 'number' ? r3(v) : Array.isArray(v) ? v.map(r3) : v]))
 const r3 = (n: number) => Math.round(n * 1000) / 1000
@@ -98,12 +102,83 @@ function sendRaw(obj: unknown): number {
 }
 
 const pendingInviteUids = new Set<string>()
+let wsKeepaliveTimer: number | null = null
+let wsReconnectTimer: number | null = null
+let friendsSyncInFlight: Promise<boolean> | null = null
+const seenHttpInviteAt = new Map<string, number>()
+
+async function callFriendsApi(route: string, body: Record<string, unknown>): Promise<any> {
+  const token = getAuthToken()
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (token) headers.Authorization = `Bearer ${token}`
+  const res = await fetch('/api/friends' + route, {
+    method: 'POST',
+    headers,
+    cache: 'no-store',
+    body: JSON.stringify(body),
+  })
+  const ct = res.headers.get('content-type') ?? ''
+  if (!res.ok || !ct.includes('application/json')) throw new Error('friends http unavailable')
+  return await res.json()
+}
+
+function applyFriendsSyncPayload(data: any) {
+  if (!data || typeof data !== 'object') return
+  const st = useFriendsStore.getState()
+  if (Array.isArray(data.friends) || Array.isArray(data.incoming) || Array.isArray(data.outgoing) || Array.isArray(data.leaderboard)) {
+    st.setSync({
+      friends: Array.isArray(data.friends) ? data.friends : st.friends,
+      incoming: Array.isArray(data.incoming) ? data.incoming : st.incoming,
+      outgoing: Array.isArray(data.outgoing) ? data.outgoing : st.outgoing,
+      leaderboard: Array.isArray(data.leaderboard) ? data.leaderboard : undefined,
+    })
+  }
+  if (Array.isArray(data.roomInvites)) {
+    for (const inv of data.roomInvites) {
+      if (!inv?.from?.uid || !inv?.roomCode) continue
+      const key = `${inv.from.uid}:${inv.roomCode}`
+      const at = typeof inv.at === 'number' ? inv.at : 0
+      if (at > 0 && seenHttpInviteAt.get(key) === at) continue
+      if (at > 0) seenHttpInviteAt.set(key, at)
+      st.pushRoomInvite(inv.from, String(inv.roomCode))
+    }
+  }
+}
+
+export async function syncFriendsHttp(): Promise<boolean> {
+  if (typeof window === 'undefined') return false
+  if (friendsSyncInFlight) return friendsSyncInFlight
+  friendsSyncInFlight = (async () => {
+    try {
+      const p = useProfileStore.getState()
+      const gs = useGameStore.getState()
+      const data = await callFriendsApi('/sync', {
+        token: getAuthToken(),
+        uid: p.uid,
+        nickname: p.nickname,
+        avatar: p.avatarDataUrl ?? null,
+        wins: p.wins ?? 0,
+        losses: p.losses ?? 0,
+        totalKos: p.totalKos ?? 0,
+        inMatch: gs.phase === 'playing',
+      })
+      applyFriendsSyncPayload(data)
+      return true
+    } catch {
+      return false
+    } finally {
+      friendsSyncInFlight = null
+    }
+  })()
+  return friendsSyncInFlight
+}
 
 export function sendPresence() {
   const p = useProfileStore.getState()
   const gs = useGameStore.getState()
   sendRaw({
     type: 'presence',
+    token: getAuthToken(),
     uid: p.uid,
     nickname: p.nickname,
     avatar: p.avatarDataUrl ?? null,
@@ -112,6 +187,19 @@ export function sendPresence() {
     totalKos: p.totalKos ?? 0,
     inMatch: gs.phase === 'playing',
   })
+}
+
+export function requestSetPaused(paused: boolean) {
+  const gs = useGameStore.getState()
+  if (gs.phase !== 'playing' || gs.gameFinish) return
+  const ns = useNetStore.getState()
+  if (ns.role === 'guest') {
+    netRuntime.pauseGuardUntil = performance.now() + 350
+    gs.setPaused(paused)
+    sendRaw({ type: 'pause', paused })
+    return
+  }
+  gs.setPaused(paused)
 }
 
 /** 回報本機手把／本機玩家數量（支援單裝置 2+ 支手把），伺服器會嚴格限制全房總人數不超過 8 人 */
@@ -123,33 +211,103 @@ export function syncLocalPadCount(count: number) {
 
 export function ensurePresenceWs() {
   if (typeof window === 'undefined') return
-  connectWs(() => sendPresence())
+  if (netRuntime.ws?.readyState === WebSocket.OPEN) {
+    sendPresence()
+    return
+  }
+  connectWs(() => { })
+}
+
+const isLoggedInAccount = () => {
+  const p = useProfileStore.getState()
+  return !!p.username && !!p.uid && p.uid !== 'GUEST'
 }
 
 export function sendFriendRequest(targetUid: string) {
+  if (!isLoggedInAccount()) {
+    useFriendsStore.getState().setNotice(false, '請先登入帳號後再加入好友！')
+    return
+  }
   const uid = targetUid.trim()
   if (!uid) return
-  connectWs(() => {
-    sendPresence()
-    sendRaw({ type: 'friendRequest', targetUid: uid })
-  })
+  const p = useProfileStore.getState()
+  void callFriendsApi('/request', { token: getAuthToken(), uid: p.uid, targetUid: uid })
+    .then((r) => {
+      if (r.message) useFriendsStore.getState().setNotice(!!r.ok, String(r.message))
+      applyFriendsSyncPayload(r)
+    })
+    .catch(() => {
+      connectWs(() => {
+        sendPresence()
+        sendRaw({ type: 'friendRequest', targetUid: uid })
+      })
+    })
 }
 
 export function respondFriendRequest(fromUid: string, accept: boolean) {
-  connectWs(() => {
-    sendPresence()
-    sendRaw({ type: 'friendRespond', fromUid, accept })
-  })
+  if (!isLoggedInAccount()) {
+    useFriendsStore.getState().setNotice(false, '請先登入帳號後再使用好友功能')
+    return
+  }
+  const p = useProfileStore.getState()
+  void callFriendsApi('/respond', { token: getAuthToken(), uid: p.uid, fromUid, accept })
+    .then((r) => {
+      if (r.message) useFriendsStore.getState().setNotice(!!r.ok, String(r.message))
+      applyFriendsSyncPayload(r)
+    })
+    .catch(() => {
+      connectWs(() => {
+        sendPresence()
+        sendRaw({ type: 'friendRespond', fromUid, accept })
+      })
+    })
+}
+
+export function cancelFriendRequest(targetUid: string) {
+  if (!isLoggedInAccount()) {
+    useFriendsStore.getState().setNotice(false, '請先登入帳號後再使用好友功能')
+    return
+  }
+  const uid = targetUid.trim()
+  if (!uid) return
+  const p = useProfileStore.getState()
+  void callFriendsApi('/cancel', { token: getAuthToken(), uid: p.uid, targetUid: uid })
+    .then((r) => {
+      if (r.message) useFriendsStore.getState().setNotice(!!r.ok, String(r.message))
+      applyFriendsSyncPayload(r)
+    })
+    .catch(() => {
+      connectWs(() => {
+        sendPresence()
+        sendRaw({ type: 'friendCancel', targetUid: uid })
+      })
+    })
 }
 
 export function removeFriend(targetUid: string) {
-  connectWs(() => {
-    sendPresence()
-    sendRaw({ type: 'friendRemove', targetUid })
-  })
+  if (!isLoggedInAccount()) {
+    useFriendsStore.getState().setNotice(false, '請先登入帳號後再使用好友功能')
+    return
+  }
+  const p = useProfileStore.getState()
+  void callFriendsApi('/remove', { token: getAuthToken(), uid: p.uid, targetUid })
+    .then((r) => {
+      if (r.message) useFriendsStore.getState().setNotice(!!r.ok, String(r.message))
+      applyFriendsSyncPayload(r)
+    })
+    .catch(() => {
+      connectWs(() => {
+        sendPresence()
+        sendRaw({ type: 'friendRemove', targetUid })
+      })
+    })
 }
 
 export function inviteFriendToRoom(targetUid: string) {
+  if (!isLoggedInAccount()) {
+    useFriendsStore.getState().setNotice(false, '請先登入帳號後再使用好友功能')
+    return
+  }
   const ns = useNetStore.getState()
   if (ns.role === 'host' && ns.roomCode) {
     connectWs(() => {
@@ -178,9 +336,22 @@ function connectWs(onOpen: () => void) {
   useNetStore.getState().setNet({ status: 'connecting', error: null })
 
   ws.onopen = () => {
+    if (netRuntime.ws !== ws) return
+    if (wsReconnectTimer !== null) {
+      window.clearTimeout(wsReconnectTimer)
+      wsReconnectTimer = null
+    }
+    if (wsKeepaliveTimer !== null) window.clearInterval(wsKeepaliveTimer)
+    wsKeepaliveTimer = window.setInterval(() => {
+      sendRaw({ type: 'keepalive' })
+    }, 25000)
     useNetStore.getState().setNet({ status: 'connected' })
     sendPresence()
     onOpen()
+  }
+
+  ws.onerror = () => {
+    try { ws.close() } catch { /* ignore */ }
   }
 
   ws.onmessage = (ev) => {
@@ -211,13 +382,16 @@ function connectWs(onOpen: () => void) {
       return
     }
     if (msg.type === 'slotsUpdated') {
+      const prevMySlots = new Set(ns.mySlots)
       const mySlots = (Array.isArray(msg.mySlots) ? msg.mySlots : ns.mySlots) as FighterId[]
       const guests = (Array.isArray(msg.guests) ? msg.guests : ns.guests) as FighterId[]
       ns.setNet({ mySlots, guests, ...(mySlots[0] ? { mySlot: mySlots[0] } : {}) })
       for (const sl of mySlots) {
         const slotNum = ALL_FIGHTER_IDS.indexOf(sl) + 1
         if (ns.role === 'host' && slotNum > gs.playerCount) gs.setPlayerCount(slotNum)
-        gs.setCpu(sl, 0)
+        if (ns.role === 'guest' || (!prevMySlots.has(sl) && !gs.manualCpu[sl])) {
+          gs.setCpu(sl, 0)
+        }
       }
       if (ns.role === 'host') broadcastLobby()
       return
@@ -236,7 +410,7 @@ function connectWs(onOpen: () => void) {
       const slot = msg.slot as FighterId
       const slotNum = ALL_FIGHTER_IDS.indexOf(slot) + 1
       if (slotNum > gs.playerCount) gs.setPlayerCount(slotNum)
-      gs.setCpu(slot, 0)
+      gs.setCpu(slot, 0, true)
       broadcastLobby()
       return
     }
@@ -253,12 +427,19 @@ function connectWs(onOpen: () => void) {
     if (msg.type === 'ping' && ns.role === 'host') { sendRaw({ type: 'pong', t: msg.t, to: msg.from }); return }
     if (msg.type === 'pong' && ns.role === 'guest' && msg.to === ns.mySlot) { ns.setNet({ stats: { ...ns.stats, rtt: Math.round(performance.now() - msg.t) } }); return }
     if (msg.type === 'toMenu' && ns.role === 'guest') { if (gs.phase !== 'menu') gs.toMenu(); return }
-    if (msg.type === 'pause' && ns.role === 'guest') { gs.setPaused(!!msg.paused); return }
+    if (msg.type === 'pause' && ns.role === 'guest') { netRuntime.pauseGuardUntil = 0; gs.setPaused(!!msg.paused); return }
+    if (msg.type === 'pause' && ns.role === 'host') {
+      if (gs.phase !== 'playing') return
+      const want = !!msg.paused
+      if (gs.paused !== want) gs.setPaused(want)
+      else sendRaw({ type: 'pause', paused: gs.paused })
+      return
+    }
     if (msg.type === 'profile' && ns.role === 'host') {
       const from = msg.from as FighterId
       if (from) {
         const name = String(msg.name ?? '').slice(0, 16)
-        const avatar = typeof msg.avatar === 'string' && msg.avatar.length < 40000 && msg.avatar.startsWith('data:image') ? msg.avatar : undefined
+        const avatar = typeof msg.avatar === 'string' && msg.avatar.length <= 60_000 && msg.avatar.startsWith('data:image') ? msg.avatar : undefined
         ns.setNet({ profiles: { ...ns.profiles, [from]: { name, avatar } } })
         broadcastLobby()
       }
@@ -266,7 +447,12 @@ function connectWs(onOpen: () => void) {
     }
     if (msg.type === 'ready' && ns.role === 'host') {
       const from = msg.from as FighterId
-      if (from) { ns.setNet({ readyMap: { ...ns.readyMap, [from]: !!msg.ready } }); broadcastLobby() }
+      if (from) {
+        const wasReady = !!ns.readyMap[from]
+        ns.setNet({ readyMap: { ...ns.readyMap, [from]: !!msg.ready } })
+        if (!!msg.ready && !wasReady) sfx('select', 0.75)
+        broadcastLobby()
+      }
       return
     }
     if (msg.type === 'pick' && ns.role === 'host') {
@@ -292,10 +478,16 @@ function connectWs(onOpen: () => void) {
           if (msg.cpu[id] !== undefined) gs.setCpu(id, msg.cpu[id])
         }
       }
-      if (ns.mySlot) gs.setCpu(ns.mySlot, 0)
+      const ownedLobbySlots = ns.mySlots.length ? ns.mySlots : (ns.mySlot ? [ns.mySlot] : [])
+      for (const sl of ownedLobbySlots) gs.setCpu(sl, 0)
       if (msg.guests) ns.setNet({ guests: msg.guests })
       if (msg.profiles) ns.setNet({ profiles: msg.profiles })
-      if (msg.readyMap) ns.setNet({ readyMap: msg.readyMap })
+      if (msg.readyMap) {
+        if (ALL_FIGHTER_IDS.some((id) => !ownedLobbySlots.includes(id) && !!msg.readyMap[id] && !ns.readyMap[id])) {
+          sfx('select', 0.75)
+        }
+        ns.setNet({ readyMap: msg.readyMap })
+      }
       if (msg.step === 'stage' || msg.step === 'char') ns.setNet({ lobbyStep: msg.step })
       return
     }
@@ -314,7 +506,8 @@ function connectWs(onOpen: () => void) {
           if (msg.cpu[id] !== undefined) gs.setCpu(id, msg.cpu[id])
         }
       }
-      if (ns.mySlot) gs.setCpu(ns.mySlot, 0)
+      const ownedLobbySlots = ns.mySlots.length ? ns.mySlots : (ns.mySlot ? [ns.mySlot] : [])
+      for (const sl of ownedLobbySlots) gs.setCpu(sl, 0)
       if (typeof msg.suddenDeath === 'boolean') useGameStore.setState({ suddenDeath: msg.suddenDeath })
       if (typeof msg.killMode === 'boolean') useGameStore.setState({ killMode: msg.killMode })
       if (typeof msg.killTarget === 'number') useGameStore.setState({ killTarget: msg.killTarget })
@@ -352,6 +545,7 @@ function connectWs(onOpen: () => void) {
     }
     if (msg.type === 'event' && ns.role === 'guest') {
       if (msg.kind === 'ultCutin') gs.triggerUltCutin(msg.data)
+      else if (msg.kind === 'ultClock') ultTimelineClock.applyNetEvent(msg as UltClockNetEvent)
       else if (msg.kind === 'fatalFlash') gs.triggerFatalFlash(msg.x, msg.y, msg.ax, msg.ay, msg.zoomKind)
       else if (msg.kind === 'gameFinish') gs.triggerGameFinish(msg.winner, msg.x ?? 0, msg.y ?? 2, msg.attacker, msg.ax, msg.ay)
       return
@@ -359,8 +553,19 @@ function connectWs(onOpen: () => void) {
   }
 
   ws.onclose = () => {
+    if (netRuntime.ws !== ws) return
+    if (wsKeepaliveTimer !== null) {
+      window.clearInterval(wsKeepaliveTimer)
+      wsKeepaliveTimer = null
+    }
     netRuntime.ws = null
     useNetStore.getState().setNet({ status: 'disconnected', role: 'offline', roomCode: null, mySlot: null, guests: [] })
+    if (typeof window !== 'undefined' && wsReconnectTimer === null) {
+      wsReconnectTimer = window.setTimeout(() => {
+        wsReconnectTimer = null
+        ensurePresenceWs()
+      }, 4000)
+    }
   }
 }
 
@@ -385,7 +590,7 @@ function applySnapshot(msg: any) {
   } else if (msg.phase === 'ended' && msg.winner && gs.phase !== 'ended') {
     gs.endMatch(msg.winner)
   }
-  if (typeof msg.paused === 'boolean' && msg.phase === 'playing' && gs.paused !== msg.paused) gs.setPaused(msg.paused)
+  if (typeof msg.paused === 'boolean' && msg.phase === 'playing' && gs.paused !== msg.paused && performance.now() >= netRuntime.pauseGuardUntil) gs.setPaused(msg.paused)
   if (msg.phase === 'playing' && (typeof msg.mt === 'number' || msg.mt === null) && gs.matchTimeLeft !== msg.mt) useGameStore.setState({ matchTimeLeft: msg.mt })
   if (typeof msg.sd === 'boolean' && msg.phase === 'playing' && gs.timeoutSD !== msg.sd) useGameStore.setState({ timeoutSD: msg.sd })
   const nextGs = useGameStore.getState()
@@ -413,6 +618,9 @@ function applySnapshot(msg: any) {
       f.invulnMs = snap.invulnMs
       f.statusKind = snap.statusKind ?? null
       f.statusMs = snap.statusMs ?? 0
+      f.elementAura = snap.elementAura ?? null
+      f.elementAuraMs = snap.elementAuraMs ?? 0
+      f.elementAuraMaxMs = snap.elementAuraMaxMs ?? (snap.elementAuraMs > 0 ? snap.elementAuraMs : 0)
       f.revivalMs = snap.revivalMs ?? 0
       f.netCharge = snap.chg ?? -1
       if (snap.stats) f.stats = snap.stats
@@ -525,9 +733,16 @@ export function joinRoom(code: string) {
 
 export function leaveRoom() {
   sendRaw({ type: 'leave' })
-  netRuntime.ws?.close()
-  netRuntime.ws = null
-  useNetStore.getState().setNet({ role: 'offline', status: 'disconnected', roomCode: null, mySlot: null, guests: [], error: null })
+  const wsOpen = netRuntime.ws?.readyState === WebSocket.OPEN
+  useNetStore.getState().setNet({
+    role: 'offline',
+    status: wsOpen ? 'connected' : 'disconnected',
+    roomCode: null,
+    mySlot: null,
+    mySlots: [],
+    guests: [],
+    error: null,
+  })
 }
 
 export function sendPick(charId: CharacterId, rand = false, slot?: FighterId) {
@@ -578,9 +793,9 @@ export function broadcastStart() {
   const ns = useNetStore.getState()
   if (ns.role !== 'host') return
   const gs = useGameStore.getState()
-  // 保險：開戰瞬間強制確保房主本機所有席次（mySlots）與所有已連線房客（guests）都是人類玩家，絕不會變成電腦操控！
-  const safeCpu = { ...gs.cpu, p1: 0 }
-  for (const sl of [...ns.mySlots, ...ns.guests]) {
+  // 保險：只強制遠端已連線房客（guests）維持人類玩家，不覆寫房主主動切成電腦的格位！
+  const safeCpu = { ...gs.cpu }
+  for (const sl of ns.guests) {
     safeCpu[sl] = 0
     if (gs.cpu[sl] !== 0) gs.setCpu(sl, 0)
   }
@@ -631,7 +846,9 @@ export function broadcastStateIfHost(force = false) {
       damage: f.damage, stocks: f.stocks, energy: f.energy, shield: f.shield,
       ultReady: f.ultReady, alive: f.alive, comboCount: f.comboCount,
       flashMs: f.flashMs, invulnMs: f.invulnMs,
-      statusKind: f.statusKind ?? null, statusMs: f.statusMs ?? 0, revivalMs: f.revivalMs ?? 0,
+      statusKind: f.statusKind ?? null, statusMs: f.statusMs ?? 0,
+      elementAura: f.elementAura ?? null, elementAuraMs: f.elementAuraMs ?? 0, elementAuraMaxMs: f.elementAuraMaxMs ?? 0,
+      revivalMs: f.revivalMs ?? 0,
       chg: f.skill && f.skill.def.charge !== undefined && !f.skill.def.charge.hidden && f.skill.phase === 'startup' && !f.skill.released ? Math.round((f.skill.chargeRatio ?? 0) * 100) : -1, // 蓄力光球要讓房客也看到
       ...(withStats ? { stats: f.stats } : {}),
       vis: Object.fromEntries(Object.entries(VIS).flatMap(([k, rec]) => (rec[id] ? [[k, Math.round(rec[id]!)]] : []))),
@@ -675,7 +892,7 @@ export function broadcastStateIfHost(force = false) {
   netRuntime.interval = bytes > 12000 ? 66 : bytes > 6500 ? 50 : 33
 }
 
-export function broadcastNetEvent(ev: { kind: 'ultCutin'; data: any } | { kind: 'fatalFlash'; x: number; y: number; ax?: number; ay?: number; zoomKind?: import('./store').SpecialZoomKind } | { kind: 'gameFinish'; winner: FighterId; x: number; y: number; attacker?: FighterId; ax?: number; ay?: number }) {
+export function broadcastNetEvent(ev: { kind: 'ultCutin'; data: any } | UltClockNetEvent | { kind: 'fatalFlash'; x: number; y: number; ax?: number; ay?: number; zoomKind?: import('./store').SpecialZoomKind } | { kind: 'gameFinish'; winner: FighterId; x: number; y: number; attacker?: FighterId; ax?: number; ay?: number }) {
   if (useNetStore.getState().role !== 'host') return
   sendRaw({ type: 'event', ...ev })
 }

@@ -3,10 +3,10 @@ export const QUOTES1 = `
 別忘了俄羅斯方塊教會我們的事：失誤會不斷堆積，成就會瞬間消失。 ||| テトリスが教えてくれたことを忘れるな。ミスは積み上がり、成果は一瞬で消える。 ||| Remember what Tetris taught us: mistakes pile up, and achievements vanish in an instant.
 沒有任何東西會憑空就位——除了我算好的 I 型長條。 ||| 何ひとつ勝手には収まらない――俺が計算したIミノを除いてな。 ||| Nothing just falls into place by itself, except the I piece I calculated.
 來玩俄羅斯方塊吧，朋友們！Back-to-Back TETRIS！ ||| テトリスで遊ぼう、みんな！Back-to-Back TETRIS！ ||| Let's play Tetris, friends! Back-to-Back TETRIS!
-完美消除（All Clear）！下一次也由我主宰方塊矩陣。 ||| パーフェクトクリア（All Clear）！次もブロックの盤面は俺が支配する。 ||| All Clear! Next time I'll rule the block matrix again.
+完美消除！下一次也由我主宰方塊矩陣。 ||| パーフェクトクリア！次もブロックの盤面は俺が支配する。 ||| All Clear! Next time I'll rule the block matrix again.
 T-Spin Double 接四消！這就是方塊精靈的節奏。 ||| T-Spin Doubleからテトリス！これがブロックの精霊のリズムだ。 ||| T-Spin Double into a Tetris! That's the block spirit's rhythm.
 沒有什麼能憑空就位——直到最後一塊落定。 ||| 何ひとつ勝手には収まらない――最後の一個が落ちるまでは。 ||| Nothing falls into place by itself, until the very last piece lands.
-硬降（Hard Drop）命中！整排通通清空！ ||| ハードドロップ命中！ラインを全部消した！ ||| Hard Drop hit! Every row cleared!
+硬降命中！整排通通清空！ ||| ハードドロップ命中！ラインを全部消した！ ||| Hard Drop hit! Every row cleared!
 七種方塊排成一列，這就是完美的連消！ ||| 七種のミノが一列に並ぶ、これぞ完璧な連続消し！ ||| Seven piece types in one line: that's a perfect chain clear!
 READY! Waka waka waka——迷宮裡的豆子一顆不剩！ ||| READY! ワカワカワカ――迷路の豆は一粒も残さない！ ||| READY! Waka waka waka! Not a single dot left in the maze!
 200、400、800、1600！大力丸一吃，幽靈通通變點心！ ||| 200、400、800、1600！パワークッキーを食べれば、ゴーストはみんなおやつ！ ||| 200, 400, 800, 1600! One power pellet and every ghost becomes a snack!
@@ -24,7 +24,7 @@ SCORE ADVANCE TABLE：你們的防線已徹底失守。 ||| SCORE ADVANCE TABLE�
 侵略已然開始——一排接一排，步步逼近地表。 ||| 侵略はすでに始まっている――一列ずつ、地表へ迫る。 ||| The invasion has begun: row after row, closing in on the surface.
 就算只剩最後一隻，我們也會以最高速完成侵略！ ||| たとえ最後の一体になっても、最高速度で侵略を完遂する！ ||| Even with only one of us left, we'll finish the invasion at top speed!
 =? MYSTERY——沒有算好第 23 發子彈，是打不中這 300 分的！ ||| =? MYSTERY――23発目を計算しなければ、この300点は撃ち落とせない！ ||| =? MYSTERY: without counting the 23rd shot, you can't hit these 300 points!
-（嗡嗡嗡嗡——）飛越天頂，神秘母艦全身而退。 ||| （ブーンブーン――）天頂を飛び越え、謎の母艦は無傷で去る。 ||| (Whirr whirr...) Soaring over the zenith, the mystery ship escapes unscathed.
+嗡嗡嗡嗡——飛越天頂，神秘母艦全身而退。 ||| ブーンブーン――天頂を飛び越え、謎の母艦は無傷で去る。 ||| Whirr whirr... Soaring over the zenith, the mystery ship escapes unscathed.
 想拿 300 分獎勵？先追上我的光束再說吧！ ||| 300点ボーナスが欲しい？まず俺のビームに追いついてみろ！ ||| Want the 300-point bonus? Catch up to my beam first!
 太好了！正義與爆風一定會獲得勝利！ ||| やった！正義と爆風は必ず勝つ！ ||| Yes! Justice and blasts always win!
 身為炸彈超人兄弟的長男，這場戰鬥由我來守護大家！ ||| ボンバーマン兄弟の長男として、この戦いはみんなを俺が守る！ ||| As the eldest of the Bomberman brothers, I'll protect everyone in this fight!
@@ -87,14 +87,14 @@ VAUS 成功脫離扭曲次元！但 ARKANOID 真正的銀河航程，才正要�
 粉碎！玉碎！大喝采！這場決鬥我拿下了！ ||| 粉砕！玉砕！大喝采！このデュエル、俺がもらった！ ||| Smash! Crush! Applause! I win this duel!
 別小看我了！我的勝利方程式比你想的還要完美！ ||| なめるな！俺の勝利の方程式は、お前の想像より完璧だ！ ||| Don't underestimate me! My winning equation is more perfect than you imagine!
 Nom, nom, nom！繩子切斷，糖果和三星全都進我肚子裡啦！ ||| Nom, nom, nom！ロープを切って、キャンディも三つ星もぜんぶ僕のお腹の中！ ||| Nom, nom, nom! Rope cut, and the candy and all three stars are in my belly!
-哇啊——！（嚼嚼）贏了之後的糖果果然最甜了！ ||| わぁ――！（もぐもぐ）勝ったあとのキャンディは最高に甘いね！ ||| Waaah! (munch munch) Candy tastes sweetest after a win!
-超級奧姆（Super-Nom）大活躍！下顆糖果在哪裡？ ||| スーパーオムノム（Super-Nom）大活躍！次のキャンディはどこ？ ||| Super-Nom to the rescue! Where's the next candy?
+哇啊——！贏了之後的糖果果然最甜了！ ||| わぁ――！勝ったあとのキャンディは最高に甘いね！ ||| Waaah! Candy tastes sweetest after a win!
+超級奧姆大活躍！下顆糖果在哪裡？ ||| スーパーオムノム大活躍！次のキャンディはどこ？ ||| Super-Nom to the rescue! Where's the next candy?
 Nom nom！三星過關，糖果我就不客氣收下囉！ ||| Nom nom！三つ星クリア、キャンディはありがたくいただきます！ ||| Nom nom! Three-star clear, so I'll gladly take the candy!
 超級奧妮兒登場！跟奧姆一起拿下的勝利最棒了！ ||| スーパーオムネル登場！オムノムと一緒につかむ勝利が一番だよ！ ||| Super Omnelle arrives! Victory with Om Nom is the best!
 嘻嘻～這下又有好多糖果可以一起分享了！ ||| えへへ～これでまたキャンディをいっぱい分け合えるね！ ||| Hehe~ Now we have lots more candy to share!
 相信我，我有個天才計畫——看吧，真的大成功了！ ||| 信じて、天才的な計画があるんだ――ほら、本当に大成功だ！ ||| Trust me, I have a genius plan. See, it totally worked!
 Bring on the F-U-N！別忘了幫我按下訂閱按鈕喔！ ||| Bring on the F-U-N！チャンネル登録ボタンを押すのを忘れないでね！ ||| Bring on the F-U-N! Don't forget to hit the subscribe button for me!
-（用尖尖的聲音學你說話）你剛才說『我怎麼可能輸』對吧？哈哈！ ||| （甲高い声でまねして）今『俺が負けるわけない』って言ったよね？あはは！ ||| (Repeating in a squeaky voice) You just said "How could I lose?", right? Haha!
+你剛才說『我怎麼可能輸』對吧？哈哈！ ||| 今『俺が負けるわけない』って言ったよね？あはは！ ||| You just said "How could I lose?", right? Haha!
 Ben? ……Yes. ||| Ben? ……Yes. |||
 Ho ho ho! 真是場令人滿意的實驗結果。 ||| Ho ho ho! 実に満足のいく実験結果だ。 ||| Ho ho ho! A most satisfying experimental result.
 No. ……Ugh，別吵我看報紙。 ||| No. ……Ugh、新聞を読んでるんだ、邪魔するな。 ||| No. ...Ugh, stop bothering me; I'm reading the newspaper.
@@ -114,16 +114,16 @@ No. ……Ugh，別吵我看報紙。 ||| No. ……Ugh、新聞を読んでる�
 呼叫豬豬空軍出動！今天的鳥蛋全都是我的啦，哼哼！ ||| ブタ空軍、出撃！今日の卵はぜんぶ俺のものだ、ぷぷぷ！ ||| Calling the Pig Air Force! Today's eggs are all mine, snort snort!
 想就這麼輕鬆溜走？沒門！ ||| そんなに簡単に逃げられると思うな！ ||| Think you can slip away that easily? No way!
 遊戲結束了，玩家從夢中醒來——然後開啟了新的夢。 ||| ゲームは終わり、プレイヤーは夢から覚めた――そして新たな夢を始めた。 ||| The game ended, the player woke from the dream, and began a new one.
-記住生存第一鐵則：永遠不要垂直往下挖（Never dig down）！ ||| サバイバルの鉄則を忘れるな：絶対に真下には掘るな（Never dig down）！ ||| Remember the first rule of survival: never dig down!
+記住生存第一鐵則：永遠不要垂直往下挖！ ||| サバイバルの鉄則を忘れるな：絶対に真下には掘るな！ ||| Remember the first rule of survival: never dig down!
 宇宙說，我愛你，因為你就是愛。——這場冒險大獲全勝！ ||| 宇宙は言う、愛してる、あなたが愛だから。――この冒険は大勝利だ！ ||| The universe says I love you, because you are love. This adventure is a total win!
 嘶嘶嘶嘶……碰！——『被苦力怕炸死了』。 ||| シュー……ドカン！――『クリーパーに爆破された』。 ||| Ssssss... BOOM! "Was blown up by Creeper."
 Creeper? Aww man——可惜你回頭得太晚了。 ||| Creeper? Aww man――振り返るのが遅すぎたな。 ||| Creeper? Aww man... you turned around too late.
-好漂亮的房子呢……如果就這樣炸掉的話，真可惜啊（嘶——）。 ||| きれいな家だね……このまま爆破しちゃうなんて、もったいないな（シュー――）。 ||| What a beautiful house... it'd be a shame to blow it up. (Ssss...)
+好漂亮的房子呢……如果就這樣炸掉的話，真可惜啊，嘶—— ||| きれいな家だね……このまま爆破しちゃうなんて、もったいないな、シュー―― ||| What a beautiful house... it'd be a shame to blow it up. Ssss...
 看來這些提醒對你沒什麼用呢……我們直接見面聊吧。 ||| どうやら通知はあなたには効かないみたいね……直接会って話しましょうか。 ||| Looks like the reminders aren't working on you... let's meet in person and talk.
 Spanish or vanish！現在立刻去把今天的課程補完！ ||| Spanish or vanish！今すぐ今日のレッスンを終わらせなさい！ ||| Spanish or vanish! Go finish today's lesson right now!
 恭喜守住連續天數！明天沒來打卡，我可是會親自上門的喔。 ||| 連続記録キープおめでとう！明日ログインしなかったら、直接家に行くからね。 ||| Congrats on keeping your streak! If you skip tomorrow, I'll come knocking in person.
-Yeah！夢境林地（Glade of Dreams）的和平又被我守住了！ ||| Yeah！夢の森（Glade of Dreams）の平和はまた僕が守ったよ！ ||| Yeah! I've protected the peace of the Glade of Dreams once again!
-格羅伯克斯（Globox），我的好朋友！快來看，我贏啦！ ||| グロボックス（Globox）、僕の親友！見て、勝ったよ！ ||| Globox, my good friend! Come look, I won!
+Yeah！夢境林地的和平又被我守住了！ ||| Yeah！夢の森の平和はまた僕が守ったよ！ ||| Yeah! I've protected the peace of the Glade of Dreams once again!
+格羅伯克斯，我的好朋友！快來看，我贏啦！ ||| グロボックス、僕の親友！見て、勝ったよ！ ||| Globox, my good friend! Come look, I won!
 Lums 全部收集完畢——那麼，我們《Rayman 4》再見囉！……大概吧？ ||| Lumsは全部集めた――それじゃあ『Rayman 4』で会おう！……たぶんね？ ||| All the Lums collected! See you in Rayman 4! ...Maybe?
 Bello！Ba-ba-ba-ba-ba-nana——Me want banana！ ||| Bello！Ba-ba-ba-ba-ba-nana――Me want banana！ |||
 Tank yu！勝利之後來一杯 Gelato 跟香蕉吧！ ||| Tank yu！勝利のあとはジェラートとバナナだ！ ||| Tank yu! After the win, gelato and bananas!

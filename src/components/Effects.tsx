@@ -3,13 +3,17 @@ import { memo, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { removeFx, runtime } from '../game/runtime'
 import { useGameStore } from '../game/store'
+import { tc } from '../game/content'
 import { zouLast } from '../game/skills/hakuriSkills'
 import { allFeathers } from '../game/skills/animeGachaSkills'
 import { PLAYER_COLORS, type CharacterId, type FxItem, type Projectile, type Summon, type Zone } from '../game/types'
 import { ClassmateAvatar, ClassmateModel3D } from './ClassmateAvatar'
 import { RaloudWheel3D } from './RaloudWheel3D'
+import { ZhongliMeteor3D } from './ZhongliMeteor3D'
 import { activeClassmateUltBursts, type ClassmateUltBurst } from '../game/classmateUltEffect'
 import { getCharVfxProfile } from '../game/charAttackVfx'
+import { resolveStage } from '../game/stages'
+import { buildProportionalStageBoundaries, createStageBoundaryDebugHelper } from '../game/combat/StageBlastZoneBuilder'
 
 const ADD = THREE.AdditiveBlending
 const age01 = (it: FxItem) => (performance.now() - it.createdAt) / it.ttl
@@ -414,16 +418,16 @@ type BeamStyle = 'flame' | 'tongue' | 'blackwhip' | 'shockwave' | 'lightning' | 
 function classifyBeam(it: FxItem): BeamStyle {
   const c = it.char
   const col = (it.color ?? '').toLowerCase()
-  if (c === 'ruri' || c === 'hutao' || c === 'firefly' || c === 'mario' || c === 'creeper' || c === 'bakugo') return 'flame'
+  if (c === 'ruri' || c === 'hutao' || c === 'firefly' || c === 'mario' || c === 'creeper' || c === 'bakugo' || c === 'sean' || c === 'sbAries') return 'flame'
   if (c === 'frogger' || c === 'ladyfrog' || c === 'omnelle' || c === 'omnom') return 'tongue'
   if (c === 'deku') return col === '#0f172a' || col === '#ef4444' ? 'blackwhip' : 'shockwave'
-  if (c === 'kiyoka' || c === 'sojo' || c === 'raiden' || c === 'ichi' || c === 'kotone') return 'lightning'
+  if (c === 'kiyoka' || c === 'sojo' || c === 'raiden' || c === 'ichi' || c === 'kotone' || c === 'genichiro' || c === 'nathaniel' || (c === 'isshin' && (col === '#fde047' || col === '#facc15'))) return 'lightning'
   if (c === 'hakuri') {
     if (col === '#3b82f6' || col === '#60a5fa') return 'water'
     if (col === '#f9a8d4' || col === '#f472b6') return 'flame'
     return 'iaslash'
   }
-  if (c === 'angelo') return 'water'
+  if (c === 'angelo' || c === 'molly') return 'water'
   if (c && getCharVfxProfile(c).motif === 'katana_moon') return 'iaslash'
   return 'laser'
 }
@@ -436,6 +440,10 @@ function Beam({ it }: { it: FxItem }) {
   const ring1 = useRef<THREE.Mesh>(null)
   const ring2 = useRef<THREE.Mesh>(null)
   const puffs = useRef<(THREE.Mesh | null)[]>([])
+  const boltSegRefs = useRef<(THREE.Group | null)[]>([])
+  const boltBranchRefs = useRef<(THREE.Group | null)[]>([])
+  const boltOuterMats = useRef<(THREE.MeshBasicMaterial | null)[]>([])
+  const boltCoreMats = useRef<(THREE.MeshBasicMaterial | null)[]>([])
   const L = it.length ?? 16
   const R = it.radius ?? 0.5
   const bStyle = classifyBeam(it)
@@ -444,7 +452,7 @@ function Beam({ it }: { it: FxItem }) {
 
   const boltPts = useMemo(() => {
     if (bStyle !== 'lightning' && bStyle !== 'blackwhip') return []
-    const segs = Math.max(5, Math.min(14, Math.round(L * 1.4)))
+    const segs = Math.max(6, Math.min(14, Math.round(L * 1.4)))
     const seed = (it.id as number) * 17.31
     return Array.from({ length: segs + 1 }, (_, i) => {
       const u = i / segs
@@ -461,6 +469,59 @@ function Beam({ it }: { it: FxItem }) {
     const t = age01(it)
     if (t >= 1) return removeFx(it.id)
     const w = (1 - t) * (t < 0.12 ? t / 0.12 : 1)
+    if (bStyle === 'lightning') {
+      const step = Math.floor(performance.now() / 36)
+      const seed = (it.id as number) * 17.31 + step * 7.13
+      const reach = Math.min(1, t / 0.16)
+      const segN = Math.max(1, boltPts.length - 1)
+      const flicker = Math.sin(step * 11.7 + (it.id as number)) > -0.75 ? 1 : 0.42
+      const fade = (1 - t) * flicker
+      let prevX = 0, prevY = 0
+      for (let i = 0; i < segN; i++) {
+        const g = boltSegRefs.current[i]
+        if (!g) continue
+        const uNext = (i + 1) / segN
+        const uMid = (i + 0.5) / segN
+        const visible = i / segN <= reach
+        g.visible = visible
+        if (!visible) continue
+        const ampNext = i + 1 === segN ? 0 : R * 1.45
+        const nextX = Math.sin(seed + (i + 1) * 43.7) * ampNext
+        const nextY = Math.cos(seed + (i + 1) * 29.1) * ampNext
+        const dx = nextX - prevX
+        const dy = nextY - prevY
+        const dz = L / segN
+        const pulse = (0.75 + 0.55 * Math.sin(step * 5.3 + i * 1.9)) * (1 - t * 0.45)
+        g.position.set((prevX + nextX) * 0.5, (prevY + nextY) * 0.5, uMid * L)
+        g.rotation.set(Math.atan2(dy, dz), -Math.atan2(dx, dz), step * 0.4 + i)
+        g.scale.set(pulse, 1, pulse)
+        const om = boltOuterMats.current[i]
+        const cm = boltCoreMats.current[i]
+        if (om) om.opacity = 0.72 * fade
+        if (cm) cm.opacity = 0.96 * fade
+        prevX = nextX
+        prevY = nextY
+      }
+      for (let bi = 0; bi < boltBranchRefs.current.length; bi++) {
+        const bg = boltBranchRefs.current[bi]
+        if (!bg) continue
+        const brU = 0.25 + bi * 0.24
+        const flashOn = brU <= reach && Math.sin(step * 4.7 + bi * 3.1) > -0.25
+        bg.visible = flashOn
+        if (flashOn) {
+          const side = ((bi + step) % 2 === 0 ? 1 : -1)
+          bg.position.set(Math.sin(seed + bi * 13) * R * 0.6, Math.cos(seed + bi * 9) * R * 0.6, brU * L)
+          bg.rotation.set(side * (0.45 + Math.sin(step + bi) * 0.25), side * 0.5, step * 0.7)
+          bg.scale.setScalar((0.75 + Math.sin(step * 3 + bi) * 0.3) * (1 - t * 0.6))
+        }
+      }
+      if (muzzle.current) {
+        muzzle.current.rotation.set(step * 0.9, step * 1.3, 0)
+        muzzle.current.scale.setScalar(0.8 + 0.65 * Math.abs(Math.sin(performance.now() * 0.04)) * (1 - t * 0.5))
+          ; (muzzle.current.material as THREE.MeshBasicMaterial).opacity = 0.95 * fade
+      }
+      return
+    }
     if (bStyle === 'flame' || bStyle === 'water') {
       // 噴火／水流：一團一團往前翻滾膨脹的火球與火舌（越往外越大），絕不是筆直死板的雷射圓柱
       const now = performance.now() * 0.015
@@ -595,26 +656,43 @@ function Beam({ it }: { it: FxItem }) {
     return (
       <group position={it.pos} rotation={euler}>
         <mesh ref={muzzle} position={[0, 0, 0.2]}>
-          <octahedronGeometry args={[R * 1.2, 0]} />
-          <meshBasicMaterial color="#ffffff" transparent opacity={0.9} blending={ADD} depthWrite={false} />
+          <octahedronGeometry args={[R * 1.25, 0]} />
+          <meshBasicMaterial color="#ffffff" transparent opacity={0.92} blending={ADD} depthWrite={false} />
         </mesh>
         {boltPts.slice(0, -1).map((a, i) => {
           const b = boltPts[i + 1]
           const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z
           const segL = Math.hypot(dx, dy, dz) || 0.1
           return (
-            <group key={i} position={[(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2]} rotation={[Math.atan2(dy, dz), -Math.atan2(dx, dz), 0]}>
+            <group
+              key={i}
+              ref={(el) => { boltSegRefs.current[i] = el }}
+              position={[(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2]}
+              rotation={[Math.atan2(dy, dz), -Math.atan2(dx, dz), 0]}
+            >
               <mesh rotation={[Math.PI / 2, 0, 0]}>
-                <boxGeometry args={[R * 1.1, segL * 1.08, R * 1.1]} />
-                <meshBasicMaterial color={it.color} transparent opacity={0.65} blending={ADD} depthWrite={false} />
+                <boxGeometry args={[R * 1.15, segL * 1.12, R * 1.15]} />
+                <meshBasicMaterial ref={(el) => { boltOuterMats.current[i] = el }} color={it.color} transparent opacity={0.72} blending={ADD} depthWrite={false} />
               </mesh>
               <mesh rotation={[Math.PI / 2, 0, 0]}>
-                <boxGeometry args={[R * 0.36, segL * 1.1, R * 0.36]} />
-                <meshBasicMaterial color="#ffffff" />
+                <boxGeometry args={[R * 0.38, segL * 1.14, R * 0.38]} />
+                <meshBasicMaterial ref={(el) => { boltCoreMats.current[i] = el }} color="#ffffff" transparent opacity={0.96} blending={ADD} depthWrite={false} />
               </mesh>
             </group>
           )
         })}
+        {[0, 1, 2].map((bi) => (
+          <group key={`br-${bi}`} ref={(el) => { boltBranchRefs.current[bi] = el }} position={[0, 0, (0.25 + bi * 0.24) * L]}>
+            <mesh position={[0, 0, R * 1.2]} rotation={[Math.PI / 2, 0, 0]}>
+              <boxGeometry args={[R * 0.42, R * 2.4, R * 0.42]} />
+              <meshBasicMaterial color={it.color} transparent opacity={0.68} blending={ADD} depthWrite={false} />
+            </mesh>
+            <mesh position={[0, 0, R * 1.2]} rotation={[Math.PI / 2, 0, 0]}>
+              <boxGeometry args={[R * 0.16, R * 2.3, R * 0.16]} />
+              <meshBasicMaterial color="#ffffff" transparent opacity={0.9} blending={ADD} depthWrite={false} />
+            </mesh>
+          </group>
+        ))}
       </group>
     )
   }
@@ -699,9 +777,9 @@ function classifyPillar(it: FxItem): PillarStyle {
   if (c === 'raloud' || col === '#a8a29e') return 'spike'
   if (c === 'temari' && col === '#fda4af') return 'steam'
   if (c === 'samura' && col === '#0f172a') return 'feather'
-  if (c === 'sojo' && (col === '#bae6fd' || col === '#7dd3fc' || col === '#e0f2fe')) return 'ice'
-  if (c === 'ruri' || c === 'ichi' || c === 'raiden' || c === 'kotone' || (c === 'sojo' && (col === '#fef9c3' || col === '#fde047'))) return 'lightning'
-  if (c === 'kiyoka' || c === 'bakugo' || c === 'saki' || c === 'bomber' || c === 'firefly' || c === 'hutao' || col === '#f97316' || col === '#fb923c') return 'fire'
+  if ((c === 'sojo' && (col === '#bae6fd' || col === '#7dd3fc' || col === '#e0f2fe')) || c === 'molly') return 'ice'
+  if (c === 'ruri' || c === 'ichi' || c === 'raiden' || c === 'kotone' || c === 'genichiro' || c === 'nathaniel' || (c === 'sojo' && (col === '#fef9c3' || col === '#fde047')) || (c === 'isshin' && (col === '#fef9c3' || col === '#fde047' || col === '#facc15'))) return 'lightning'
+  if (c === 'kiyoka' || c === 'bakugo' || c === 'saki' || c === 'bomber' || c === 'firefly' || c === 'hutao' || c === 'sean' || c === 'sbAries' || col === '#f97316' || col === '#fb923c') return 'fire'
   return 'energy'
 }
 
@@ -712,6 +790,11 @@ function Pillar({ it }: { it: FxItem }) {
   const coreMesh = useRef<THREE.Mesh>(null)
   const coreMat = useRef<THREE.MeshBasicMaterial>(null)
   const koRings = useRef<(THREE.Mesh | null)[]>([])
+  const boltSegRefs = useRef<(THREE.Group | null)[]>([])
+  const boltBranchRefs = useRef<(THREE.Group | null)[]>([])
+  const boltOuterMats = useRef<(THREE.MeshBasicMaterial | null)[]>([])
+  const boltCoreMats = useRef<(THREE.MeshBasicMaterial | null)[]>([])
+  const groundSparkRef = useRef<THREE.Group>(null)
   const R = it.radius ?? 2
   const pStyle = classifyPillar(it)
 
@@ -733,13 +816,19 @@ function Pillar({ it }: { it: FxItem }) {
     })
   }, [pStyle, R, it.id])
 
-  useFrame(() => {
+  useFrame((state) => {
     const t = age01(it)
     if (t >= 1) return removeFx(it.id)
     const fade = Math.pow(1 - t, 1.45) * Math.min(1, t / 0.08 + 0.35)
     if (pStyle === 'koPlume') {
       if (group.current) {
-        const lenScale = 0.55 + easeOut(Math.min(1, t * 1.45)) * 1.15
+        // 光柱起點固定在世界死亡線，長度動態依攝影機距離延伸確保貫穿畫面並看清角度
+        const camReach = Math.max(
+          14,
+          state.camera.position.z * 1.15,
+          Math.hypot(it.pos[0] - state.camera.position.x, it.pos[1] - state.camera.position.y) * 0.92,
+        )
+        const lenScale = (camReach / 18) * (0.55 + easeOut(Math.min(1, t * 1.45)) * 1.15)
         const outerRad = (t < 0.08 ? 0.65 + (t / 0.08) * 0.55 : 1.2 * (1 - t * 0.55))
         group.current.scale.set(outerRad, lenScale, outerRad)
       }
@@ -765,9 +854,54 @@ function Pillar({ it }: { it: FxItem }) {
       return
     }
     if (pStyle === 'lightning') {
-      if (group.current) {
-        group.current.visible = Math.random() > 0.1
-        group.current.scale.set(0.85 + Math.random() * 0.35, 1, 1)
+      const H = 13.5
+      const N = boltSegs.length
+      const step = Math.floor(performance.now() / 34)
+      const seed = (it.id as number) * 19.73 + step * 9.31
+      const strikeReach = Math.min(1, t / 0.14)
+      const flicker = Math.sin(step * 13.1 + (it.id as number)) > -0.7 ? 1 : 0.38
+      const op = (1 - t * 0.88) * flicker
+      let prevX = 0
+      for (let i = N - 1; i >= 0; i--) {
+        const sg = boltSegRefs.current[i]
+        if (!sg) continue
+        // 由天而降劈下（top segment i=N-1 最先亮起）
+        const topRatio = (N - 1 - i) / Math.max(1, N)
+        const vis = topRatio <= strikeReach
+        sg.visible = vis
+        if (!vis) continue
+        const nextX = i === 0 ? 0 : Math.sin(seed + i * 67.3) * R * 0.72
+        const zJitter = Math.cos(seed + i * 31.7) * R * 0.25
+        const segY = ((i + 0.5) / N) * H
+        const dy = H / N
+        const dx = prevX - nextX
+        const widthPulse = (0.72 + 0.55 * Math.sin(step * 6.7 + i * 2.1)) * (1 - t * 0.35)
+        sg.position.set((prevX + nextX) * 0.5, segY, zJitter)
+        sg.rotation.set(0, step * 0.35 + i * 0.2, Math.atan2(dy, dx) - Math.PI / 2)
+        sg.scale.set(widthPulse, 1, widthPulse)
+        const om = boltOuterMats.current[i]
+        const cm = boltCoreMats.current[i]
+        if (om) om.opacity = 0.72 * op
+        if (cm) cm.opacity = 0.96 * op
+        prevX = nextX
+      }
+      for (let bi = 0; bi < boltBranchRefs.current.length; bi++) {
+        const bg = boltBranchRefs.current[bi]
+        if (!bg) continue
+        const on = strikeReach > 0.35 && Math.sin(step * 5.9 + bi * 2.7) > -0.15
+        bg.visible = on
+        if (on) {
+          const side = ((bi + step) % 2 === 0 ? 1 : -1)
+          bg.position.set(Math.sin(seed + bi * 17) * R * 0.55, 2.2 + bi * 3.1, 0)
+          bg.rotation.set(0, step * 0.5 + bi, side * (0.65 + Math.sin(step + bi) * 0.28))
+          bg.scale.setScalar((0.75 + Math.sin(step * 4 + bi) * 0.35) * (1 - t * 0.6))
+        }
+      }
+      if (groundSparkRef.current) {
+        groundSparkRef.current.visible = strikeReach >= 0.65
+        const gs = (0.75 + Math.abs(Math.sin(performance.now() * 0.045)) * 0.7) * (1 - t * 0.65)
+        groundSparkRef.current.scale.setScalar(gs)
+        groundSparkRef.current.rotation.set(step * 0.8, performance.now() * 0.012, step * 0.4)
       }
       return
     }
@@ -821,14 +955,23 @@ function Pillar({ it }: { it: FxItem }) {
   if (pStyle === 'lightning') {
     return (
       <group ref={group} position={it.pos}>
-        {/* 3D 鋸齒閃電雷擊柱＋地面電漿爆閃 */}
+        {/* 動態 3D 鋸齒閃電雷擊柱＋分叉電弧＋地面電漿爆閃 */}
         {boltSegs.map((s, i) => (
-          <group key={i} position={[s.x, s.y, 0]} rotation={[0, 0, s.ang]}>
-            <mesh><boxGeometry args={[R * 0.48, s.len * 1.08, 0.18]} /><meshBasicMaterial color={it.color} transparent opacity={0.65} blending={ADD} depthWrite={false} /></mesh>
-            <mesh><boxGeometry args={[R * 0.16, s.len * 1.1, 0.14]} /><meshBasicMaterial color="#ffffff" /></mesh>
+          <group key={i} ref={(el) => { boltSegRefs.current[i] = el }} position={[s.x, s.y, 0]} rotation={[0, 0, s.ang]}>
+            <mesh><boxGeometry args={[R * 0.52, s.len * 1.12, 0.24]} /><meshBasicMaterial ref={(el) => { boltOuterMats.current[i] = el }} color={it.color} transparent opacity={0.72} blending={ADD} depthWrite={false} /></mesh>
+            <mesh><boxGeometry args={[R * 0.18, s.len * 1.14, 0.16]} /><meshBasicMaterial ref={(el) => { boltCoreMats.current[i] = el }} color="#ffffff" transparent opacity={0.96} blending={ADD} depthWrite={false} /></mesh>
           </group>
         ))}
-        <mesh position={[0, 0.25, 0]}><octahedronGeometry args={[R * 0.85, 1]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.85} blending={ADD} depthWrite={false} /></mesh>
+        {[0, 1, 2].map((bi) => (
+          <group key={`pbr-${bi}`} ref={(el) => { boltBranchRefs.current[bi] = el }} position={[0, 2.2 + bi * 3.1, 0]}>
+            <mesh position={[0, R * 0.9, 0]}><boxGeometry args={[R * 0.26, R * 2.1, 0.14]} /><meshBasicMaterial color={it.color} transparent opacity={0.72} blending={ADD} depthWrite={false} /></mesh>
+            <mesh position={[0, R * 0.9, 0]}><boxGeometry args={[R * 0.09, R * 2.0, 0.1]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.92} blending={ADD} depthWrite={false} /></mesh>
+          </group>
+        ))}
+        <group ref={groundSparkRef} position={[0, 0.25, 0]}>
+          <mesh><octahedronGeometry args={[R * 0.9, 1]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.9} blending={ADD} depthWrite={false} /></mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]}><torusGeometry args={[R * 1.15, R * 0.11, 6, 18]} /><meshBasicMaterial color={it.color} transparent opacity={0.8} blending={ADD} depthWrite={false} /></mesh>
+        </group>
       </group>
     )
   }
@@ -876,31 +1019,31 @@ function Pillar({ it }: { it: FxItem }) {
     return (
       <group position={it.pos} rotation={[0, 0, tilt - Math.PI / 2]}>
         <group ref={group}>
-          {/* 3D 建模擊飛出局光柱（Blast KO 3D Vortex Plume）：外層立體能量錐＋螺旋能量翼＋白熱電漿芯＋5 層 3D 衝擊管環＋3D 飛濺爆裂星碎 */}
-          <mesh position={[0, 4.5, 0]}>
+          {/* 3D 建模擊飛出局光柱（Blast KO 3D Vortex Plume）：外層立體能量錐＋螺旋能量翼＋白熱電漿芯＋5 層 3D 衝擊管環＋高 renderOrder 與 depthTest=false */}
+          <mesh position={[0, 4.5, 0]} renderOrder={50}>
             <coneGeometry args={[R * 1.72, 27.0, 20, 1, true]} />
-            <meshStandardMaterial ref={mat as any} color={it.color} emissive={it.color} emissiveIntensity={1.45} roughness={0.2} transparent opacity={0.86} blending={ADD} depthWrite={false} side={THREE.DoubleSide} />
+            <meshStandardMaterial ref={mat as any} color={it.color} emissive={it.color} emissiveIntensity={1.45} roughness={0.2} transparent opacity={0.86} blending={ADD} depthWrite={false} depthTest={false} side={THREE.DoubleSide} />
           </mesh>
           {/* 外層旋轉 3D 螺旋能量翼（立體菱形柱環繞光柱） */}
           {[0, 1, 2, 3].map((i) => {
             const a = (i / 4) * Math.PI * 2
             return (
-              <mesh key={`fin-${i}`} position={[Math.cos(a) * R * 0.72, 5.8 + i * 1.4, Math.sin(a) * R * 0.72]} rotation={[0.15, a, 0.22]}>
+              <mesh key={`fin-${i}`} position={[Math.cos(a) * R * 0.72, 5.8 + i * 1.4, Math.sin(a) * R * 0.72]} rotation={[0.15, a, 0.22]} renderOrder={51}>
                 <coneGeometry args={[R * 0.42, 16.5, 5]} />
-                <meshStandardMaterial color={i % 2 === 0 ? '#fde047' : it.color} emissive={it.color} emissiveIntensity={1.3} transparent opacity={0.72} blending={ADD} depthWrite={false} />
+                <meshStandardMaterial color={i % 2 === 0 ? '#fde047' : it.color} emissive={it.color} emissiveIntensity={1.3} transparent opacity={0.72} blending={ADD} depthWrite={false} depthTest={false} />
               </mesh>
             )
           })}
           {/* 中心白熱電漿 3D 圓柱核心 */}
-          <mesh ref={coreMesh} position={[0, 4.0, 0]}>
+          <mesh ref={coreMesh} position={[0, 4.0, 0]} renderOrder={52}>
             <cylinderGeometry args={[R * 0.62, R * 0.16, 25.5, 14, 1, true]} />
-            <meshBasicMaterial ref={coreMat} color="#ffffff" transparent opacity={0.96} blending={ADD} depthWrite={false} side={THREE.DoubleSide} />
+            <meshBasicMaterial ref={coreMat} color="#ffffff" transparent opacity={0.96} blending={ADD} depthWrite={false} depthTest={false} side={THREE.DoubleSide} />
           </mesh>
           {/* 5 層立體 3D 管狀衝擊波環沿光柱推進 */}
           {[0, 1, 2, 3, 4].map((i) => (
-            <mesh key={i} ref={(el) => { koRings.current[i] = el }} position={[0, 3.8 + i * 2.1, 0]} rotation={[Math.PI / 2 + (i % 2 ? 0.14 : -0.14), 0, i * 0.4]}>
+            <mesh key={i} ref={(el) => { koRings.current[i] = el }} position={[0, 3.8 + i * 2.1, 0]} rotation={[Math.PI / 2 + (i % 2 ? 0.14 : -0.14), 0, i * 0.4]} renderOrder={53}>
               <torusGeometry args={[R * (0.52 + i * 0.24), 0.15, 8, 24]} />
-              <meshStandardMaterial color={i === 0 ? '#ffffff' : i % 2 ? '#fde047' : it.color} emissive={it.color} emissiveIntensity={1.2} transparent opacity={0.9 - i * 0.12} blending={ADD} depthWrite={false} />
+              <meshStandardMaterial color={i === 0 ? '#ffffff' : i % 2 ? '#fde047' : it.color} emissive={it.color} emissiveIntensity={1.2} transparent opacity={0.9 - i * 0.12} blending={ADD} depthWrite={false} depthTest={false} />
             </mesh>
           ))}
           {/* 3D 立體爆裂碎片群（多面體晶塊＋立體尖刺在三維空間噴發） */}
@@ -1068,12 +1211,12 @@ function SummonFx({ it }: { it: FxItem }) {
       if (sub.current) sub.current.rotation.y += dt * 4
     } else if (it.model === 'koi') {
       g.current.position.x = it.pos[0]; g.current.position.y = it.pos[1]
-      g.current.rotation.y = dir < 0 ? Math.PI : 0
+      g.current.rotation.y = (it.dir ?? 1) < 0 ? Math.PI : 0
       if (sub.current) sub.current.rotation.y = Math.sin(performance.now() / 110 + it.id) * 0.4
     } else if (it.model === 'goldfish') {
       if (follow) { // 繞身金魚（錦披風）：位置由模擬每幀更新，朝移動方向游
         g.current.position.x = it.pos[0]; g.current.position.y = it.pos[1]
-        g.current.rotation.y = dir < 0 ? Math.PI : 0
+        g.current.rotation.y = (it.dir ?? 1) < 0 ? Math.PI : 0
       } else {
         g.current.position.x = it.pos[0] + dir * t * 7.5
         g.current.position.y = it.pos[1] + Math.sin(t * Math.PI * 3) * 0.45
@@ -1246,10 +1389,19 @@ function SummonFx({ it }: { it: FxItem }) {
       )}
       {it.model === 'ghost' && (
         <group ref={sub}>
-          <mesh><sphereGeometry args={[0.8, 16, 16]} /><meshStandardMaterial color="#ffffff" emissive="#f97316" emissiveIntensity={0.35} /></mesh>
-          <mesh position={[0.35, 0.15, 0.65]}><sphereGeometry args={[0.12, 8, 8]} /><meshBasicMaterial color="#ef4444" /></mesh>
-          <mesh position={[-0.35, 0.15, 0.65]}><sphereGeometry args={[0.12, 8, 8]} /><meshBasicMaterial color="#ef4444" /></mesh>
-          <mesh position={[0, -0.55, 0]}><cylinderGeometry args={[0.75, 0.9, 0.6, 12]} /><meshStandardMaterial color="#ffffff" /></mesh>
+          <mesh><sphereGeometry args={[0.8, 16, 16]} /><meshStandardMaterial color="#ffffff" emissive="#f97316" emissiveIntensity={0.55} /></mesh>
+          <mesh position={[-0.78, -0.1, 0.1]} rotation={[0, 0, 0.55]}><sphereGeometry args={[0.26, 8, 8]} /><meshStandardMaterial color="#ffffff" emissive="#fb923c" emissiveIntensity={0.35} /></mesh>
+          <mesh position={[0.78, -0.1, 0.1]} rotation={[0, 0, -0.55]}><sphereGeometry args={[0.26, 8, 8]} /><meshStandardMaterial color="#ffffff" emissive="#fb923c" emissiveIntensity={0.35} /></mesh>
+          <mesh position={[0.32, 0.16, 0.68]}><sphereGeometry args={[0.13, 8, 8]} /><meshBasicMaterial color="#111827" /></mesh>
+          <mesh position={[-0.32, 0.16, 0.68]}><sphereGeometry args={[0.13, 8, 8]} /><meshBasicMaterial color="#111827" /></mesh>
+          <mesh position={[0.32, 0.16, 0.74]}><sphereGeometry args={[0.06, 6, 6]} /><meshBasicMaterial color="#ef4444" /></mesh>
+          <mesh position={[-0.32, 0.16, 0.74]}><sphereGeometry args={[0.06, 6, 6]} /><meshBasicMaterial color="#ef4444" /></mesh>
+          <mesh position={[0.48, -0.02, 0.64]}><sphereGeometry args={[0.1, 6, 6]} /><meshBasicMaterial color="#fca5a5" /></mesh>
+          <mesh position={[-0.48, -0.02, 0.64]}><sphereGeometry args={[0.1, 6, 6]} /><meshBasicMaterial color="#fca5a5" /></mesh>
+          <mesh position={[0, -0.14, 0.7]}><sphereGeometry args={[0.14, 8, 8]} /><meshBasicMaterial color="#ef4444" /></mesh>
+          <mesh position={[0, -0.5, 0]}><cylinderGeometry args={[0.72, 0.28, 0.62, 12]} /><meshStandardMaterial color="#ffffff" emissive="#f97316" emissiveIntensity={0.35} /></mesh>
+          <mesh position={[-0.08, -1.08, -0.06]} rotation={[Math.PI - 0.18, 0, 0.25]}><coneGeometry args={[0.29, 0.68, 10]} /><meshStandardMaterial color="#ffffff" emissive="#f97316" emissiveIntensity={0.28} /></mesh>
+          <mesh rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[1.15, 0.08, 6, 20]} /><meshBasicMaterial color="#ef4444" transparent opacity={0.75} /></mesh>
         </group>
       )}
       {it.model === 'loong' && (
@@ -2275,7 +2427,7 @@ export function FinishZoomBackdrop() {
   const meshRef = useRef<THREE.Mesh>(null)
   const matRef = useRef<THREE.MeshBasicMaterial>(null)
   const lastTexRef = useRef<THREE.Texture | null>(null)
-  const active = !!fatalFlash && fatalFlash.kind !== 'shieldBreak'
+  const active = !!fatalFlash && fatalFlash.kind === 'kill'
   const texKind: 'kill' | 'heavy' = fatalFlash?.kind === 'heavy' ? 'heavy' : 'kill'
   const initialTex = useMemo(() => {
     getFinishFlashTexture()
@@ -2287,7 +2439,7 @@ export function FinishZoomBackdrop() {
   const my = fatalFlash ? (fatalFlash.y + (fatalFlash.ay ?? fatalFlash.y)) / 2 + 0.35 : 0
 
   useFrame(() => {
-    if (!fatalFlash || !meshRef.current || !matRef.current || fatalFlash.kind === 'shieldBreak') return
+    if (!fatalFlash || !meshRef.current || !matRef.current || fatalFlash.kind !== 'kill') return
     const elapsed = performance.now() - fatalFlash.startedAt
     const wantTex = elapsed < 36
       ? getFinishFlashTexture()
@@ -3182,6 +3334,11 @@ function ProjectileView({ p }: { p: Projectile }) {
   useFrame((_, dt) => {
     if (g.current) {
       g.current.position.set(p.pos[0], p.pos[1], p.pos[2])
+      if (skillId === 'zhongli.ult') {
+        const fallProg = THREE.MathUtils.clamp((p.traveled ?? 0) / 18.5, 0, 1)
+        g.current.position.z = THREE.MathUtils.lerp(-1.6, 0.15, Math.pow(fallProg, 0.85))
+        g.current.scale.setScalar(THREE.MathUtils.lerp(0.16, 1.22, Math.pow(fallProg, 1.35)))
+      }
       if (skillId === 'desscaras.side') g.current.rotation.z = Math.atan2(p.vel[1], p.vel[0])
       if (skillId === 'raloud.s1') g.current.rotation.z += 0.35
     }
@@ -3387,6 +3544,79 @@ function ProjectileView({ p }: { p: Projectile }) {
               <mesh position={[r * 1.35, 0, 0]} rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[r * 0.42, r * 0.95, 8]} /><meshBasicMaterial color="#fef08a" /></mesh>
             </group>
           )
+        ) : charId === 'genichiro' ? (
+          /* 隻狼 葦名弦一郎：巴之雷・貫穿黃金雷箭 */
+          <group>
+            <mesh position={[0, 0, 0]} rotation={[0, 0, -Math.PI / 2]}><cylinderGeometry args={[r * 0.14, r * 0.14, r * 3.0, 6]} /><meshStandardMaterial color="#fef08a" emissive="#fde047" emissiveIntensity={1.5} /></mesh>
+            <mesh position={[r * 1.4, 0, 0]} rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[r * 0.34, r * 0.9, 4]} /><meshStandardMaterial color="#ffffff" emissive="#facc15" emissiveIntensity={1.6} /></mesh>
+            <mesh position={[-r * 0.5, 0, 0]}><torusGeometry args={[r * 0.52, r * 0.08, 6, 14]} /><meshBasicMaterial color="#ef4444" blending={ADD} /></mesh>
+          </group>
+        ) : charId === 'isshin' ? (
+          /* 隻狼 葦名一心：火繩銃金焰彈丸 vs 秘傳・龍閃真空斬波 */
+          skillId.endsWith('.s1') ? (
+            <group>
+              <mesh><sphereGeometry args={[r * 0.58, 10, 10]} /><meshStandardMaterial color="#fde047" emissive="#fb923c" emissiveIntensity={1.6} /></mesh>
+              <mesh position={[-r * 0.85, 0, 0]} rotation={[0, 0, Math.PI / 2]}><coneGeometry args={[r * 0.35, r * 1.6, 8]} /><meshBasicMaterial color="#fbbf24" transparent opacity={0.85} blending={ADD} /></mesh>
+            </group>
+          ) : (
+            <group>
+              <mesh rotation={[0, 0, -Math.PI / 2]}><torusGeometry args={[r * 0.95, r * 0.22, 6, 18, Math.PI]} /><meshStandardMaterial color="#f8fafc" emissive="#93c5fd" emissiveIntensity={1.4} /></mesh>
+              <mesh><ringGeometry args={[r * 0.6, r * 1.25, 16]} /><meshBasicMaterial color="#e0f2fe" transparent opacity={0.55} side={THREE.DoubleSide} blending={ADD} /></mesh>
+            </group>
+          )
+        ) : charId === 'molly' || charId === 'sean' || charId === 'duncan' || charId === 'nathaniel' || charId === 'endor' ? (
+          /* 神魔之塔五屬性主角：發光多面體 3D 元素符石 */
+          <group>
+            <mesh><octahedronGeometry args={[r * 0.72, 0]} /><meshStandardMaterial color={p.color} emissive={p.color} emissiveIntensity={1.45} metalness={0.3} roughness={0.18} /></mesh>
+            <mesh><octahedronGeometry args={[r * 0.9, 0]} /><meshBasicMaterial color="#ffffff" wireframe transparent opacity={0.45} /></mesh>
+            <mesh><torusGeometry args={[r * 0.96, r * 0.08, 6, 18]} /><meshBasicMaterial color={p.color} transparent opacity={0.7} blending={ADD} /></mesh>
+          </group>
+        ) : charId === 'sbOdyssey' || charId === 'sbX3' || charId === 'sbBastion' || charId === 'sbAries' ? (
+          /* Starblast Tier 7 星艦：發光霓虹電漿雷射脈衝彈 */
+          charId === 'sbOdyssey' || charId === 'sbAries' ? (
+            <group>
+              <mesh><sphereGeometry args={[r * 0.72, 12, 12]} /><meshStandardMaterial color={p.color} emissive={p.color} emissiveIntensity={1.6} /></mesh>
+              <mesh><sphereGeometry args={[r * 0.42, 8, 8]} /><meshBasicMaterial color="#ffffff" /></mesh>
+              <mesh><torusGeometry args={[r * 0.96, r * 0.1, 6, 18]} /><meshBasicMaterial color={p.color} transparent opacity={0.75} blending={ADD} /></mesh>
+            </group>
+          ) : (
+            <group>
+              <mesh rotation={[0, 0, -Math.PI / 2]}><cylinderGeometry args={[r * 0.24, r * 0.24, r * 3.0, 8]} /><meshStandardMaterial color={p.color} emissive={p.color} emissiveIntensity={1.65} /></mesh>
+              <mesh rotation={[0, 0, -Math.PI / 2]}><cylinderGeometry args={[r * 0.11, r * 0.11, r * 2.8, 6]} /><meshBasicMaterial color="#ffffff" /></mesh>
+            </group>
+          )
+        ) : charId === 'vector' ? (
+          /* 神偷奶爸 維克特 Vector：食人魚彈 / 紫色烏賊 / 縮小的月球 / 縮小光線 */
+          skillId.endsWith('.s1') ? (
+            <group>
+              <mesh scale={[1.25, 0.9, 0.72]}><sphereGeometry args={[r * 0.72, 10, 10]} /><meshStandardMaterial color="#ef4444" roughness={0.4} /></mesh>
+              <mesh position={[r * 0.65, -r * 0.08, 0]}><boxGeometry args={[r * 0.35, r * 0.22, r * 0.3]} /><meshBasicMaterial color="#f8fafc" /></mesh>
+              <mesh position={[-r * 0.85, 0, 0]} rotation={[0, 0, Math.PI / 2]}><coneGeometry args={[r * 0.42, r * 0.65, 4]} /><meshStandardMaterial color="#b91c1c" /></mesh>
+            </group>
+          ) : skillId.endsWith('.ult') ? (
+            <group>
+              <mesh><sphereGeometry args={[r * 0.92, 16, 14]} /><meshStandardMaterial color="#e2e8f0" roughness={0.85} /></mesh>
+              <mesh position={[r * 0.35, r * 0.28, r * 0.62]}><sphereGeometry args={[r * 0.24, 8, 8]} /><meshStandardMaterial color="#94a3b8" /></mesh>
+              <mesh position={[-r * 0.28, -r * 0.32, r * 0.65]}><sphereGeometry args={[r * 0.18, 8, 8]} /><meshStandardMaterial color="#64748b" /></mesh>
+              <mesh><torusGeometry args={[r * 1.15, r * 0.08, 6, 20]} /><meshBasicMaterial color="#38bdf8" transparent opacity={0.7} blending={ADD} /></mesh>
+            </group>
+          ) : skillId.endsWith('.down') || skillId.endsWith('.up') ? (
+            <group>
+              <mesh position={[0, r * 0.25, 0]}><coneGeometry args={[r * 0.55, r * 1.1, 8]} /><meshStandardMaterial color="#a855f7" emissive="#7e22ce" emissiveIntensity={0.6} /></mesh>
+              <mesh position={[0, -r * 0.45, 0]}><cylinderGeometry args={[r * 0.4, r * 0.5, r * 0.6, 8]} /><meshStandardMaterial color="#c084fc" /></mesh>
+            </group>
+          ) : (
+            <group>
+              <mesh rotation={[0, 0, -Math.PI / 2]}><cylinderGeometry args={[r * 0.2, r * 0.2, r * 2.8, 8]} /><meshStandardMaterial color="#38bdf8" emissive="#7dd3fc" emissiveIntensity={1.6} /></mesh>
+              <mesh rotation={[0, 0, -Math.PI / 2]}><cylinderGeometry args={[r * 0.09, r * 0.09, r * 2.6, 6]} /><meshBasicMaterial color="#ffffff" /></mesh>
+            </group>
+          )
+        ) : charId === 'raidriar' || charId === 'siris' ? (
+          /* Infinity Blade：無盡之劍金青弧光劍氣 / 賽瑞斯冰霜・烈焰・聖光斬波 */
+          <group>
+            <mesh rotation={[0, 0, Math.PI / 2]}><torusGeometry args={[r * 0.85, r * 0.16, 6, 14, Math.PI]} /><meshStandardMaterial color={p.color} emissive={p.color} emissiveIntensity={1.45} /></mesh>
+            <mesh><octahedronGeometry args={[r * 0.55, 0]} /><meshBasicMaterial color="#ffffff" /></mesh>
+          </group>
         ) : charId === 'guardian' ? (
           /* 守望傳說守護者：3D 利貝拉雷霆箭／金光劍氣 */
           <group>
@@ -4148,11 +4378,15 @@ function ProjectileView({ p }: { p: Projectile }) {
             <mesh position={[0, r * 1.15, 0]}><sphereGeometry args={[r * 0.24, 8, 8]} /><meshBasicMaterial color={p.ttlMs < 650 ? '#ef4444' : '#fde047'} /></mesh>
           </>
         ) : charId === 'zhongli' ? (
-          <>
-            {/* 鍾離：岩脊共鳴金珀岩柱波 */}
-            <mesh><boxGeometry args={[r * 0.85, r * 1.95, r * 0.85]} /><meshStandardMaterial color="#451a03" emissive="#f59e0b" emissiveIntensity={0.85} /></mesh>
-            <mesh rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[r * 1.12, r * 0.1, 8, 18]} /><meshBasicMaterial color="#fde047" transparent opacity={0.85} blending={ADD} depthWrite={false} /></mesh>
-          </>
+          skillId === 'zhongli.ult' || r >= 1.5 ? (
+            <ZhongliMeteor3D scale={r * 0.9} tailRotation={[0, 0, Math.PI / 2]} spinSpeed={2.2} />
+          ) : (
+            <>
+              {/* 鍾離：岩脊共鳴金珀岩柱波 */}
+              <mesh><boxGeometry args={[r * 0.85, r * 1.95, r * 0.85]} /><meshStandardMaterial color="#451a03" emissive="#f59e0b" emissiveIntensity={0.85} /></mesh>
+              <mesh rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[r * 1.12, r * 0.1, 8, 18]} /><meshBasicMaterial color="#fde047" transparent opacity={0.85} blending={ADD} depthWrite={false} /></mesh>
+            </>
+          )
         ) : charId === 'chinatsu' ? (
           <>
             {/* 鹿野千夏：3D 橘色籃球（橘色球體＋三道立體黑色籃球紋路） */}
@@ -4474,6 +4708,79 @@ function CloudDragonMesh() {
   )
 }
 
+function DogModel3D({ s }: { s: Summon }) {
+  const root = useRef<THREE.Group>(null)
+  const pose = useRef<THREE.Group>(null)
+  const head = useRef<THREE.Group>(null)
+  const tail = useRef<THREE.Group>(null)
+  const legFL = useRef<THREE.Group>(null)
+  const legFR = useRef<THREE.Group>(null)
+  const legBL = useRef<THREE.Group>(null)
+  const legBR = useRef<THREE.Group>(null)
+
+  useFrame(() => {
+    const t = performance.now() * 0.001
+    const liveDir = s.dir ?? (Math.abs(s.vel[0]) > 0.25 ? Math.sign(s.vel[0]) : 1)
+    const running = !!s.grounded && Math.abs(s.vel[0]) > 0.45
+    const air = !s.grounded
+    const hurt = s.hitstunMs > 0
+    const biting = s.fireCdMs > 400
+
+    const fSwing = running ? Math.sin(t * 17 + s.id) * 0.75 : Math.sin(t * 3.8 + s.id) * 0.06
+    const bSwing = running ? Math.sin(t * 17 + s.id + 1.1) * 0.75 : -Math.sin(t * 3.8 + s.id) * 0.06
+    if (root.current) {
+      // 固定只朝左或朝右，維持四腳平穩朝下站立，不左右亂轉或翻滾
+      root.current.rotation.set(0, liveDir >= 0 ? Math.PI / 2 : -Math.PI / 2, 0)
+      root.current.position.y = running ? Math.abs(Math.sin(t * 17 + s.id)) * 0.07 : Math.sin(t * 3.8 + s.id) * 0.015
+    }
+    if (pose.current) {
+      pose.current.rotation.set(hurt ? -0.14 : biting ? 0.14 : 0, 0, 0)
+    }
+    if (head.current) {
+      head.current.rotation.set(biting ? 0.28 : hurt ? -0.2 : running ? -0.05 : Math.sin(t * 3.2 + s.id) * 0.05, 0, 0)
+    }
+    if (tail.current) {
+      tail.current.rotation.z = Math.sin(t * (running || biting ? 18 : 8) + s.id) * 0.38
+      tail.current.rotation.x = running ? 0.4 : 0.2
+    }
+    if (legFL.current) legFL.current.rotation.x = hurt ? -0.35 : air ? -0.45 : fSwing
+    if (legFR.current) legFR.current.rotation.x = hurt ? 0.25 : air ? -0.3 : -fSwing * 0.85
+    if (legBL.current) legBL.current.rotation.x = hurt ? 0.35 : air ? 0.38 : -bSwing
+    if (legBR.current) legBR.current.rotation.x = hurt ? -0.25 : air ? 0.28 : bSwing * 0.85
+  })
+
+  return (
+    <group ref={root} scale={[1.65, 1.65, 1.65]}>
+      <group ref={pose}>
+        {/* 身體軀幹 */}
+        <mesh position={[0, 0, -0.04]} rotation={[Math.PI / 2, 0, 0]}><capsuleGeometry args={[0.14, 0.24, 6, 10]} /><meshStandardMaterial color="#f5efe0" roughness={0.6} /></mesh>
+        {/* 翹起搖擺的尾巴 */}
+        <group ref={tail} position={[0, 0.08, -0.22]}>
+          <mesh position={[0, 0.08, -0.04]} rotation={[-0.5, 0, 0]}><coneGeometry args={[0.036, 0.16, 6]} /><meshStandardMaterial color="#e7dcc6" /></mesh>
+        </group>
+        {/* 頭部關節（轉頭／撲咬張口前傾） */}
+        <group ref={head} position={[0, 0.16, 0.16]}>
+          <mesh scale={[0.95, 0.9, 1.25]}><sphereGeometry args={[0.13, 12, 10]} /><meshStandardMaterial color="#f5efe0" roughness={0.55} /></mesh>
+          <mesh position={[0, -0.02, 0.15]}><sphereGeometry args={[0.038, 8, 8]} /><meshStandardMaterial color="#18181b" /></mesh>
+          <mesh position={[-0.085, 0.14, -0.06]} rotation={[0.1, 0, 0.2]}><coneGeometry args={[0.048, 0.16, 6]} /><meshStandardMaterial color="#f5efe0" /></mesh>
+          <mesh position={[0.085, 0.14, -0.06]} rotation={[0.1, 0, -0.2]}><coneGeometry args={[0.048, 0.16, 6]} /><meshStandardMaterial color="#f5efe0" /></mesh>
+          <mesh position={[-0.055, 0.04, 0.09]}><sphereGeometry args={[0.024, 8, 8]} /><meshBasicMaterial color="#18181b" /></mesh>
+          <mesh position={[0.055, 0.04, 0.09]}><sphereGeometry args={[0.024, 8, 8]} /><meshBasicMaterial color="#18181b" /></mesh>
+        </group>
+        {/* 招牌紅色尖刺項圈 */}
+        <mesh position={[0, 0.08, 0.09]} rotation={[Math.PI / 2.4, 0, 0]}><torusGeometry args={[0.12, 0.03, 8, 16]} /><meshStandardMaterial color="#dc2626" roughness={0.35} /></mesh>
+        <mesh position={[-0.13, 0.08, 0.1]} rotation={[0, 0, Math.PI / 2]}><coneGeometry args={[0.024, 0.06, 6]} /><meshStandardMaterial color="#e2e8f0" metalness={0.9} /></mesh>
+        <mesh position={[0.13, 0.08, 0.1]} rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[0.024, 0.06, 6]} /><meshStandardMaterial color="#e2e8f0" metalness={0.9} /></mesh>
+        {/* 四條可動關節腿部 */}
+        <group ref={legFL} position={[-0.08, -0.07, 0.05]}><mesh position={[0, -0.09, 0]}><cylinderGeometry args={[0.032, 0.028, 0.18, 6]} /><meshStandardMaterial color="#e7dcc6" /></mesh></group>
+        <group ref={legFR} position={[0.08, -0.07, 0.05]}><mesh position={[0, -0.09, 0]}><cylinderGeometry args={[0.032, 0.028, 0.18, 6]} /><meshStandardMaterial color="#e7dcc6" /></mesh></group>
+        <group ref={legBL} position={[-0.08, -0.07, -0.14]}><mesh position={[0, -0.09, 0]}><cylinderGeometry args={[0.032, 0.028, 0.18, 6]} /><meshStandardMaterial color="#e7dcc6" /></mesh></group>
+        <group ref={legBR} position={[0.08, -0.07, -0.14]}><mesh position={[0, -0.09, 0]}><cylinderGeometry args={[0.032, 0.028, 0.18, 6]} /><meshStandardMaterial color="#e7dcc6" /></mesh></group>
+      </group>
+    </group>
+  )
+}
+
 function SummonView({ s }: { s: Summon }) {
   const g = useRef<THREE.Group>(null)
   const spin = useRef<THREE.Group>(null)
@@ -4506,7 +4813,7 @@ function SummonView({ s }: { s: Summon }) {
         if (s.label) {
           ctx.font = '900 32px system-ui, sans-serif'
           ctx.fillStyle = s.color
-          ctx.fillText(s.label, 150, 36)
+          ctx.fillText(tc(s.label), 150, 36)
           ctx.font = '900 42px system-ui, sans-serif'
           ctx.fillStyle = pct >= 140 ? '#ef4444' : pct >= 90 ? '#fb923c' : pct >= 45 ? '#fde047' : '#ffffff'
           ctx.fillText(`${pct}%`, 150, 82)
@@ -4530,9 +4837,7 @@ function SummonView({ s }: { s: Summon }) {
     }
     if (spin.current) {
       if (s.label === 'Dog') {
-        const dirX = Math.abs(s.vel[0]) > 0.15 ? Math.sign(s.vel[0]) : 1
-        const trot = s.grounded && Math.abs(s.vel[0]) > 0.5 ? Math.sin(performance.now() / 65) * 0.08 : 0
-        spin.current.rotation.set(0, dirX >= 0 ? Math.PI / 2 : -Math.PI / 2, trot)
+        spin.current.rotation.set(0, 0, 0)
       } else if (s.label === 'Osty') {
         const dirX = Math.abs(s.vel[0]) > 0.15 ? Math.sign(s.vel[0]) : 1
         const sway = Math.sin(performance.now() / 220) * 0.16
@@ -4574,23 +4879,7 @@ function SummonView({ s }: { s: Summon }) {
             <mesh position={[s.radius * 0.65, 0, 0]}><boxGeometry args={[0.12, 0.52, 0.28]} /><meshStandardMaterial color="#e2e8f0" metalness={0.8} roughness={0.2} /></mesh>
           </>
         ) : s.kind === 'puppet' && s.label === 'Dog' ? (
-          /* Subway Surfers 分離作戰中的忠犬搭檔 Dog：米白色尖耳牛頭梗＋招牌紅色尖刺項圈！ */
-          <group scale={[1.65, 1.65, 1.65]}>
-            <mesh position={[0, 0, -0.04]} rotation={[Math.PI / 2, 0, 0]}><capsuleGeometry args={[0.14, 0.24, 6, 10]} /><meshStandardMaterial color="#f5efe0" roughness={0.6} /></mesh>
-            <mesh position={[0, 0.16, 0.16]} scale={[0.95, 0.9, 1.25]}><sphereGeometry args={[0.13, 12, 10]} /><meshStandardMaterial color="#f5efe0" roughness={0.55} /></mesh>
-            <mesh position={[0, 0.14, 0.31]}><sphereGeometry args={[0.038, 8, 8]} /><meshStandardMaterial color="#18181b" /></mesh>
-            <mesh position={[-0.085, 0.3, 0.1]} rotation={[0.1, 0, 0.2]}><coneGeometry args={[0.048, 0.16, 6]} /><meshStandardMaterial color="#f5efe0" /></mesh>
-            <mesh position={[0.085, 0.3, 0.1]} rotation={[0.1, 0, -0.2]}><coneGeometry args={[0.048, 0.16, 6]} /><meshStandardMaterial color="#f5efe0" /></mesh>
-            <mesh position={[-0.055, 0.2, 0.25]}><sphereGeometry args={[0.024, 8, 8]} /><meshBasicMaterial color="#18181b" /></mesh>
-            <mesh position={[0.055, 0.2, 0.25]}><sphereGeometry args={[0.024, 8, 8]} /><meshBasicMaterial color="#18181b" /></mesh>
-            <mesh position={[0, 0.08, 0.09]} rotation={[Math.PI / 2.4, 0, 0]}><torusGeometry args={[0.12, 0.03, 8, 16]} /><meshStandardMaterial color="#dc2626" roughness={0.35} /></mesh>
-            <mesh position={[-0.13, 0.08, 0.1]} rotation={[0, 0, Math.PI / 2]}><coneGeometry args={[0.024, 0.06, 6]} /><meshStandardMaterial color="#e2e8f0" metalness={0.9} /></mesh>
-            <mesh position={[0.13, 0.08, 0.1]} rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[0.024, 0.06, 6]} /><meshStandardMaterial color="#e2e8f0" metalness={0.9} /></mesh>
-            <mesh position={[-0.08, -0.16, 0.05]}><cylinderGeometry args={[0.032, 0.028, 0.18, 6]} /><meshStandardMaterial color="#e7dcc6" /></mesh>
-            <mesh position={[0.08, -0.16, 0.05]}><cylinderGeometry args={[0.032, 0.028, 0.18, 6]} /><meshStandardMaterial color="#e7dcc6" /></mesh>
-            <mesh position={[-0.08, -0.16, -0.14]}><cylinderGeometry args={[0.032, 0.028, 0.18, 6]} /><meshStandardMaterial color="#e7dcc6" /></mesh>
-            <mesh position={[0.08, -0.16, -0.14]}><cylinderGeometry args={[0.032, 0.028, 0.18, 6]} /><meshStandardMaterial color="#e7dcc6" /></mesh>
-          </group>
+          <DogModel3D s={s} />
         ) : s.kind === 'puppet' && s.label === 'Osty' ? (
           /* Slay the Spire 2 亡靈契約師搭檔「Osty」：巨型浮空蒼白骷髏左手（掌骨＋五指關節利爪＋幽冥紫藍腕環）！ */
           <group scale={[1.45, 1.45, 1.45]}>
@@ -4709,9 +4998,11 @@ function ClassmateUltActorView({ burst, idx }: { burst: ClassmateUltBurst; idx: 
   const actor = burst.actors[idx]
   useFrame(() => {
     if (!g.current || !actor) return
+    const stillActive = activeClassmateUltBursts.includes(burst)
     const age = burst.elapsedMs
     const fadeIn = Math.min(1, age / 200)
     const fadeOut = Math.max(0, Math.min(1, (burst.durationMs - age) / 280))
+    g.current.visible = stillActive && fadeOut > 0.01
     g.current.position.set(actor.pos[0], actor.pos[1], actor.pos[2])
     g.current.scale.setScalar(Math.max(0.001, Math.min(fadeIn, fadeOut)))
   })
@@ -4722,7 +5013,7 @@ function ClassmateUltActorView({ burst, idx }: { burst: ClassmateUltBurst; idx: 
         <ringGeometry args={[0.38, 0.62, 20]} />
         <meshBasicMaterial color={actor.color} transparent opacity={0.72} blending={ADD} side={THREE.DoubleSide} depthWrite={false} />
       </mesh>
-      <ClassmateModel3D style={actor.style} dir={actor.dir} running={actor.running} attacking={actor.attacking} seed={burst.id * 10 + idx} />
+      <ClassmateModel3D style={actor.style} ultActor={actor} seed={burst.id * 10 + idx} />
     </group>
   )
 }
@@ -4743,8 +5034,29 @@ export function ClassmateUltEffects() {
 /** 判定框與受擊框除錯顯示（訓練模式／H 鍵切換）：零配置顯示紅框攻擊 Hitbox 與黃／青色角色多球體 Hurtbox（無敵狀態轉青藍） */
 export function DebugHitboxes() {
   const show = useGameStore((s) => s.showDebug)
+  const stageId = useGameStore((s) => s.stageId)
+  const stageForm = useGameStore((s) => s.stageForm)
   const pool = useRef<THREE.Mesh[]>([])
   const hurtPool = useRef<THREE.Mesh[]>([])
+  const boundaryRootRef = useRef<THREE.Group>(null)
+
+  useEffect(() => {
+    const grp = boundaryRootRef.current
+    if (!grp) return
+    while (grp.children.length > 0) {
+      const ch = grp.children[grp.children.length - 1]
+      grp.remove(ch)
+      ch.traverse((o) => {
+        const ls = o as THREE.LineSegments
+        ls.geometry?.dispose()
+        if (ls.material) (ls.material as THREE.Material).dispose()
+      })
+    }
+    if (!show) return
+    const stg = resolveStage(stageId, stageForm)
+    const spec = buildProportionalStageBoundaries(stg.half.x, 0, 1.75, stg.half.x >= 16)
+    createStageBoundaryDebugHelper(spec, grp)
+  }, [show, stageId, stageForm])
   useFrame(() => {
     const list = runtime.debugSpheres
     pool.current.forEach((m, i) => {
@@ -4794,6 +5106,7 @@ export function DebugHitboxes() {
           <meshBasicMaterial color="#facc15" wireframe transparent opacity={0.48} depthTest={false} depthWrite={false} />
         </mesh>
       ))}
+      <group ref={boundaryRootRef} />
     </>
   )
 }
@@ -4810,17 +5123,37 @@ export function DebugHitboxes() {
                 if (!g.current) return
                 g.current.visible = !!b
                 if (!b) return
-                g.current.position.set(b.pos[0], b.pos[1], 0)
-                const t = performance.now() / 1000
-                const hue = (t * 0.6) % 1
+    g.current.position.set(b.pos[0], b.pos[1], 0)
+    const t = performance.now() / 1000
+    const hpRatio = Math.max(0, Math.min(1, b.hp / Math.max(1, b.maxHp)))
     const invulnBlink = (b.invulnMs ?? 0) > 0 && Math.floor(t * 24) % 2 === 0
-                const blink = (b.ttlMs < 4000 && Math.floor(t * 6) % 2 === 0) || invulnBlink
-    core.current?.color.setHSL(hue, 1, b.flashMs > 0 || invulnBlink ? 0.95 : 0.6)
-                glow.current?.color.setHSL((hue + 0.5) % 1, 1, 0.55)
-                if (glow.current) glow.current.opacity = (blink ? 0.08 : 0.42) * (0.45 + 0.55 * Math.max(0, b.hp / b.maxHp))
-                if (shell.current) {shell.current.rotation.y += dt * 2; shell.current.rotation.x += dt * 1.3; (shell.current.material as THREE.MeshBasicMaterial).opacity = invulnBlink ? 0.25 : 0.8 }
-                if (halo.current) halo.current.scale.setScalar((0.75 + 0.85 * Math.max(0, b.hp / b.maxHp)) + 0.1 * Math.sin(t * 6)) // 血量越少，外圈光暈越小
-    g.current.scale.setScalar(b.flashMs > 0 ? 1.25 : 1)
+    const lowHp = hpRatio <= 0.25
+    const criticalFlash = lowHp && Math.floor(t * 20) % 2 === 0
+    const blink = (b.ttlMs < 4000 && Math.floor(t * 6) % 2 === 0) || invulnBlink
+    // 依剩餘血量漸變提示：滿血(青藍/金黃) → 半血(橘紅) → 低於25%(劇烈閃爍紅白光)
+    if (b.flashMs > 0 || invulnBlink || criticalFlash) {
+      core.current?.color.set('#ffffff')
+      glow.current?.color.set(lowHp ? '#ef4444' : '#fef08a')
+    } else if (lowHp) {
+      core.current?.color.set('#ef4444')
+      glow.current?.color.set('#fca5a5')
+    } else if (hpRatio <= 0.55) {
+      core.current?.color.set('#f97316')
+      glow.current?.color.set('#ef4444')
+    } else {
+      const mix = 0.5 + 0.5 * Math.sin(t * 2.8)
+      core.current?.color.setHSL(0.13 + mix * 0.41, 0.98, 0.6)
+      glow.current?.color.setHSL(0.54 - mix * 0.41, 1, 0.55)
+    }
+    if (glow.current) glow.current.opacity = (blink ? 0.1 : lowHp ? 0.62 : 0.44) * (0.5 + 0.5 * hpRatio)
+    if (shell.current) {
+      shell.current.rotation.y += dt * (lowHp ? 3.4 : 2.0)
+      shell.current.rotation.x += dt * 1.3
+      ;(shell.current.material as THREE.MeshBasicMaterial).opacity = invulnBlink ? 0.25 : 0.85
+    }
+    if (halo.current) halo.current.scale.setScalar((0.75 + 0.85 * hpRatio) + 0.1 * Math.sin(t * 6))
+    g.current.rotation.z = Math.sin(t * 3.0) * 0.18
+    g.current.scale.setScalar(b.flashMs > 0 ? 1.25 : lowHp ? 1.0 + 0.1 * Math.sin(t * 22) : 1)
   })
                 return (
                 <group ref={g} visible={false}>

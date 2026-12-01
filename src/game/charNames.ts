@@ -30,6 +30,11 @@ export const CHAR_NAME_JA: Record<string, string> = {
   penitent: '悔悛者', joseph: 'ジョセフ・ジョースター', spongebob: 'スポンジ・ボブ', patrick: 'パトリック・スター',
   jake: 'ジェイク', tedlutz: 'テッド・ルッツ＆ドッグ', stsFool: 'フール（愚者）', stsRegent: 'リージェント（王太子）',
   stsDefect: 'ディフェクト', stsNecro: 'ネクロバインダー', donquixote: 'ドンキホーテ', glimmer: 'グリマー',
+  genichiro: '葦名弦一郎', isshin: '葦名一心',
+  molly: 'モリー', sean: 'ショーン', duncan: 'ダンカン', nathaniel: 'ナサニエル', endor: 'アンド',
+  sbOdyssey: 'オデッセイ', sbX3: 'シャドウ X-3', sbBastion: 'バスティオン', sbAries: 'アリエス',
+  vector: 'ベクター',
+  raidriar: 'レイドリアー', siris: 'サイリス',
 }
 
 /** 名字裡的中文部分（"MARIO 馬力歐" → "馬力歐"；"博麗靈夢 REIMU" → "博麗靈夢"）；純英文名回傳空字串 */

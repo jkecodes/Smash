@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { ultScene, type UltSceneState, type UltTheme } from '../game/ultScene'
+import { ultCinematicStage } from '../game/ultCinematicStage'
 
 const IS_MOBILE_ULT = typeof window !== 'undefined' && (
   window.matchMedia?.('(pointer: coarse)').matches ||
@@ -35,6 +36,9 @@ export function UltScene3D() {
   const shockRef2 = useRef<THREE.Mesh>(null)
   const groundRingRef = useRef<THREE.Mesh>(null)
   const raysRef = useRef<THREE.Group>(null)
+  const beamsRef = useRef<THREE.Group>(null)
+  const tunnelRef = useRef<THREE.Group>(null)
+  const slashRef = useRef<THREE.Group>(null)
   const shown = useRef<UltSceneState | null>(null)
   const parts = useRef<P[]>([])
   const dummy = useMemo(() => new THREE.Object3D(), [])
@@ -47,7 +51,11 @@ export function UltScene3D() {
     const sc = ultScene
     if (!root.current) return
     const now = performance.now()
-    if (!sc || now > sc.startedAt + sc.durationMs) { root.current.visible = false; shown.current = null; return }
+    if (ultCinematicStage.shouldHideMainStage(now) || !sc || now > sc.startedAt + sc.durationMs) {
+      root.current.visible = false
+      if (!sc || now > sc.startedAt + sc.durationMs) shown.current = null
+      return
+    }
     root.current.visible = true
     const age = now - sc.startedAt
     const fade = Math.max(0, Math.min(1, age / 260, (sc.durationMs - age) / 420))
@@ -115,6 +123,48 @@ export function UltScene3D() {
       const gm = groundRingRef.current.material as THREE.MeshBasicMaterial
       gm.opacity = 0.62 * fade
       gm.color.set(sc.color)
+    }
+    const layout = th.layout ?? 'rays'
+    if (raysRef.current) raysRef.current.visible = layout === 'rays'
+    if (beamsRef.current) {
+      beamsRef.current.visible = layout === 'beams'
+      if (layout === 'beams') {
+        const pop = Math.min(1, age / 300)
+        beamsRef.current.children.forEach((c, i) => {
+          c.rotation.z = Math.sin(state.clock.elapsedTime * (0.9 + i * 0.13) + i * 1.7) * 0.32
+          c.scale.y = pop
+          const bm = (c as THREE.Mesh).material as THREE.MeshBasicMaterial
+          bm.opacity = (0.16 + 0.1 * Math.sin(state.clock.elapsedTime * 3 + i)) * fade
+          bm.color.set(i % 3 === 0 ? sc.color : i % 3 === 1 ? '#ffffff' : '#fde047')
+        })
+      }
+    }
+    if (tunnelRef.current) {
+      tunnelRef.current.visible = layout === 'tunnel'
+      if (layout === 'tunnel') {
+        const n = tunnelRef.current.children.length
+        tunnelRef.current.children.forEach((c, i) => {
+          const ph = ((state.clock.elapsedTime * 0.55 + i / n) % 1)
+          c.position.z = -60 + ph * 56
+          c.scale.setScalar(0.5 + ph * 1.1)
+          const tm = (c as THREE.Mesh).material as THREE.MeshBasicMaterial
+          tm.opacity = Math.sin(ph * Math.PI) * 0.5 * fade
+          tm.color.set(i % 2 ? sc.color : '#ffffff')
+        })
+      }
+    }
+    if (slashRef.current) {
+      slashRef.current.visible = layout === 'slashes'
+      if (layout === 'slashes') {
+        slashRef.current.children.forEach((c, i) => {
+          const a2 = age - 120 - i * 170
+          const u = Math.max(0, Math.min(1, a2 / 220))
+          c.scale.x = u
+          const sm2 = (c as THREE.Mesh).material as THREE.MeshBasicMaterial
+          sm2.opacity = a2 < 0 ? 0 : Math.max(0, 1 - Math.max(0, a2 - 220) / 700) * 0.85 * fade
+          sm2.color.set(i % 2 ? '#ffffff' : sc.color)
+        })
+      }
     }
     if (raysRef.current) {
       raysRef.current.rotation.z = state.clock.elapsedTime * 0.22
@@ -185,6 +235,30 @@ export function UltScene3D() {
             </mesh>
           )
         })}
+      </group>
+      <group ref={beamsRef} position={[0, 0, -16]} visible={false}>
+        {Array.from({ length: 9 }, (_, i) => (
+          <mesh key={i} position={[(i - 4) * 5.2, 12, 0]}>
+            <planeGeometry args={[i % 2 ? 1.4 : 2.4, 48]} />
+            <meshBasicMaterial transparent opacity={0} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} depthWrite={false} fog={false} />
+          </mesh>
+        ))}
+      </group>
+      <group ref={tunnelRef} position={[0, 6, 0]} visible={false}>
+        {Array.from({ length: 12 }, (_, i) => (
+          <mesh key={i} position={[0, 0, -30]}>
+            <torusGeometry args={[11, 0.18, 6, 56]} />
+            <meshBasicMaterial transparent opacity={0} blending={THREE.AdditiveBlending} depthWrite={false} fog={false} />
+          </mesh>
+        ))}
+      </group>
+      <group ref={slashRef} position={[0, 6, -12]} visible={false}>
+        {[-0.62, 0.5, -0.28, 0.82, -0.9, 0.18].map((rz, i) => (
+          <mesh key={i} position={[(i - 2.5) * 3.2, (i % 2 ? 3 : -3), 0]} rotation={[0, 0, rz]}>
+            <planeGeometry args={[46, 0.55]} />
+            <meshBasicMaterial transparent opacity={0} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} depthWrite={false} fog={false} />
+          </mesh>
+        ))}
       </group>
       <instancedMesh ref={inst} args={[undefined as any, undefined as any, MAX]} frustumCulled={false}>
         <meshBasicMaterial transparent opacity={0.9} depthWrite={false} fog={false} side={THREE.DoubleSide} />

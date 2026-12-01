@@ -1,5 +1,22 @@
 import { CHARACTERS } from './characters'
 import { aiOffstageAttempted, evaluateOffstageMeteor } from './combatPhysics'
+import { landingAerialEvaluator, type LandingAerialCandidate } from './ai/LandingAerialEvaluator'
+import { getObservedLedgeState, ledgeTrapEvaluator, resetLedgeReaction } from './ai/LedgeTrapEvaluator'
+import { offstageEdgeguardDecider, type FighterRecoveryProfile } from './ai/OffstageEdgeguardDecider'
+import { getHabitTracker } from './ai/OpponentHabitTracker'
+import { getLedgeMeta } from './ai/LedgeSystem'
+import { getRecoveryController, resetRecoveryController } from './ai/AIRecoveryMixupController'
+import { getAIDifficultyConfig, getDelayedSnapshot } from './ai/AIDifficultyProfile'
+import { smashBallArbiter } from './ai/SmashBallTargetArbiter'
+import { smashBallDropManager } from './ai/SmashBallDropAndStandbyManager'
+import { aiUltimateTriggerDecider, inferUltimateProfile, type AIUltimateEnemyView } from './ai/AIUltimateTriggerDecider'
+import { queryEnemyUltDanger } from './combat/UltimateTriggerHitboxEvaluator'
+import { classifyMoveCategory, evaluateAIMoveCategoryWeight } from './combat/StaleMoveAndRoleBalancer'
+import { teamBattleCoordinator, type TeamCombatantSnapshot } from './ai/TeamBattleAICoordinator'
+import { teamScoreCoordinator, type ScoreCombatantView } from './ai/TeamScoreMatchAICoordinator'
+import { ffaTimeDecider, type FFACombatantView } from './ai/FFATimeMatchAIDecider'
+import { suddenDeathDecider, type FallingBombHazard } from './ai/SuddenDeathAIDecider'
+import { ultimateArbiter } from './ai/UltimateTimeArbiter'
 import { gimmickRuntime } from './gimmicks'
 import { gimmickPosAt, groundSegments, hasGround, resolveStage } from './stages'
 import { AIR_UP_USES, GRAVITY } from './constants'
@@ -10,13 +27,14 @@ import { isDiveSkill } from './skills/groundDownSkills'
 import { magicCanUse } from './magicHp'
 import { getMechanic } from './mechanics'
 import { getAmmo, ammoAllows } from './ammo'
+import { isProjLocked } from './projHeat'
 import { COUNTER_CHARS } from './skills/counterSkills'
 import { MAX_WHEELS, nishiki, wheelCounts, raidenEye, raidenBlade, chessForm, tetoPear, ruriFuel, spirit, denjin } from './tortleBridge'
 import { akaReady, featherPos } from './skills/animeGachaSkills'
 import { getMarchPath } from './skills/blueBoxAndMarchSkills'
 import { guardianWeapon, isTedDogKo } from './skills/newIndieCrossoverSkills'
 import { zouLast } from './skills/hakuriSkills'
-import { getSteveBlocks, getSteveInv } from './skills/steveBlocks'
+import { getSteveBlocks, getSteveInv, isOnStageFloorForMining } from './skills/steveBlocks'
 import { getActiveFighterIds, isAlly, useGameStore } from './store'
 import { ALL_FIGHTER_IDS, type Btn, type FighterId, type FighterState, type SkillDef, type SkillSlot } from './types'
 
@@ -105,7 +123,81 @@ interface Mem {
 }
 const fresh = (): Mem => ({ prev: noBtns(), think: 400, act: null, shield: 0, jumpCd: 0, ledgeT: 0, ledgeWait: 500, ledgeChoice: 0, enemyAtkSeen: false, idle: 0, strafe: 0, ballT: 0, ballIgnore: 0, shieldTotal: 0, dodge: 'none', rollDir: 0, dropT: 0, lastX: 0, stuckT: 0, stillT: 0, stillX: 0, stillY: 0, unstick: 0, unstickDir: 0, unstickN: 0, wanderT: 0, wanderDir: 0, grabT: 0, pummelsLeft: 0, throwDirX: 0, throwDirY: 0, chargeSeenMs: 0, rangedStreak: 0, repositionMs: 0 })
 const mem = Object.fromEntries(ALL_FIGHTER_IDS.map((id) => [id, fresh()])) as Record<FighterId, Mem>
-export function resetCpu(id: FighterId) { mem[id] = fresh() }
+export function resetCpu(id: FighterId) { mem[id] = fresh(); resetLedgeReaction(id); resetRecoveryController(id) }
+
+const _habitStatsBuf = { normalRatio: 0.25, rollRatio: 0.25, jumpRatio: 0.25, attackRatio: 0.25 }
+const _landingCands: LandingAerialCandidate[] = []
+const _profileBuf: FighterRecoveryProfile = {
+  maxSafeHorizontalReach: 4.5,
+  maxSafeVerticalDepth: 5.5,
+  hasMeteorSmash: true,
+  hasOffstageProjectile: false,
+}
+const _fighterIdxMap = Object.fromEntries(ALL_FIGHTER_IDS.map((fid, i) => [fid, i])) as Record<FighterId, number>
+const _ultEnemyPool: AIUltimateEnemyView[] = ALL_FIGHTER_IDS.map((fid) => ({
+  id: fid,
+  posX: 0,
+  posY: 0,
+  damagePercent: 0,
+  isDead: true,
+  isInvincibleOrRespawning: false,
+  isVulnerableInEndlagOrStun: false,
+}))
+const _teamSnapAll: TeamCombatantSnapshot[] = ALL_FIGHTER_IDS.map((fid) => ({
+  id: fid,
+  teamId: 0,
+  posX: 0,
+  posY: 0,
+  velX: 0,
+  velY: 0,
+  damagePercent: 0,
+  stocks: 0,
+  isDead: true,
+  isGrounded: true,
+  isGrabbedByOpponent: false,
+  isShieldBrokenOrStunned: false,
+  isRecoveringOffstage: false,
+  currentTargetId: null,
+}))
+const _teamBuckets: TeamCombatantSnapshot[][] = Array.from({ length: ALL_FIGHTER_IDS.length + 1 }, (_, n) => _teamSnapAll.slice(0, n))
+const _scoreSnapAll: ScoreCombatantView[] = ALL_FIGHTER_IDS.map((fid) => ({
+  id: fid,
+  teamId: 0,
+  posX: 0,
+  posY: 0,
+  damagePercent: 0,
+  isDead: true,
+  isInHitstunOrTumble: false,
+  lastHitByTeamId: null,
+}))
+const _scoreBuckets: ScoreCombatantView[][] = Array.from({ length: ALL_FIGHTER_IDS.length + 1 }, (_, n) => _scoreSnapAll.slice(0, n))
+const _ffaSnapAll: FFACombatantView[] = ALL_FIGHTER_IDS.map((fid) => ({
+  id: fid,
+  posX: 0,
+  posY: 0,
+  damagePercent: 0,
+  netScore: 0,
+  isDead: true,
+  isInHitstunOrTumble: false,
+}))
+const _ffaBuckets: FFACombatantView[][] = Array.from({ length: ALL_FIGHTER_IDS.length + 1 }, (_, n) => _ffaSnapAll.slice(0, n))
+const _sdBombAll: FallingBombHazard[] = Array.from({ length: 8 }, () => ({
+  posX: 0,
+  posY: 0,
+  velY: 0,
+  explosionRadius: 2.5,
+  isExplodingOrArmed: true,
+}))
+const _sdBombBuckets: FallingBombHazard[][] = Array.from({ length: 9 }, (_, n) => _sdBombAll.slice(0, n))
+function floorYBelow(stage: ReturnType<typeof resolveStage>, px: number, py: number): number {
+  let best = hasGround(stage, px) ? 0 : -Infinity
+  for (const p of stage.platforms) {
+    if (Math.abs(px - p.x) <= p.w / 2 && py - 0.5 >= p.y - 0.2 && p.y > best) {
+      best = p.y
+    }
+  }
+  return best
+}
 
 function levelParams(rawLv: number): CpuTier {
   const n = Math.max(1, Math.min(9, Math.round(rawLv || 5)))
@@ -159,6 +251,7 @@ const defFor = (f: FighterState, slot: SkillSlot, dir: Dir): SkillDef | undefine
 }
 const usable = (f: FighterState, d: SkillDef) =>
   ammoAllows(f.id, f.character, d.id) &&
+  (d.requiresUlt || !isProjLocked(f.id, d.id)) && // 彈幕過熱中不選投射物招式
   !(d.id === 'raloud.up' && (wheelCounts[f.id] ?? 0) >= MAX_WHEELS) &&
   !(d === defFor(f, 'skill1', 'up') && !f.grounded && f.upSpecialUsed >= (AIR_UP_USES[d.id] ?? 1)) && // 滯空時上+特招次數上限
   ((f.cooldowns[d.id] ?? 0) <= 0 || (d === defFor(f, 'skill1', 'up') && !f.grounded && f.upSpecialUsed > 0)) && (!d.requiresUlt || f.ultReady)
@@ -233,6 +326,9 @@ function pickAttack(f: FighterState, e: FighterState, lv: CpuTier): Act | null {
       if (eKillPct && kbTotal >= 22) w *= 1 + 1.1 * lv.punish // 斬殺線：高等級優先選高擊退終結招
       if (eVulnerable && (def.damage >= 10 || kbTotal >= 20 || slot === 'skill2')) w *= 1 + 1.15 * lv.punish // 對手硬直／冰凍／麻痺：重招懲罰
       if (airToAir && (slot === 'attack' || dir === 'side' || dir === 'up')) w *= 1 + 0.8 * lv.punish // 空中追擊連段
+      const roleCat = classifyMoveCategory(slot, def, f.grounded)
+      const roleMult = evaluateAIMoveCategoryWeight(roleCat, adx, f.grounded, e.damage, e.fsm === 'SHIELD', eVulnerable)
+      w *= roleMult
       w *= 1 + (skillSense(def.id) - 1) * senseBlend
       if (ok) cands.push({ slot, dir, def, w })
     }
@@ -566,6 +662,108 @@ function charTactics(f: FighterState, e: FighterState): Act | null {
     if (adx > 3.0 && adx < 13 && Math.abs(dy) < 2.8 && ok('skill1', 'n') && R() < 0.54) return mk('n', 0, true) // 飛行火柴棒
     if (adx > 2.0 && adx < 6.5 && Math.abs(dy) < 2.0 && ok('skill1', 'side') && R() < 0.46) return mk('side', 0, true)
   }
+  // ── 隻狼：暗影雙死（葦名弦一郎 / 葦名一心） ──
+  if (id === 'genichiro') {
+    const R = Math.random
+    if (adx < 4.2 && Math.abs(dy) < 2.6 && ok('skill2', 'n') && R() < 0.55) return mk('n', 520) // 巴流・櫻舞雷斬
+    if (adx < 3.2 && Math.abs(dy) < 2.2 && ok('skill1', 'down') && R() < 0.48) return mk('down') // 巴流・雷電橫掃
+    if (adx > 2.2 && adx < 8.5 && Math.abs(dy) < 2.2 && ok('skill1', 'side') && R() < 0.52) return mk('side', 0, true) // 浮舟渡
+    if (adx > 4.0 && adx < 14.5 && Math.abs(dy) < 3.0 && ok('skill1', 'n') && R() < 0.56) return mk('n', 0, true) // 大弓・巴雷速射
+  }
+  if (id === 'isshin') {
+    const R = Math.random
+    if (adx > 2.2 && adx < 11.0 && Math.abs(dy) < 2.4 && ok('skill2', 'n') && R() < 0.52) return mk('n', 520) // 秘傳・龍閃
+    if (adx > 2.0 && adx < 8.8 && Math.abs(dy) < 2.0 && ok('skill1', 'side') && R() < 0.54) return mk('side', 0, true) // 葦名十文字
+    if (adx > 4.2 && adx < 14.5 && Math.abs(dy) < 2.8 && ok('skill1', 'n') && R() < 0.52) return mk('n', 0, true) // 火繩銃四連射
+  }
+  // ── 神魔之塔（五屬性主角：莫莉 / 肖恩 / 鄧肯 / 奈寶尼 / 安多） ──
+  if (id === 'molly') {
+    const R = Math.random
+    if (adx < 3.0 && Math.abs(dy) < 2.4 && ok('skill2', 'n') && R() < 0.54) return mk('n', 520) // 浪濤護盾・極冰漩渦
+    if (adx < 3.4 && Math.abs(dy) < 2.0 && ok('skill1', 'down') && R() < 0.45) return mk('down') // 水元素凍結領域
+    if (adx > 2.2 && adx < 7.8 && Math.abs(dy) < 2.2 && ok('skill1', 'side') && R() < 0.5) return mk('side', 0, true) // 潮汐推進浪
+    if (adx > 3.5 && adx < 14.0 && Math.abs(dy) < 3.0 && ok('skill1', 'n') && R() < 0.58) return mk('n', 0, true) // 水符石連彈
+  }
+  if (id === 'sean') {
+    const R = Math.random
+    if (adx < 3.4 && Math.abs(dy) < 2.4 && ok('skill2', 'n') && R() < 0.54) return mk('n', 520) // 焚天火環・赤焰爆發
+    if (adx < 3.0 && Math.abs(dy) < 2.2 && ok('skill1', 'down') && R() < 0.46) return mk('down') // 烈焰破地重劈
+    if (adx > 2.0 && adx < 8.4 && Math.abs(dy) < 2.2 && ok('skill1', 'side') && R() < 0.54) return mk('side', 0, true) // 龍焰衝鋒斬
+    if (adx > 4.0 && adx < 14.0 && Math.abs(dy) < 2.6 && ok('skill1', 'n') && R() < 0.5) return mk('n', 0, true) // 火符石烈焰斬波
+  }
+  if (id === 'duncan') {
+    const R = Math.random
+    if (adx < 3.5 && Math.abs(dy) < 2.4 && ok('skill2', 'n') && R() < 0.55) return mk('n', 520) // 森羅萬象・巨斧迴旋斬
+    if (adx < 3.2 && Math.abs(dy) < 2.2 && ok('skill1', 'down') && R() < 0.48) return mk('down') // 荊棘大地裂震
+    if (adx > 2.2 && adx < 8.2 && Math.abs(dy) < 2.2 && ok('skill1', 'side') && R() < 0.52) return mk('side', 0, true) // 狂野大地衝撞
+    if (adx > 4.0 && adx < 13.5 && Math.abs(dy) < 2.8 && ok('skill1', 'n') && R() < 0.52) return mk('n', 0, true) // 木符石飛葉旋斧
+  }
+  if (id === 'nathaniel') {
+    const R = Math.random
+    if (adx > 2.5 && adx < 12.5 && Math.abs(dy) < 2.4 && ok('skill2', 'n') && R() < 0.54) return mk('n', 520) // 輝耀聖印・極光折射
+    if (adx > 1.2 && adx < 4.5 && Math.abs(dy) < 2.4 && ok('skill1', 'down') && R() < 0.48) return mk('down') // 聖言審判光柱
+    if (adx > 2.4 && adx < 8.2 && Math.abs(dy) < 2.0 && ok('skill1', 'side') && R() < 0.5) return mk('side', 0, true) // 聖光瞬步閃
+    if (adx > 4.0 && adx < 15.0 && Math.abs(dy) < 2.8 && ok('skill1', 'n') && R() < 0.56) return mk('n', 0, true) // 光符石聖輝箭
+  }
+  if (id === 'endor') {
+    const R = Math.random
+    if (adx < 3.8 && Math.abs(dy) < 2.5 && ok('skill2', 'n') && R() < 0.54) return mk('n', 520) // 深淵符文・暗黑連斬
+    if (adx < 3.5 && Math.abs(dy) < 2.2 && ok('skill1', 'down') && R() < 0.48) return mk('down') // 死靈吸魂領域
+    if (adx > 2.2 && adx < 8.6 && Math.abs(dy) < 2.0 && ok('skill1', 'side') && R() < 0.54) return mk('side', 0, true) // 暗影瞬殺閃
+    if (adx > 3.6 && adx < 13.5 && Math.abs(dy) < 2.8 && ok('skill1', 'n') && R() < 0.52) return mk('n', 0, true) // 暗符石幽冥彈
+  }
+  // ── Starblast：Tier 7 終極星艦 ──
+  if (id === 'sbOdyssey') {
+    const R = Math.random
+    if (adx > 3.2 && adx < 14.5 && Math.abs(dy) < 2.8 && ok('skill2', 'n') && R() < 0.52) return mk('n', 520) // 過載巨砲
+    if (adx < 4.5 && Math.abs(dy) < 2.2 && ok('skill1', 'down') && R() < 0.46) return mk('down') // 四向側翼防禦砲
+    if (adx > 2.0 && adx < 7.2 && Math.abs(dy) < 2.0 && ok('skill1', 'side') && R() < 0.48) return mk('side', 0, true)
+    if (adx > 3.8 && adx < 15.5 && Math.abs(dy) < 3.0 && ok('skill1', 'n') && R() < 0.58) return mk('n', 0, true) // 巨型主砲脈衝
+  }
+  if (id === 'sbX3') {
+    const R = Math.random
+    if (adx > 3.0 && adx < 14.0 && Math.abs(dy) < 2.4 && ok('skill2', 'n') && R() < 0.54) return mk('n', 520) // 暗影狙殺・貫穿雷射
+    if (adx > 2.2 && adx < 9.0 && Math.abs(dy) < 2.0 && ok('skill1', 'side') && R() < 0.52) return mk('side', 0, true) // 暗影極速掠擊
+    if (adx > 2.5 && adx < 11.0 && Math.abs(dy) < 3.2 && ok('skill1', 'down') && R() < 0.45) return mk('down') // 四連副砲散射
+    if (adx > 4.2 && adx < 16.0 && Math.abs(dy) < 2.8 && ok('skill1', 'n') && R() < 0.6) return mk('n', 0, true) // 高速狙擊脈衝
+  }
+  if (id === 'sbBastion') {
+    const R = Math.random
+    if (adx > 3.2 && adx < 14.0 && Math.abs(dy) < 2.8 && ok('skill2', 'n') && R() < 0.54) return mk('n', 520) // 六連收斂火網
+    if (adx < 3.2 && Math.abs(dy) < 2.2 && ok('skill1', 'down') && R() < 0.48) return mk('down') // 滿載寶石護盾波
+    if (adx > 2.2 && adx < 7.8 && Math.abs(dy) < 2.2 && ok('skill1', 'side') && R() < 0.48) return mk('side', 0, true)
+    if (adx > 3.5 && adx < 14.5 && Math.abs(dy) < 2.8 && ok('skill1', 'n') && R() < 0.6) return mk('n', 0, true) // 六管機砲連射
+  }
+  if (id === 'sbAries') {
+    const R = Math.random
+    if (adx < 4.5 && Math.abs(dy) < 2.6 && ok('skill2', 'n') && R() < 0.54) return mk('n', 520) // 星艦重砲・爆裂齊射
+    if (adx < 3.4 && Math.abs(dy) < 2.2 && ok('skill1', 'down') && R() < 0.48) return mk('down') // 滿載能量護盾力場
+    if (adx > 2.2 && adx < 8.0 && Math.abs(dy) < 2.2 && ok('skill1', 'side') && R() < 0.52) return mk('side', 0, true) // 牡羊重裝衝角撞擊
+    if (adx > 3.8 && adx < 14.0 && Math.abs(dy) < 2.8 && ok('skill1', 'n') && R() < 0.54) return mk('n', 0, true)
+  }
+  if (id === 'vector') {
+    const R = Math.random
+    if (adx > 2.5 && adx < 12.5 && Math.abs(dy) < 2.4 && ok('skill2', 'n') && R() < 0.55) return mk('n', 520) // 縮小光線槍
+    if (adx > 2.5 && adx < 10.5 && Math.abs(dy) < 2.5 && ok('skill1', 'down') && R() < 0.48) return mk('down') // 烏賊發射器
+    if (adx > 2.0 && adx < 8.4 && Math.abs(dy) < 2.0 && ok('skill1', 'side') && R() < 0.5) return mk('side', 0, true) // 滑翔衝刺
+    if (adx > 3.5 && adx < 15.0 && Math.abs(dy) < 3.0 && ok('skill1', 'n') && R() < 0.58) return mk('n', 0, true) // 食人魚發射槍
+  }
+  // ── Infinity Blade：不死神王 Raidriar ＆ 賽瑞斯 Siris ──
+  if (id === 'raidriar') {
+    const R = Math.random
+    if (adx > 2.4 && adx < 11.5 && Math.abs(dy) < 2.5 && ok('skill2', 'n') && R() < 0.56) return mk('n', 520) // 不死族雷鳴斬擊
+    if (adx < 3.4 && Math.abs(dy) < 2.0 && ok('skill1', 'down') && R() < 0.45) return mk('down') // 太陽風暴格擋反擊
+    if (adx > 2.0 && adx < 8.2 && Math.abs(dy) < 2.0 && ok('skill1', 'side') && R() < 0.55) return mk('side', 0, true) // 神王瞬閃突刺
+    if (adx > 3.6 && adx < 15.0 && Math.abs(dy) < 2.8 && ok('skill1', 'n') && R() < 0.56) return mk('n', 0, true) // 無盡光刃波
+  }
+  if (id === 'siris') {
+    const R = Math.random
+    if (adx > 2.4 && adx < 11.5 && Math.abs(dy) < 2.4 && ok('skill2', 'n') && R() < 0.54) return mk('n', 520) // 輪迴重劈
+    if (adx < 3.4 && Math.abs(dy) < 2.0 && ok('skill1', 'down') && R() < 0.44) return mk('down') // 完美招架・奧薩爾反擊
+    // 對手身上有水附著時優先用烈焰魔戒突進觸發蒸發反應
+    if (adx > 2.0 && adx < 8.4 && Math.abs(dy) < 2.1 && ok('skill1', 'side') && (R() < (e.elementAura === 'water' ? 0.85 : 0.52))) return mk('side', 0, true)
+    if (adx > 3.5 && adx < 14.5 && Math.abs(dy) < 2.8 && ok('skill1', 'n') && R() < 0.56) return mk('n', 0, true) // 寒冰魔戒・霜刃射擊
+  }
 
   // 千束／瀧奈：有子彈就遠距開槍；填彈中改用近身招式；依距離切換彈種
   if (id === 'chisato' || id === 'takina') {
@@ -655,7 +853,7 @@ function charTactics(f: FighterState, e: FighterState): Act | null {
     if (!f.grounded && e.fsm === 'HITSTUN' && dy > 1.2 && dy < 3.8 && adx < 1.85 && (inv.nonIronCount > 0 || inv.count > 4) && ok('skill1', 'n') && Math.random() < 0.52) {
       return { btn: 'skill1', taps: 1, holdMs: 0, t: 0, x: 0, y: 0 }
     }
-    if (f.grounded && adx > 4.5 && (inv.count < 12 || inv.swordIdx < 4) && ok('skill2', 'n') && Math.random() < 0.72) {
+    if (f.grounded && isOnStageFloorForMining(f.pos) && adx > 4.5 && (inv.count < 12 || inv.swordIdx < 4) && ok('skill2', 'n') && Math.random() < 0.72) {
       return mk('n', rnd(850, 1450))
     }
   }
@@ -680,9 +878,17 @@ function charTactics(f: FighterState, e: FighterState): Act | null {
     if (adx > 2.2 && adx < 13 && Math.abs(dy) < 3 && ok('skill1', 'n') && Math.random() < 0.58) return mk('n', 0, true)
     if (adx > 1.6 && adx < 7.5 && Math.abs(dy) < 1.8 && ok('skill1', 'side') && Math.random() < 0.46) return mk('side')
   }
-  // 戀愛喜劇與小說組（美世／清霞／猫猫／壬氏／薰子／凜太郎／晶／一）：善用回血／結界／毒霧與追蹤技
+  // 戀愛喜劇與小說組（美世／清霞／猫猫／壬氏／薰子／凜太郎／晶／一）：善用回血／結界／同學召喚與追蹤技
   if (NOVEL_AI.has(id)) {
-    const canHealS2 = id === 'miyo' || id === 'maomao' || id === 'jinshi' || id === 'kaoruko' || id === 'rintaro'
+    if (id === 'kaoruko' || id === 'rintaro') {
+      const hasClassmate = runtime.summons.some((su) => su.owner === f.id && su.kind === 'classmate' && su.durationMs >= 1e6)
+      if (!hasClassmate && ok('skill2', 'n') && Math.random() < 0.65) return mk('n', 520)
+      if (!hasClassmate && !ok('skill2', 'n') && ok('skill1', 'down') && Math.random() < 0.35) return mk('down')
+      if (adx > 2.2 && adx < 14 && Math.abs(dy) < 3.5 && ok('skill1', 'n') && Math.random() < 0.56) return mk('n', 0, true)
+      if (adx > 1.8 && adx < 7.5 && Math.abs(dy) < 2 && ok('skill1', 'side') && Math.random() < 0.44) return mk('side', 0, true)
+      return null
+    }
+    const canHealS2 = id === 'miyo' || id === 'maomao' || id === 'jinshi'
     if (canHealS2 && (f.damage > 32 || adx < 4.2) && ok('skill2', 'n') && Math.random() < 0.38) return mk('n', 520)
     if (!canHealS2 && adx > 2 && adx < 11 && Math.abs(dy) < 3.5 && ok('skill2', 'n') && Math.random() < 0.36) return mk('n', 520, true)
     if (adx > 2.2 && adx < 14 && Math.abs(dy) < 3.5 && ok('skill1', 'n') && Math.random() < 0.56) return mk('n', 0, true)
@@ -707,6 +913,7 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
   const f = S.fighters[id]
   const stage = resolveStage(S.stageId, S.stageForm)
   const segs = groundSegments(stage)
+  const activeIds = getActiveFighterIds()
   const islandIdxOf = (px: number): number => {
     for (let i = 0; i < segs.length; i++) {
       if (px >= segs[i].x0 - 0.6 && px <= segs[i].x1 + 0.6) return i
@@ -714,14 +921,14 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
     return -1
   }
   const myIsland = islandIdxOf(f.pos[0])
-  const others = getActiveFighterIds().filter((oid) => !isAlly(id, oid)).map((oid) => S.fighters[oid])
+  const others = activeIds.filter((oid) => !isAlly(id, oid)).map((oid) => S.fighters[oid])
   const living = others.filter((o) => o.alive)
   const pool = living.length ? living : others
   const anyOnstageEnemy = pool.some((o) => Math.abs(o.pos[0]) <= stage.half.x + 0.8 && o.pos[1] > -1.8)
   let e = pool[0] ?? S.fighters.p1
   let bestD = Infinity
   // 團隊模式：隊友（還活著的）；選目標時會考慮「集火」「緊急救援」「收頭」，沒事做時會靠回隊友身邊
-  const allies = S.teamMode ? getActiveFighterIds().filter((a) => a !== id && isAlly(id, a)).map((a) => S.fighters[a]).filter((a) => a.alive) : []
+  const allies = S.teamMode ? activeIds.filter((a) => a !== id && isAlly(id, a)).map((a) => S.fighters[a]).filter((a) => a.alive) : []
   let rescuingAlly = false
   for (const o of pool) {
     const d = Math.hypot(o.pos[0] - f.pos[0], o.pos[1] - f.pos[1])
@@ -755,6 +962,98 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
   }
   const m = mem[id]
   const lv = levelParams(S.cpu[id] || 5)
+  const diff = getAIDifficultyConfig(lv.lv)
+  const nextThinkMs = () => diff.decisionIntervalFrames * 16.67 * rnd(0.82, 1.18)
+
+  // ---- 多模式 AI 戰術協調層（Team Battle / Team Score / FFA Time，全零配置預分配視圖）
+  const activeCount = Math.min(activeIds.length, ALL_FIGHTER_IDS.length)
+  let teamDir: ReturnType<typeof teamBattleCoordinator.evaluate> | null = null
+  let scoreDir: ReturnType<typeof teamScoreCoordinator.evaluate> | null = null
+  let ffaDir: ReturnType<typeof ffaTimeDecider.evaluate> | null = null
+  if (S.teamMode) {
+    let selfTeamSnap = _teamSnapAll[0]
+    for (let i = 0; i < activeCount; i++) {
+      const aid = activeIds[i]
+      const af = S.fighters[aid]
+      const sn = _teamSnapAll[i]
+      sn.id = aid
+      sn.teamId = S.teams[aid] ?? 0
+      sn.posX = af.pos[0]
+      sn.posY = af.pos[1]
+      sn.velX = af.vel[0]
+      sn.velY = af.vel[1]
+      sn.damagePercent = af.damage
+      sn.stocks = af.stocks
+      sn.isDead = !af.alive
+      sn.isGrounded = af.grounded
+      sn.isGrabbedByOpponent = af.fsm === 'HITSTUN' && af.caged
+      sn.isShieldBrokenOrStunned = af.statusKind === 'freeze' || af.statusKind === 'shock' || af.caged
+      sn.isRecoveringOffstage = !af.grounded && (Math.abs(af.pos[0]) > stage.half.x - 0.5 || af.pos[1] < -0.5)
+      sn.currentTargetId = aid === id ? e.id : null
+      if (aid === id) selfTeamSnap = sn
+    }
+    teamDir = teamBattleCoordinator.evaluate(selfTeamSnap, _teamBuckets[activeCount], lv.lv, false, stage.half.x)
+    if (teamDir.overrideTargetId && S.fighters[teamDir.overrideTargetId]?.alive && !isAlly(id, teamDir.overrideTargetId)) {
+      e = S.fighters[teamDir.overrideTargetId]
+      rescuingAlly = true
+    }
+    if (S.killMode) {
+      let selfScoreSnap = _scoreSnapAll[0]
+      const myTeamId = S.teams[id] ?? 0
+      let myTeamNet = 0
+      let bestOppTeamNet = -1e9
+      for (let i = 0; i < activeCount; i++) {
+        const aid = activeIds[i]
+        const af = S.fighters[aid]
+        const tId = S.teams[aid] ?? 0
+        const sn = _scoreSnapAll[i]
+        sn.id = aid
+        sn.teamId = tId
+        sn.posX = af.pos[0]
+        sn.posY = af.pos[1]
+        sn.damagePercent = af.damage
+        sn.isDead = !af.alive
+        sn.isInHitstunOrTumble = af.fsm === 'HITSTUN' || (af.techState !== 'NONE' && af.techState !== 'TECH_IN_PLACE')
+        sn.lastHitByTeamId = af.lastHitBy ? (S.teams[af.lastHitBy] ?? null) : null
+        if (aid === id) selfScoreSnap = sn
+        const netPts = af.stats.kos - (af.stats.falls ?? 0)
+        if (tId === myTeamId) myTeamNet += netPts
+      }
+      for (let tid = 0; tid < S.teamCount; tid++) {
+        if (tid === myTeamId) continue
+        let oppNet = 0
+        for (let i = 0; i < activeCount; i++) {
+          const aid = activeIds[i]
+          if ((S.teams[aid] ?? 0) === tid) oppNet += S.fighters[aid].stats.kos - (S.fighters[aid].stats.falls ?? 0)
+        }
+        if (oppNet > bestOppTeamNet) bestOppTeamNet = oppNet
+      }
+      scoreDir = teamScoreCoordinator.evaluate(selfScoreSnap, _scoreBuckets[activeCount], lv.lv, S.matchTimeLeft ?? 999, myTeamNet - bestOppTeamNet)
+      if (scoreDir.priorityTargetId && S.fighters[scoreDir.priorityTargetId]?.alive && !isAlly(id, scoreDir.priorityTargetId) && !teamDir.overrideTargetId) {
+        e = S.fighters[scoreDir.priorityTargetId]
+      }
+    }
+  } else if (S.timedMode) {
+    let selfFfaSnap = _ffaSnapAll[0]
+    for (let i = 0; i < activeCount; i++) {
+      const aid = activeIds[i]
+      const af = S.fighters[aid]
+      const sn = _ffaSnapAll[i]
+      sn.id = aid
+      sn.posX = af.pos[0]
+      sn.posY = af.pos[1]
+      sn.damagePercent = af.damage
+      sn.netScore = af.stats.kos - (af.stats.falls ?? 0)
+      sn.isDead = !af.alive
+      sn.isInHitstunOrTumble = af.fsm === 'HITSTUN' || (af.techState !== 'NONE' && af.techState !== 'TECH_IN_PLACE')
+      if (aid === id) selfFfaSnap = sn
+    }
+    ffaDir = ffaTimeDecider.evaluate(selfFfaSnap, _ffaBuckets[activeCount], lv.lv, S.matchTimeLeft ?? 999)
+    if (ffaDir.targetFighterId && S.fighters[ffaDir.targetFighterId]?.alive) {
+      e = S.fighters[ffaDir.targetFighterId]
+    }
+  }
+  const obsE = getDelayedSnapshot(e.id, diff.reactionDelayFrames)
   const dtMs = dt * 1000
   const held = noBtns()
   let mx = 0, my = 0
@@ -762,6 +1061,17 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
   let edgeGuard: (() => void) | null = null
   const finish = (): InputFrame => {
     edgeGuard?.()
+    if (
+      diff.stickMovementScale < 1 &&
+      f.grounded &&
+      !f.fsm.startsWith('ATTACK') &&
+      f.fsm !== 'DODGE' &&
+      f.fsm !== 'HITSTUN' &&
+      Math.abs(mx) > 0.05 &&
+      hasGround(stage, f.pos[0])
+    ) {
+      mx *= diff.stickMovementScale
+    }
     if (f.grounded && !f.fsm.startsWith('ATTACK') && Math.abs(mx) > 0.3) {
       if (Math.abs(f.pos[0] - m.lastX) < 0.08) {
         m.stuckT += dtMs
@@ -787,6 +1097,10 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
   const x = f.pos[0], y = f.pos[1]
   const busy = f.fsm === 'HITSTUN' || f.fsm === 'DODGE' || f.fsm.startsWith('ATTACK')
   const grounded = f.grounded
+  const obsEx = obsE ? obsE.posX : e.pos[0]
+  const obsEy = obsE ? obsE.posY : e.pos[1]
+  const obsDx = obsEx - x, obsAdx = Math.abs(obsDx), obsDy = obsEy - y
+  const obsEAtk = obsE ? obsE.isAttacking : (e.fsm === 'ATTACK_STARTUP' || e.fsm === 'ATTACK_ACTIVE')
   const dx = e.pos[0] - x, adx = Math.abs(dx), dy = e.pos[1] - y
   const ranged = !getSkill(lo(f).attack)?.hitbox
   let safeX = 0, safeDist = 1e9
@@ -811,8 +1125,14 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
   const edgeZone = Math.abs(x) > stage.half.x - 2.6 || y < -0.3 || overGap // 邊緣／場外：這裡花掉跳躍可能就回不來
   const canSpendJump = f.jumpsLeft > 1 || (f.jumpsLeft > 0 && (!edgeZone || upReady)) // 至少替回場留一次跳躍（或上特招）
   const noRecovery = !grounded && f.jumpsLeft <= 0 && !upReady // 已經沒有任何回場手段
-  // 沒有回場手段時，不要再往場外飄
-  edgeGuard = () => { if (!grounded && Math.abs(x) > stage.half.x - 1.2 && sign(mx) === sign(x) && (noRecovery || f.jumpsLeft <= 1 && !upReady)) mx = -sign(x) * 0.8 }
+  // 沒有回場手段時，不要再往場外飄；場外禁止執行 Fast-Fall（方向性空閃除外）
+  edgeGuard = () => {
+    if (!grounded && Math.abs(x) > stage.half.x - 1.2 && sign(mx) === sign(x) && (noRecovery || f.jumpsLeft <= 1 && !upReady)) mx = -sign(x) * 0.8
+    if (!grounded && !stage.walkOff && (Math.abs(x) > stage.half.x || overGap) && !(f.fsm.startsWith('ATTACK') || held.attack || held.skill1) && !held.shield && my < -0.4) {
+      my = 0
+    }
+  }
+  if (grounded || f.fsm === 'LEDGE' || f.fsm === 'HITSTUN') resetRecoveryController(id)
 
   // ---- 0. 鉤索回場技能（Nona／黛絲卡菈思／伊奇）：勾住場邊後按一下跳躍，把自己拉去抓邊
   {
@@ -823,21 +1143,22 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
       return finish()
     }
   }
-  // ---- 1. 抓邊：依等級與對手距離決定等待時間與上岸方式（高等級會防被守邊）
+  // ---- 1. 抓邊：依等級與對手距離決定等待時間與 4 種上岸選項（普通／跳躍／攻擊／翻滾）
   if (f.fsm === 'LEDGE') {
     if (m.ledgeT === 0) {
       const tNorm = (lv.lv - 1) / 8
       m.ledgeWait = rnd(750 - tNorm * 630, 1450 - tNorm * 1110)
       const threatened = adx < 2.6 && Math.abs(dy) < 1.8 && lv.lv >= 5
       m.ledgeChoice = threatened
-        ? (Math.random() < 0.55 ? 0.85 : 0.25) // 對手蹲邊：優先懸邊起身攻擊或跳越
+        ? (Math.random() < 0.38 ? 0.9 : Math.random() < 0.55 ? 0.65 : 0.2)
         : Math.random()
     }
     m.ledgeT += dtMs
     if (m.ledgeT > m.ledgeWait) {
-      if (m.ledgeChoice < 0.4) { held.jump = true; mx = homeDir }
-      else if (m.ledgeChoice < 0.75) mx = homeDir
-      else held.attack = true
+      if (m.ledgeChoice < 0.28) { held.jump = true; mx = homeDir }
+      else if (m.ledgeChoice < 0.56) mx = homeDir
+      else if (m.ledgeChoice < 0.8) held.attack = true
+      else held.shield = true
     }
     return finish()
   }
@@ -862,7 +1183,7 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
       if (mx === 0 && my === 0) mx = f.facing[0]
       m.grabT = 0
       m.pummelsLeft = 0
-      m.think = rnd(...lv.think)
+      m.think = nextThinkMs()
       return finish()
     }
   }
@@ -877,12 +1198,12 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
       held.jump = a.t < 75
       held.attack = a.t < 75
       mx = a.x; my = a.y
-      if (a.t >= 170) { m.act = null; m.think = rnd(...lv.think) }
+      if (a.t >= 170) { m.act = null; m.think = nextThinkMs() }
     } else if (a.smash) { // 同按普攻+特招（按住蓄力）
       const dur = 120 + a.holdMs
       held.attack = a.t < dur; held.skill1 = a.t < dur
       mx = a.x
-      if (a.t >= dur + 80) { m.act = null; m.think = rnd(...lv.think) }
+      if (a.t >= dur + 80) { m.act = null; m.think = nextThinkMs() }
     } else {
       held[a.btn] = a.holdMs ? a.t < a.holdMs : Math.floor(a.t / period) < a.taps && a.t % period < 70
       mx = a.x; my = a.y
@@ -893,7 +1214,7 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
         else { mx = sgn; my = clampN(Math.tan(ang) * 0.6, -0.55, 0.55) }
       }
       const total = (a.holdMs || a.taps * period) + 90
-      if (a.t >= total) { m.act = null; m.think = rnd(...lv.think) }
+      if (a.t >= total) { m.act = null; m.think = nextThinkMs() }
     }
     return finish()
   }
@@ -905,6 +1226,107 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
       my = (f.vel[1] > 4 ? -0.6 : 0.45) * lv.di
     } else {
       mx = homeDir * (Math.abs(x) > 6 ? lv.di : 0)
+    }
+    // 撞地前 11 幀受身輸入（Tech）：依難度檔位決定受身成功率（Lv.1 0% ～ Lv.9 94%）
+    if (!grounded && f.vel[1] < -2.2 && diff.techSuccessRate > 0 && !m.prev.shield) {
+      const fy = floorYBelow(stage, x, y)
+      if (Number.isFinite(fy) && y - fy < 1.35 && Math.random() < diff.techSuccessRate) {
+        held.shield = true
+        const rTech = Math.random()
+        mx = rTech < 0.34 ? 0 : rTech < 0.72 ? homeDir : -homeDir
+      }
+    }
+    return finish()
+  }
+  if (!grounded && (f.footstoolStunMs ?? 0) > 0) {
+    if (f.vel[1] < -2.2 && diff.techSuccessRate > 0 && !m.prev.shield) {
+      const fy = floorYBelow(stage, x, y)
+      if (Number.isFinite(fy) && y - fy < 1.35 && Math.random() < diff.techSuccessRate) {
+        held.shield = true
+        const rTech = Math.random()
+        mx = rTech < 0.34 ? 0 : rTech < 0.72 ? homeDir : -homeDir
+      }
+    }
+    return finish()
+  }
+
+  // ---- 2.6 大招即時實戰規避（Lv.7+ AI：ACTIVE_REALTIME 期間優先閃避大招突進／彈幕，混戰時可抓身旁對手推入火線）
+  if (
+    lv.lv >= 7 &&
+    !busy &&
+    ultimateArbiter.state.phase === 'ACTIVE_REALTIME' &&
+    ultimateArbiter.state.casterId &&
+    ultimateArbiter.state.casterId !== id &&
+    !isAlly(ultimateArbiter.state.casterId, id)
+  ) {
+    const ultCaster = S.fighters[ultimateArbiter.state.casterId]
+    const ultProj = runtime.projectiles.find((p) => {
+      if (p.owner === id || isAlly(id, p.owner) || !p.source.def.requiresUlt) return false
+      const pdx = x - p.pos[0], pdy = y - p.pos[1]
+      const spd = Math.hypot(p.vel[0], p.vel[1])
+      if (spd < 1) return Math.hypot(pdx, pdy) < (p.explodeRadius ?? p.radius) + 1.8
+      const ux = p.vel[0] / spd, uy = p.vel[1] / spd
+      const projT = pdx * ux + pdy * uy
+      if (projT < -p.radius || projT > spd * 0.22 + p.radius) return false
+      const perp = Math.abs(pdx * uy - pdy * ux)
+      return perp <= (p.explodeRadius ?? p.radius) + 1.35
+    })
+    if (ultProj) {
+      m.act = null
+      const awayX = sign(x - ultProj.pos[0]) || -sign(ultProj.vel[0]) || homeDir
+      if (grounded) {
+        held.shield = true
+        mx = awayX
+      } else if (!f.airDodgeUsed && !overGap && Math.abs(x) < stage.half.x - 0.8) {
+        held.shield = true
+        mx = awayX
+        my = y < 2.2 ? 0.85 : -0.45
+      } else {
+        mx = awayX
+        if (canSpendJump && m.jumpCd <= 0) { held.jump = true; m.jumpCd = 320 }
+      }
+      return finish()
+    }
+    if (ultCaster?.alive) {
+      const udx = x - ultCaster.pos[0], udy = y - ultCaster.pos[1]
+      const facingAi = sign(udx) === sign(ultCaster.facing[0] || 1)
+      if (Math.abs(udy) < 2.4 && Math.abs(udx) < 5.8 && facingAi) {
+        m.act = null
+        // 多人混戰「借刀殺人」：若身邊另有對手緊鄰大招軸線，Lv.7+ AI 會抓住推向大招路徑
+        const victimNear = living.find((o) =>
+          o.id !== ultCaster.id && Math.hypot(o.pos[0] - x, o.pos[1] - y) < 1.85 && Math.abs(o.pos[0] - ultCaster.pos[0]) < Math.abs(udx),
+        )
+        if (victimNear && grounded && Math.random() < 0.35) {
+          held.grab = true
+          mx = sign(victimNear.pos[0] - x) || -sign(udx)
+          return finish()
+        }
+        if (Math.abs(udx) < 2.75) {
+          if (grounded) {
+            held.shield = true
+            my = -1 // 原地無敵閃避穿過突進／斬擊
+          } else if (!f.airDodgeUsed && !overGap && Math.abs(x) < stage.half.x - 0.8) {
+            held.shield = true
+            mx = -sign(udx) || homeDir
+            my = 0.8
+          }
+          return finish()
+        }
+        // 離施放者尚有空間時，盡量跳離水平軸線或拉開距離
+        mx = Math.abs(x) > stage.half.x - 1.5 ? homeDir : (sign(udx) || homeDir)
+        if (grounded && m.jumpCd <= 0) { held.jump = true; m.jumpCd = 340 }
+        else if (!grounded && canSpendJump && f.vel[1] < 2.5 && m.jumpCd <= 0) { held.jump = true; m.jumpCd = 340 }
+        return finish()
+      }
+    }
+  }
+
+  // ---- 2.5 躺地待機（PRONE_IDLE）：依情況選擇攻擊起身／翻滾起身，防止被 Jab Lock
+  if (f.techState === 'PRONE_IDLE') {
+    if (lv.lv >= 4 && adx < 2.1 && Math.abs(dy) < 1.4 && Math.random() < 0.32 + lv.punish * 0.35) {
+      held.attack = true
+    } else {
+      mx = Math.random() < 0.6 ? (-sign(dx) || homeDir) : (sign(dx) || homeDir)
     }
     return finish()
   }
@@ -943,6 +1365,61 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
   }
   // ---- 3.5 空中隕石扣殺（含雙人場外 OffstageMeteorEvaluator 垂直回場預算審計＋自爆換命規則＋單次離地進攻鎖）
   if (grounded) aiOffstageAttempted[f.id] = false
+  if (
+    diff.allowLedgeTrumpAndFootstool &&
+    !grounded &&
+    !busy &&
+    e.alive &&
+    !m.act &&
+    f.skill == null &&
+    !stage.walkOff &&
+    !e.grounded &&
+    e.jumpsLeft <= 0 &&
+    e.fsm !== 'HITSTUN' &&
+    e.fsm !== 'LEDGE' &&
+    (e.footstoolStunMs ?? 0) <= 0 &&
+    f.jumpsLeft > 0 &&
+    (Math.abs(e.pos[0]) > stage.half.x - 0.1 || e.pos[1] < -0.5)
+  ) {
+    const eside = (e.ledgeSide || sign(e.pos[0]) || 1) as -1 | 1
+    const upBFoot = CHARACTERS[f.character]?.upSpecialBoost ?? 1
+    _profileBuf.maxSafeHorizontalReach = 3.8 * upBFoot + (CHARACTERS[f.character]?.extraJumps ?? 0) * 1.4
+    _profileBuf.maxSafeVerticalDepth = 4.8 * upBFoot + (CHARACTERS[f.character]?.extraJumps ?? 0) * 1.6
+    _profileBuf.hasMeteorSmash = !ranged
+    _profileBuf.hasOffstageProjectile = false
+    const fsEdge = offstageEdgeguardDecider.decide({
+      cpuLevel: lv.lv,
+      selfX: x,
+      selfY: y,
+      selfIsGrounded: grounded,
+      selfHasDoubleJump: f.jumpsLeft > 0,
+      selfDamagePercent: f.damage,
+      selfStocks: f.stocks,
+      selfProfile: _profileBuf,
+      targetLedgeX: eside * stage.half.x,
+      targetLedgeY: 0,
+      stageInwardSign: (-eside) as -1 | 1,
+      opponentX: e.pos[0],
+      opponentY: e.pos[1],
+      opponentVelX: e.vel[0],
+      opponentVelY: e.vel[1],
+      opponentDamagePercent: e.damage,
+      opponentStocks: e.stocks,
+      opponentHasDoubleJump: e.jumpsLeft > 0,
+      opponentHitstunFrames: Math.round(e.hitstunMs / 16.67),
+      opponentIsHangingOnLedge: false,
+      opponentInLinearRecovery: e.fsm.startsWith('ATTACK') && e.vel[1] > 2.5,
+    })
+    if (fsEdge.recommendedAttack === 'FOOTSTOOL_JUMP') {
+      mx = clampN((e.pos[0] - x) * 1.8, -1, 1)
+      const dyAbove = y - e.pos[1]
+      if (Math.abs(e.pos[0] - x) <= 0.85 && dyAbove >= 0.45 && dyAbove <= 1.45 && m.jumpCd <= 0) {
+        held.jump = true
+        m.jumpCd = 320
+      }
+      return finish()
+    }
+  }
   if (lv.edgeGuard > 0 && !grounded && !busy && e.alive && !m.act && f.skill == null) {
     const bothOffstage = Math.abs(x) > stage.half.x + 0.4 && Math.abs(e.pos[0]) > stage.half.x + 0.2
     if (bothOffstage) {
@@ -1004,17 +1481,10 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
     const distToLedge = Math.hypot(dxLedge, dyLedge)
     mx = homeDir
 
-    // 碰壁反彈防卡死（Wall-Hug / Under-Stage Prevention）：若卡在舞台底座正下方，先微幅往外側飄移繞開牆角再按上特招
+    // 碰壁反彈防卡死（Wall-Hug / Under-Stage Prevention）：若卡在舞台底座正下方，交給 Anti-Bonk 幾何導引先滑出天花板
     const trappedUnderStage = !overGap && Math.abs(x) < stage.half.x - 0.12 && y < -0.85
     if (trappedUnderStage) {
       mx = mySide * 0.65
-    }
-
-    // 高空回場切換（High Recovery，Y > 4.0）：死守二段跳不亂交，直接朝舞台中央／上層平台滑翔或快速下墜搶點
-    if (y > 4.0 && !trappedUnderStage) {
-      mx = sign(safeX - x) || homeDir
-      if (lv.lv >= 6 && Math.abs(x) < stage.half.x - 1.6 && !overGap && f.vel[1] < 0) my = -0.85
-      return finish()
     }
 
     // 座村：場內有黑羽 → 直接換位回場（比上特招穩）
@@ -1037,82 +1507,133 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
         return finish()
       }
     }
-    const falling = f.vel[1] < 0
+
     const up = defFor(f, 'skill1', 'up')
     const upOk = !!up && usable(f, up)
     const upBoost = CHARACTERS[f.character]?.upSpecialBoost ?? 1
     const upBVerticalReach = 4.6 * upBoost
     const upBHorizontalReach = 3.6 * upBoost
-    const criticalDropDepth = upBVerticalReach - 0.65
 
-    // 高難度專屬（第 4 順位）：距離懸崖磁吸框極近且仍有空中閃避時，直接用方向性空閃滑進懸崖（僅在非剛離邊且非高速上升時觸發，防止抓邊→空閃→再抓邊死循環）
-    if (lv.lv >= 7 && !f.airDodgeUsed && f.ledgeCd <= 0 && f.vel[1] <= 2.5 && !trappedUnderStage && distToLedge < 1.75 && dyLedge > -0.35 && dyLedge < 1.05 && Math.random() < lv.dodge) {
-      held.shield = true
-      mx = clampN(dxLedge / Math.max(0.4, distToLedge), -1, 1) || homeDir
-      my = clampN((dyLedge + 0.35) / Math.max(0.4, distToLedge), 0.2, 0.9)
-      return finish()
-    }
+    const stageInwardSign = (overGap ? (sign(safeX - edgeX) || homeDir || 1) : -mySide) as 1 | -1
+    const recDirective = getRecoveryController(id).evaluate({
+      cpuLevel: diff.allowRecoveryMixups ? lv.lv : Math.min(lv.lv, 4),
+      selfX: x,
+      selfY: y,
+      selfVelX: f.vel[0],
+      selfVelY: f.vel[1],
+      selfIsGrounded: grounded,
+      selfHasDoubleJump: f.jumpsLeft > 0,
+      selfHasAirdodge: !f.airDodgeUsed && f.ledgeCd <= 0,
+      selfHitstunFrames: 0,
+      selfIsHangingOnLedge: false,
+      nearestLedgeX: edgeX,
+      nearestLedgeY: 0,
+      stageInwardSign,
+      opponentX: e.pos[0],
+      opponentY: e.pos[1],
+      opponentIsAttackingOrCharging: e.fsm === 'ATTACK_STARTUP' || e.fsm === 'ATTACK_ACTIVE' || !!e.skill,
+      upSpecialVerticalGain: upBVerticalReach,
+      upSpecialHorizontalGain: upBHorizontalReach,
+      stageHalfWidth: stage.half.x,
+      fighterHeadHeight: 1.7 * (CHARACTERS[f.character]?.scale ?? 1),
+      isOverGap: overGap,
+    })
 
-    // 防守邊欺騙（Anti-Edgeguard Mix-up）：發現有人站在我這側的邊邊或跳出來追擊，不要傻傻直線跳過去被一直打出去！
-    const guarder = living.find((o) => Math.abs(o.pos[0] - edgeX) < 3.8 && o.pos[1] > -2.5 && o.pos[1] < 3.5)
-    if (guarder && lv.lv >= 4) {
-      const gDist = Math.hypot(guarder.pos[0] - x, guarder.pos[1] - y)
-      const gOffstageChasing = !guarder.grounded && Math.abs(guarder.pos[0]) > stage.half.x - 0.6
-      // 1) 離守邊者很近時：斜向空中閃避穿過對方無敵抓邊或上岸（避免剛從邊緣起跳立刻往回閃避）
-      if (gDist < 3.4 && !f.airDodgeUsed && f.ledgeCd <= 0 && f.vel[1] <= 3.5 && y > -2.0 && Math.random() < Math.max(0.45, lv.dodge)) {
+    if (recDirective.isRecovering) {
+      const avoidAllyLedge = !!teamDir && teamDir.avoidLedgeSideSign !== 0 && sign(edgeX) === teamDir.avoidLedgeSideSign && f.jumpsLeft > 0
+      const underCeiling = !overGap && Math.abs(x) < stage.half.x + 0.35 && y + 1.7 * (CHARACTERS[f.character]?.scale ?? 1) < -0.05
+      mx = underCeiling
+        ? recDirective.stickX
+        : (avoidAllyLedge || (recDirective.route === 'HIGH_OVER_STAGE' && y > 4.0) ? (sign(safeX - x) || homeDir) : recDirective.stickX)
+      if (recDirective.pressAirDodge && !f.airDodgeUsed && f.ledgeCd <= 0) {
         held.shield = true
-        mx = homeDir
-        my = y < 0.3 ? 0.65 : 0.15
+        mx = recDirective.stickX
+        my = recDirective.stickY
         return finish()
       }
-      // 2) 對手跳出場外準備空前追擊時：高等 AI 故意扣住二段跳延遲 10~15 幀（或反手揮空襲推開），避免二段跳被直接打斷必死
-      if (gOffstageChasing && gDist < 2.8 && (guarder.fsm === 'ATTACK_STARTUP' || guarder.fsm === 'ATTACK_ACTIVE') && lv.lv >= 7 && y > -criticalDropDepth) {
-        m.jumpCd = Math.max(m.jumpCd, 180)
-      }
-      if (gDist < 2.4 && y > -0.6 && y < guarder.pos[1] + 1.5 && f.jumpsLeft > 0 && !m.act && Math.random() < 0.25 + lv.punish * 0.35) {
-        start({ btn: 'attack', taps: 1, holdMs: 0, t: 0, x: homeDir * 0.8, y: 0 })
-        return finish()
-      }
-      // 3) 高位越過（High Recovery Mix-up）：只有對手死守崖邊、且我方有充足跳躍資源時才大跳從頭頂越過
-      if (!gOffstageChasing && y > -0.8 && f.jumpsLeft >= 2 && m.jumpCd <= 0 && y < guarder.pos[1] + 2.2 && Math.random() < 0.45) {
+      if (recDirective.pressJump && f.jumpsLeft > 0 && m.jumpCd <= 0) {
         held.jump = true
-        m.jumpCd = 360
-        mx = homeDir * 0.85
+        m.jumpCd = 380
         return finish()
       }
-      // 4) 低位潛入＋上特招抓邊（Low Recovery + Up-B Ledge Snap）：先壓低貼邊再從下方開上特招直接搶抓崖邊，避開站邊壓制
-      if (upOk && !m.act && !trappedUnderStage && Math.abs(x - edgeX) < 4.5 && (y <= -1.4 || f.jumpsLeft <= 0)) {
-        if (y < -1.35 || f.jumpsLeft <= 0) {
-          start({ btn: 'skill1', taps: 1, holdMs: 0, x: homeDir * 0.45, y: 1, t: 0 })
-          mx = homeDir * 0.45
+      if (recDirective.pressUpSpecial) {
+        if (upOk && !m.act) {
+          start({ btn: 'skill1', taps: 1, holdMs: 0, x: recDirective.stickX, y: 1, t: 0 })
+          mx = recDirective.stickX
           return finish()
         }
-        mx = Math.abs(x - edgeX) > 2.2 ? homeDir * 0.75 : homeDir * 0.35
-        return finish()
+        if (!upOk && !underCeiling && !f.airDodgeUsed && f.ledgeCd <= 0 && y < 0.35 && y > -2.6 && lv.lv >= 5) {
+          held.shield = true
+          mx = homeDir
+          my = 0.75
+          return finish()
+        }
       }
-    }
-
-    // 標準資源消耗順序：
-    // (a) 高度仍高於懸崖線（dyLedge <= 0.1）時死守二段跳，純靠空中飄移（Air Drift）滑回舞台
-    // (b) 掉到懸崖水平線以下且正在下墜（dyLedge > 0.1 && falling）時，先交二段跳（第 3 順位）
-    // (c) 二段跳用盡且逼近 Up-B 臨界深度（或已掉到極深處 mustUseUpBNow）時，精準交出 Up-B（第 5 順位）
-    const mustUseUpBNow = dyLedge >= criticalDropDepth || (f.jumpsLeft <= 0 && dyLedge > 0.75 && Math.abs(dxLedge) <= upBHorizontalReach)
-    if (falling && f.jumpsLeft > 0 && dyLedge > 0.15 && !mustUseUpBNow && m.jumpCd <= 0) {
-      if (Math.random() < Math.min(1, lv.recover + 0.22)) {
-        held.jump = true
-        m.jumpCd = 420
-        return finish()
-      }
-    }
-    if (upOk && !m.act && !trappedUnderStage && (mustUseUpBNow || (f.jumpsLeft <= 0 && y < -0.35)) && Math.random() < lv.recover) {
-      start({ btn: 'skill1', taps: 1, holdMs: 0, x: homeDir * 0.48, y: 1, t: 0 })
-    } else if (!upOk && f.jumpsLeft <= 0 && !f.airDodgeUsed && y < 0.35 && y > -2.6 && lv.lv >= 5 && Math.random() < lv.dodge) {
-      held.shield = true
-      mx = homeDir
-      my = 0.75
+      if (m.act) mx = underCeiling ? recDirective.stickX : homeDir
+      return finish()
     }
     if (m.act) mx = trappedUnderStage ? mySide * 0.5 : homeDir
     return finish()
+  }
+
+  // ---- 3.8 下墜攻擊與單向平台下穿突襲（SHFFL Landing Aerial / Cross-Up Shield / Drop-Through）
+  if (grounded && y > 0.9 && e.alive && dy < -1.1 && dy > -3.2 && adx < 1.65 && lv.lv >= 7 && !busy && !m.act && m.dropT <= 0 && Math.random() < 0.08) {
+    m.dropT = 240
+    my = -1
+    return finish()
+  }
+  if (!grounded && !busy && !offstage && !m.act && f.skill == null && diff.allowFastFallAerials && e.alive && !ranged) {
+    _landingCands.length = 0
+    for (const dirKey of ['n', 'side', 'down'] as const) {
+      const def = defFor(f, 'attack', dirKey)
+      if (!def || !def.hitbox || !usable(f, def)) continue
+      if (dirKey === 'down' && isDiveSkill(def) && e.fsm !== 'ATTACK_RECOVERY' && e.fsm !== 'HITSTUN') continue
+      _landingCands.push({
+        moveId: dirKey,
+        startupFrames: Math.max(4, Math.round(def.startupMs / 16.67)),
+        horizontalReach: reachOf(def),
+        verticalReach: 1.15,
+        isCrossUpMove: dirKey === 'n' || dirKey === 'side',
+      })
+    }
+    if (_landingCands.length > 0) {
+      const fy = floorYBelow(stage, x, y)
+      const laAct = landingAerialEvaluator.evaluate(
+        {
+          selfX: x,
+          selfY: y,
+          selfVelY: f.vel[1],
+          selfFacing: (f.facing[0] >= 0 ? 1 : -1) as 1 | -1,
+          isFastFalling: f.vel[1] < -11.5,
+          fastFallSpeed: 16.5,
+          floorYBelowSelf: fy,
+          targetX: e.pos[0],
+          targetY: e.pos[1],
+          targetVelX: e.vel[0],
+          targetIsShielding: e.fsm === 'SHIELD',
+          targetEndlagFrames: e.fsm === 'ATTACK_RECOVERY' ? 16 : 0,
+          cpuLevel: lv.lv,
+        },
+        _landingCands
+      )
+      if (laAct.type === 'TRIGGER_FAST_FALL_ONLY') {
+        my = -1
+        if (e.fsm === 'SHIELD' && lv.lv >= 7) {
+          mx = sign(e.pos[0] - x) || f.facing[0]
+        }
+        return finish()
+      }
+      if (laAct.type === 'EXECUTE_AERIAL') {
+        const towardE = sign(dx) || f.facing[0]
+        const atkX = laAct.moveId === 'down' ? 0 : laAct.aimBackward ? -f.facing[0] : towardE
+        const atkY = laAct.moveId === 'down' ? -1 : 0
+        if (start({ btn: 'attack', taps: 1, holdMs: 0, x: atkX, y: atkY, t: 0 })) {
+          mx = atkX
+          my = -0.8
+          return finish()
+        }
+      }
+    }
   }
 
   // ---- 3.9 團隊模式：離隊友太遠、又沒有近身敵人時，靠回隊友身邊（不要各打各的被各個擊破）
@@ -1147,43 +1668,149 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
       }
     }
   }
-  // 守邊（edge guard）：對手掉到場外／正在回場時，依等級的 edgeGuard 權重站邊 intercept 或主動跳出去隕石扣殺
-  if (e.alive && !busy && grounded && lv.edgeGuard > 0) {
-    const ok = (slot: SkillSlot, dir: Dir) => { const d = defFor(f, slot, dir); return d && usable(f, d) && magicCanUse(f.id, d.id) ? d : undefined }
-    const mk = (dir: Dir, hold = 0, aim = false): Act => ({
-      btn: 'skill1', taps: 1, holdMs: hold, t: 0, aim,
-      x: dir === 'side' ? sign(dx) || f.facing[0] : dir === 'n' ? 0 : (sign(dx) || f.facing[0]) * 0.01, y: dir === 'up' ? 1 : dir === 'down' ? -1 : 0,
-    })
-    const eOff = Math.abs(e.pos[0]) > stage.half.x - 0.2 || e.pos[1] < -0.8
-    if (eOff && Math.abs(e.pos[0]) < stage.half.x + 9 && e.pos[1] > -9) {
-      const eside = sign(e.pos[0]) || 1
-      const guardX = eside * (stage.half.x - 1.9)
-      const gdx = guardX - x
-      // 主動跳出場外扣殺（Lv.7+）：對手在懸崖下方緩慢回場、且計算拋物線確認跳出去後仍能安全回場時，從崖邊躍出追擊
-      if (lv.lv >= 7 && !stage.walkOff && e.pos[1] < 0.3 && e.pos[1] > -3.6
-        && Math.abs(e.pos[0] - eside * stage.half.x) < 2.6
-        && Math.abs(x - eside * stage.half.x) < 3.4
-        && m.jumpCd <= 0
-        && canSurviveOffstageSpike(y + 1.4, Math.max(0, f.jumpsLeft - 1), upReady, defFor(f, 'attack', 'down'))
-        && Math.random() < lv.edgeGuard * 0.25) {
-        held.jump = true
-        mx = eside
-        m.jumpCd = 450
-        return finish()
-      }
-      if (adx < 3.6 && dy > -3.2 && dy < 2.8 && m.think <= 0) {
-        if (Math.random() < lv.edgeGuard) {
-          const sd = ok('skill1', 'side')
-          if (sd && sd.projectile && Math.random() < 0.45) { start(mk('side', 0, true)); return finish() }
-          const dn = ok('skill1', 'n')
-          if (dn && ranged && Math.random() < 0.4) { start(mk('n', 0, true)); return finish() }
-          start({ btn: 'attack', taps: 1, holdMs: 0, t: 0, x: sign(dx) * 0.6, y: 0 })
+  // ---- 4.2 場外追擊 vs. 懸崖封鎖三層決策（OffstageEdgeguardDecider + LedgeTrapEvaluator）
+  if (e.alive && !busy && grounded && !m.act && diff.allowOffstageEdgeguard && !stage.walkOff) {
+    const eMeta = getLedgeMeta(e.id)
+    const rawOppLedgeState = e.fsm === 'LEDGE' ? 'LEDGE_HANG' : eMeta.getupState
+    const eOff = Math.abs(e.pos[0]) > stage.half.x - 0.2 || e.pos[1] < -0.6 || rawOppLedgeState !== 'NONE'
+    if (eOff && Math.abs(e.pos[0]) < stage.half.x + 9.5 && e.pos[1] > -9.5) {
+      const eside = (e.ledgeSide || sign(e.pos[0]) || 1) as -1 | 1
+      const targetLedgeX = eside * stage.half.x
+      const stageInwardSign = (-eside) as -1 | 1
+
+      const upB = CHARACTERS[f.character]?.upSpecialBoost ?? 1
+      _profileBuf.maxSafeHorizontalReach = 3.8 * upB + (CHARACTERS[f.character]?.extraJumps ?? 0) * 1.4
+      _profileBuf.maxSafeVerticalDepth = 4.8 * upB + (CHARACTERS[f.character]?.extraJumps ?? 0) * 1.6
+      _profileBuf.hasMeteorSmash = !ranged
+      const s1n = defFor(f, 'skill1', 'n')
+      const s1s = defFor(f, 'skill1', 'side')
+      _profileBuf.hasOffstageProjectile = !!((s1n?.projectile && usable(f, s1n)) || (s1s?.projectile && usable(f, s1s)))
+
+      const edgeDir = offstageEdgeguardDecider.decide({
+        cpuLevel: lv.lv,
+        selfX: x,
+        selfY: y,
+        selfIsGrounded: grounded,
+        selfHasDoubleJump: f.jumpsLeft > 0,
+        selfDamagePercent: f.damage,
+        selfStocks: f.stocks,
+        selfProfile: _profileBuf,
+        targetLedgeX,
+        targetLedgeY: 0,
+        stageInwardSign,
+        opponentX: e.pos[0],
+        opponentY: e.pos[1],
+        opponentVelX: e.vel[0],
+        opponentVelY: e.vel[1],
+        opponentDamagePercent: e.damage,
+        opponentStocks: e.stocks,
+        opponentHasDoubleJump: e.jumpsLeft > 0,
+        opponentHitstunFrames: Math.round(e.hitstunMs / 16.67),
+        opponentIsHangingOnLedge: e.fsm === 'LEDGE',
+        opponentInLinearRecovery: e.fsm.startsWith('ATTACK') && e.vel[1] > 2.5,
+      })
+
+      if (edgeDir.mode === 'OFFSTAGE_EDGEGUARD') {
+        if (edgeDir.shouldAttemptLedgeTrump) {
+          mx = eside
+          if (Math.abs(x - targetLedgeX) < 0.7 && m.jumpCd <= 0) {
+            held.jump = true
+            m.jumpCd = 420
+          }
           return finish()
         }
-        m.think = rnd(...lv.think)
+        if (
+          m.jumpCd <= 0 &&
+          Math.abs(x - targetLedgeX) < 3.6 &&
+          canSurviveOffstageSpike(y + 1.4, Math.max(0, f.jumpsLeft - 1), upReady, defFor(f, 'attack', 'down'))
+        ) {
+          held.jump = true
+          mx = eside
+          m.jumpCd = 450
+          return finish()
+        }
       }
-      mx = Math.abs(gdx) > 0.6 ? sign(gdx) : sign(e.pos[0] - x) * 0.05 // 站在邊上面向對手
-      if (Math.abs(x) > stage.half.x - 1.2 && sign(mx) === sign(x)) mx = 0 // 不要自己走出去
+
+      if (edgeDir.mode === 'PROJECTILE_SNIPE') {
+        const snipeX = clampN(edgeDir.interceptX, -(stage.half.x - 0.65), stage.half.x - 0.65)
+        if (Math.abs(x - snipeX) > 0.65) {
+          mx = sign(snipeX - x)
+          return finish()
+        }
+        if (m.think <= 0) {
+          const pDef = (s1s?.projectile && usable(f, s1s)) ? { slot: 'side' as const } : (s1n?.projectile && usable(f, s1n)) ? { slot: 'n' as const } : null
+          if (pDef) {
+            start({ btn: 'skill1', taps: 1, holdMs: 0, x: pDef.slot === 'side' ? eside : 0, y: 0, t: 0, aim: true })
+            m.think = nextThinkMs()
+            return finish()
+          }
+        }
+      }
+
+      if (edgeDir.mode === 'LEDGE_TRAP') {
+        const observedLedge = getObservedLedgeState(id, rawOppLedgeState, lv.lv, dtMs)
+        getHabitTracker(e.id).fillLedgeHabitStats(_habitStatsBuf)
+        const trap = ledgeTrapEvaluator.evaluate({
+          selfX: x,
+          selfFacing: (f.facing[0] >= 0 ? 1 : -1) as 1 | -1,
+          selfIsGrounded: grounded,
+          selfIsShielding: f.fsm === 'SHIELD',
+          cpuLevel: lv.lv,
+          ledgeEdgePosX: targetLedgeX,
+          stageInwardSign,
+          opponentState: observedLedge,
+          opponentDamagePercent: e.damage,
+          opponentRemainingIntangibilityFrames: Math.round(eMeta.remainingIntangMs / 16.67),
+          opponentLedgeRegrabCount: eMeta.regrabCount,
+          opponentHangElapsedFrames: Math.round(eMeta.hangElapsedMs / 16.67),
+          opponentGetupRemainingFrames: Math.round(eMeta.getupRemainingMs / 16.67),
+          habits: _habitStatsBuf,
+        })
+
+        if (trap.type === 'MOVE_TO_SPACING') {
+          const safeTargetX = clampN(trap.targetX, -(stage.half.x - 0.55), stage.half.x - 0.55)
+          if (Math.abs(x - safeTargetX) > 0.28) {
+            mx = sign(safeTargetX - x)
+          } else {
+            const wantFace = trap.faceLedge ? eside : -eside
+            mx = f.facing[0] !== wantFace ? wantFace * 0.08 : 0
+          }
+          return finish()
+        }
+
+        if (trap.type === 'HOLD_SHIELD_BAIT') {
+          held.shield = true
+          const wantFace = trap.faceLedge ? eside : -eside
+          mx = f.facing[0] !== wantFace ? wantFace * 0.08 : 0
+          return finish()
+        }
+
+        if (trap.type === 'EXECUTE_PUNISH_MOVE' && m.think <= 0) {
+          const aimDir = trap.aimInward ? stageInwardSign : eside
+          if (trap.moveId === 'GRAB' && (f.facing[0] === aimDir)) {
+            held.grab = true
+            m.grabT = 1
+            m.pummelsLeft = lv.lv >= 7 && e.damage >= 50 ? 1 : 0
+            m.throwDirX = eside
+            m.throwDirY = 0
+            return finish()
+          } else if (trap.moveId === 'DOWN_TILT') {
+            if (start({ btn: 'attack', taps: 1, holdMs: 0, x: aimDir * 0.25, y: -1, t: 0 })) return finish()
+          } else if (trap.moveId === 'RAPID_JAB') {
+            if (start({ btn: 'attack', taps: 3, holdMs: 0, x: aimDir * 0.2, y: 0, t: 0 })) return finish()
+          } else if (trap.moveId === 'DOWN_SMASH') {
+            if (start({ btn: 'attack', taps: 1, holdMs: 180, x: aimDir * 0.01, y: -1, t: 0, smash: true })) return finish()
+          } else if (trap.moveId === 'FORWARD_SMASH') {
+            if (start({ btn: 'attack', taps: 1, holdMs: 200, x: aimDir, y: 0, t: 0, smash: true })) return finish()
+          } else if (trap.moveId === 'SHORT_HOP_AIR') {
+            if (start({ btn: 'attack', taps: 1, holdMs: 0, x: aimDir * 0.75, y: 0, t: 0, shortHop: true })) return finish()
+          }
+        }
+      }
+
+      // 若仍在場邊待機，避免自己走出舞台
+      const fallbackGuardX = clampN(targetLedgeX + stageInwardSign * 1.6, -(stage.half.x - 0.65), stage.half.x - 0.65)
+      mx = Math.abs(x - fallbackGuardX) > 0.55 ? sign(fallbackGuardX - x) : (f.facing[0] !== eside ? eside * 0.08 : 0)
       return finish()
     }
   }
@@ -1194,57 +1821,77 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
     if (m.jumpCd <= 0 && grounded && dy > 2.2) { held.jump = true; m.jumpCd = 600 }
     return finish()
   }
-  // 大招釋放時機與對齊條件（Final Smash Execution Alignment Check）：
-  // 區分近身捕獲型（catch）與直線光束／彈幕型（barrage），對齊高度並轉身面向對手後才按下特招鍵
+  // 大招釋放時機與型態選位決策（AIUltimateTriggerDecider：含近戰抓取 / 全舞台掃射 / 變身召喚、防掉球與場外保命）
   if (f.ultReady && !busy && e.alive) {
-    const ultDef = defFor(f, 'ult', 'n')
-    const isCatchUlt = ultDef?.ultStyle === 'catch'
-    const wantX = isCatchUlt ? 2.35 : 6.2
-    const wantY = lv.lv >= 6 ? 1.35 : 2.5
-    const toward = sign(dx) || f.facing[0]
-    if (adx < wantX && Math.abs(dy) < wantY && m.think <= 0) {
-      if (f.facing[0] !== toward) {
-        mx = toward * 0.45
-        return finish()
-      }
+    let uEnemyCount = 0
+    for (let i = 0; i < living.length && uEnemyCount < _ultEnemyPool.length; i++) {
+      const le = living[i]
+      const uv = _ultEnemyPool[uEnemyCount++]
+      uv.id = le.id
+      uv.posX = le.pos[0]
+      uv.posY = le.pos[1]
+      uv.damagePercent = le.damage
+      uv.isDead = !le.alive
+      uv.isInvincibleOrRespawning = le.invulnMs > 0 || (le.revivalMs ?? 0) > 0
+      uv.isVulnerableInEndlagOrStun = le.fsm === 'ATTACK_RECOVERY' || le.fsm === 'HITSTUN' || le.caged || le.statusKind === 'freeze' || le.statusKind === 'shock'
+    }
+    const ultProfile = inferUltimateProfile(defFor(f, 'ult', 'n'))
+    const standbyRemSec = smashBallDropManager.hasFinalSmash(id)
+      ? smashBallDropManager.getRemainingMs(id) / 1000
+      : 20.0
+    const ultDir = aiUltimateTriggerDecider.evaluate({
+      cpuLevel: lv.lv,
+      hasUltimateReady: f.ultReady,
+      standbyRemainingSec: standbyRemSec,
+      remainingDropToughness: Math.max(0, 38 - (f.ultHoldDmg ?? 0)),
+      selfPosX: x,
+      selfPosY: y,
+      selfFacingSign: (f.facing[0] >= 0 ? 1 : -1) as 1 | -1,
+      selfIsGrounded: grounded,
+      selfIsOffstageInDanger: noRecovery && (Math.abs(x) > stage.half.x + 0.4 || y < -1.0),
+      stageHalfWidth: stage.half.x,
+      profile: ultProfile,
+      enemies: _ultEnemyPool,
+      enemyCount: uEnemyCount,
+    })
+    if (ultDir.shouldActivateUltimate && m.think <= 0) {
       held.skill1 = true
       mx = 0; my = 0
-      m.think = rnd(200, 400)
+      m.think = nextThinkMs()
       return finish()
     }
-    if (adx >= wantX || Math.abs(dy) >= wantY) {
-      mx = adx > (isCatchUlt ? 1.4 : 2.5) ? toward : 0
-      if (m.jumpCd <= 0 && dy > 1.25 && grounded) { held.jump = true; m.jumpCd = 550 }
-      else if (m.jumpCd <= 0 && dy > 1.6 && !grounded && canSpendJump && f.vel[1] < 1) { held.jump = true; m.jumpCd = 420 }
+    if (ultDir.desiredFacingSign !== null) {
+      mx = ultDir.desiredFacingSign * 0.45
+      return finish()
+    }
+    if (ultDir.desiredSetupX !== null) {
+      const sdx = ultDir.desiredSetupX - x
+      mx = Math.abs(sdx) > 0.35 ? sign(sdx) : 0
+      if (m.jumpCd <= 0 && dy > 1.35 && grounded) { held.jump = true; m.jumpCd = 550 }
       else if (dy < -1.4 && grounded && y > 0.9) my = -1
       return finish()
     }
   }
-  // 大招球爭奪（AISmashBallSolver）：前瞻 0.2 秒軌跡攔截預測＋殘血球收頭優先判斷＋團隊禮讓護衛
+  // 大招球爭奪（SmashBallTargetArbiter + Jump Spread Offset ±0.6 + 前瞻 0.2 秒攔截）
   const ball = runtime.ball
-  const ballInBounds = !!ball && Math.abs(ball.pos[0]) <= stage.half.x - 0.8 && ball.pos[1] >= -0.4 && ball.pos[1] < 9.5 && hasGround(stage, ball.pos[0])
-  const myBallDist = ball ? Math.hypot(ball.pos[0] - x, ball.pos[1] - y) : 1e9
-  const allyTakingBall = !!ball && allies.some((al) => {
-    const ad = Math.hypot(ball.pos[0] - al.pos[0], ball.pos[1] - al.pos[1])
-    const isHumanAlly = !S.cpu[al.id]
-    return (isHumanAlly && ad < 6.5 && ad < myBallDist + 1.8) || ad < myBallDist - 1.8
-  })
+  const ballInBounds = !!ball && (Math.abs(ball.pos[0]) <= stage.half.x - 0.8 || (canSpendJump && Math.abs(ball.pos[0]) <= stage.half.x + 0.5)) && ball.pos[1] >= -0.4 && ball.pos[1] < 9.5 && (hasGround(stage, ball.pos[0]) || canSpendJump)
+  const lowHpBall = !!ball && ballInBounds && (ball.hp < 18 || ball.hp <= ball.maxHp * 0.45)
+  if (lowHpBall) m.ballIgnore = 0
   // 殘血大招球收頭判斷（Lv.7+）：當球接近殘血且對手正好貼在球旁邊準備補刀時，直接把攻擊目標切回對手本人（連人帶球一起打飛！）
   const enemyBoutToBreakBall = !!ball && lv.lv >= 7 && ball.hp <= Math.max(1.8, ball.maxHp * 0.22) && e.alive
     && Math.hypot(e.pos[0] - ball.pos[0], e.pos[1] - ball.pos[1]) < 1.9 && adx < 3.4
-  if (ballInBounds && !allyTakingBall && m.ballIgnore <= 0 && m.ballT === 0 && Math.random() >= lv.ball) {
-    m.ballIgnore = rnd(1800, 3400)
-  }
-  const chaseBall = ballInBounds && !allyTakingBall && !enemyBoutToBreakBall && m.ballIgnore <= 0 && (adx > 2.2 || !e.alive || m.ballT > 0)
+  const arbiterAuthorized = smashBallArbiter.isAuthorizedToChaseBall(id)
+  const chaseBall = ballInBounds && arbiterAuthorized && !enemyBoutToBreakBall && (lowHpBall || m.ballIgnore <= 0)
   if (chaseBall && ball && !busy) {
     m.ballT += dtMs
     if (m.ballT > 7000) { m.ballIgnore = 3000; m.ballT = 0; return finish() }
-    // 前瞻預測大招球 0.2 秒後的座標，避免追在移動球後方揮空
+    // 前瞻預測大招球 0.2 秒後的座標，並加入水平排斥偏移（±0.6）防止多名搶球 AI 疊在同一格
     const leadT = 0.08 + (lv.lv / 9) * 0.14
-    const predX = clampN(ball.pos[0] + (ball.vel?.[0] ?? 0) * leadT, -(stage.half.x - 0.8), stage.half.x - 0.8)
+    const spreadOff = ((_fighterIdxMap[id] % 3) - 1) * 0.6
+    const predX = clampN(ball.pos[0] + (ball.vel?.[0] ?? 0) * leadT + spreadOff, -(stage.half.x - 0.8), stage.half.x - 0.8)
     const predY = ball.pos[1] + (ball.vel?.[1] ?? 0) * leadT
     const bdx = predX - x, bdy = predY - (y + 0.45)
-    const bDist = Math.hypot(bdx, bdy)
+    const bDist = Math.hypot(ball.pos[0] - x, ball.pos[1] - (y + 0.45))
     const atEdge = Math.abs(x) >= stage.half.x - 0.9 && sign(bdx) === sign(x)
     mx = atEdge ? 0 : Math.abs(bdx) > 0.3 ? sign(bdx) : 0
     if (m.jumpCd <= 0 && Math.abs(bdx) < 3.4) {
@@ -1252,9 +1899,10 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
       else if (!grounded && canSpendJump && bdy > 1.25 && f.vel[1] <= 0.4) { held.jump = true; m.jumpCd = 380 }
     }
     if (m.think <= 0 && bDist < 2.35) {
-      if (bdy > 0.7 && Math.abs(bdx) < 1.65) start({ btn: 'attack', taps: 1, holdMs: 0, x: 0.01, y: 1, t: 0 })
-      else if (bdy < -0.6 && !grounded && Math.abs(bdx) < 1.45) start({ btn: 'attack', taps: 1, holdMs: 0, x: 0, y: -1, t: 0 })
-      else start({ btn: 'attack', taps: 1, holdMs: 0, x: sign(bdx) || f.facing[0], y: 0, t: 0 })
+      const atkDir = sign(ball.pos[0] - x) || f.facing[0]
+      if (bdy > 0.7 && Math.abs(ball.pos[0] - x) < 1.65) start({ btn: 'attack', taps: 1, holdMs: 0, x: 0.01, y: 1, t: 0 })
+      else if (bdy < -0.6 && !grounded && Math.abs(ball.pos[0] - x) < 1.45) start({ btn: 'attack', taps: 1, holdMs: 0, x: 0, y: -1, t: 0 })
+      else start({ btn: 'attack', taps: 1, holdMs: 0, x: atkDir, y: 0, t: 0 })
       m.think = 140
     }
     return finish()
@@ -1298,8 +1946,8 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
     const tHit = pdx / p.vel[0]
     return tHit > 0 && tHit < 0.38 && Math.abs(p.pos[1] + p.vel[1] * tHit - y) < p.radius + 1.35
   })
-  const eChargingSmash = !!e.skill && e.skill.slot === 'smash' && !e.skill.released && adx < 4.4 && Math.abs(dy) < 2.2
-  const eAtk = !eChargingSmash && (e.fsm === 'ATTACK_STARTUP' || e.fsm === 'ATTACK_ACTIVE') && adx < 2.9 && Math.abs(dy) < 2.2
+  const eChargingSmash = !!e.skill && e.skill.slot === 'smash' && !e.skill.released && obsAdx < 4.4 && Math.abs(obsDy) < 2.2
+  const eAtk = !eChargingSmash && obsEAtk && obsAdx < 3.0 && Math.abs(obsDy) < 2.2
   const dangerNow = eAtk || !!incomingProj
   const lowShield = f.shield < 28 && lv.lv >= 5
   if (dangerNow && !m.enemyAtkSeen) {
@@ -1353,8 +2001,9 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
         else my = -1
         return finish()
       }
-      // 完美防禦傾向（lv >= 6 時縮短持盾時間窗）或舉盾後接閃避
-      m.shield = m.shieldTotal = lv.lv >= 6 && Math.random() < 0.55 ? rnd(140, 240) : rnd(240, 440)
+      // 完美防禦傾向（依 parryAttemptRate 縮短持盾時間窗）或舉盾後接閃避
+      const tryParry = Math.random() < diff.parryAttemptRate
+      m.shield = m.shieldTotal = tryParry ? rnd(85, 130) : lv.lv >= 6 && Math.random() < 0.55 ? rnd(140, 240) : rnd(240, 440)
       m.dodge = rDodge < 1 - lv.dodge * 0.7 ? 'none' : Math.random() < 0.65 ? 'roll' : 'spot'
       m.rollDir = Math.random() < 0.65 ? -sign(dx) : sign(dx)
     } else if (grounded && !busy && Math.random() < lv.dodge) {
@@ -1431,10 +2080,63 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
     m.think = Math.min(m.think, Math.round(35 + (1 - lv.punish) * 210))
   }
 
-  // 決定出招（含 Lv.7+ 抓「恐慌連續翻滾」落點蓄力猛擊，以及對舉盾／貼身對手的抓取與方向投擲判斷）
+  // 決定出招（含 Lv.5+ 倒地鎖定 Jab Lock、Tech Chase、習慣針對懲罰、以及抓翻滾／投擲）
   if (!busy && m.think <= 0) {
-    // Lv.7～Lv.9 習慣追蹤器：偵測對手閃避劣化（連續閃避 >= 2 次）進入恐慌翻滾時，預判其翻滾終點蓄力下猛擊／橫猛擊直接抓破綻
-    if (lv.lv >= 7 && grounded && !m.act && e.alive && e.fsm === 'DODGE' && (e.dodgeKind === 'roll' || e.dodgeKind === 'spot') && (e.dodgeStale ?? 0) >= 0.5 && Math.abs(dy) < 1.8) {
+    // 倒地鎖定（Jab Lock）與受身追擊（Tech Chase）
+    if (lv.lv >= 5 && grounded && !m.act && e.alive && Math.abs(dy) < 1.6) {
+      if (e.techState === 'MISSED_TECH_BOUNCE' || e.techState === 'PRONE_IDLE' || e.techState === 'JAB_LOCKED') {
+        if (adx < 1.85 && !ranged) {
+          if (start({ btn: 'attack', taps: 1, holdMs: 0, x: (sign(dx) || f.facing[0]) * 0.2, y: Math.random() < 0.5 ? -1 : 0, t: 0 })) {
+            mx = m.act!.x; my = m.act!.y
+            return finish()
+          }
+        } else if (adx < 5.5) {
+          mx = sign(dx)
+          return finish()
+        }
+      } else if (e.techState === 'FLOOR_GETUP_NORMAL' && adx < 2.6 && lv.lv >= 6) {
+        const sDir = sign(dx) || f.facing[0]
+        if (start({ btn: 'attack', taps: 1, holdMs: 260, x: sDir, y: 0, t: 0, smash: true })) {
+          mx = sDir
+          return finish()
+        }
+      } else if (diff.enableHabitTracking && (e.techState === 'TECH_ROLL_LEFT' || e.techState === 'TECH_ROLL_RIGHT' || e.techState === 'TECH_IN_PLACE')) {
+        const techPred = getHabitTracker(e.id).techOption.predict(lv.lv)
+        if (techPred.predictedOption && techPred.confidence >= diff.habitConfidenceThreshold && Math.random() < 1 - diff.safeMixupFallbackRatio) {
+          const inwardSign = -sign(e.pos[0]) || f.facing[0]
+          const predX = techPred.predictedOption === 'TECH_INWARD'
+            ? e.pos[0] + inwardSign * 2.4
+            : techPred.predictedOption === 'TECH_OUTWARD'
+              ? e.pos[0] - inwardSign * 2.4
+              : e.pos[0]
+          const dPred = predX - x
+          if (Math.abs(dPred) < 2.4) {
+            const sDir = sign(dPred) || f.facing[0]
+            if (start({ btn: 'attack', taps: 1, holdMs: 220, x: sDir, y: 0, t: 0, smash: true })) {
+              mx = sDir
+              return finish()
+            }
+          } else if (Math.abs(dPred) < 6.0 && hasGround(stage, predX)) {
+            mx = sign(dPred)
+            return finish()
+          }
+        }
+      }
+    }
+
+    // 護盾受壓習慣針對：對手常被摸盾後秒交原地閃避 (SPOT_DODGE) 時，改用多段弱攻擊直接覆蓋破綻
+    if (diff.enableHabitTracking && grounded && !m.act && e.alive && e.fsm === 'SHIELD' && adx < 2.1 && Math.abs(dy) < 1.3 && !ranged) {
+      const escPred = getHabitTracker(e.id).shieldEscape.predict(lv.lv)
+      if (escPred.predictedOption === 'SPOT_DODGE' && escPred.confidence >= diff.habitConfidenceThreshold && Math.random() < 1 - diff.safeMixupFallbackRatio) {
+        if (start({ btn: 'attack', taps: 3, holdMs: 0, x: (sign(dx) || f.facing[0]) * 0.25, y: 0, t: 0 })) {
+          mx = m.act!.x
+          return finish()
+        }
+      }
+    }
+
+    // 習慣追蹤器：偵測對手閃避劣化（連續閃避 >= 2 次）進入恐慌翻滾時，預判其翻滾終點蓄力下猛擊／橫猛擊直接抓破綻
+    if (diff.enableHabitTracking && grounded && !m.act && e.alive && e.fsm === 'DODGE' && (e.dodgeKind === 'roll' || e.dodgeKind === 'spot') && (e.dodgeStale ?? 0) >= 0.5 && Math.abs(dy) < 1.8 && Math.random() < 1 - diff.safeMixupFallbackRatio) {
       const stale = e.dodgeStale ?? 0.5
       const rollDist = e.dodgeKind === 'roll' ? 2.8 * (1 - stale * 0.28) : 0
       const predX = e.pos[0] + e.dodgeDir[0] * rollDist
@@ -1487,8 +2189,83 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
         return finish()
       }
     }
+    // 團隊協作：附近有隊友持有大招待命中時，抓取對手並直接往隊友方向甩出去助威（Ally-Ult Setup）
+    const ultAlly = allies.find((al) => al.ultReady && Math.hypot(al.pos[0] - x, al.pos[1] - y) < 8.5)
+    if (ultAlly && grounded && !m.act && m.grabT === 0 && lv.lv >= 5 && adx < 1.85 && Math.abs(dy) < 1.2 && Math.random() < 0.55) {
+      const toward = sign(dx) || f.facing[0]
+      if (f.facing[0] !== toward) { mx = toward * 0.4; return finish() }
+      held.grab = true
+      m.grabT = 1
+      m.pummelsLeft = 0
+      m.throwDirX = sign(ultAlly.pos[0] - x) || f.facing[0]
+      m.throwDirY = 0
+      return finish()
+    }
+    // Sudden Death（300% 驟死賽）專責決策：躲避天降炸彈雨、抑制慢重擊、優先快幀招／抓取／彈幕
+    if (S.suddenDeath || S.timeoutSD) {
+      let bombCnt = 0
+      for (let i = 0; i < runtime.projectiles.length && bombCnt < 8; i++) {
+        const pr = runtime.projectiles[i]
+        if (!pr.timedBomb) continue
+        const bh = _sdBombAll[bombCnt++]
+        bh.posX = pr.pos[0]
+        bh.posY = pr.pos[1]
+        bh.velY = pr.vel[1]
+        bh.explosionRadius = pr.explodeRadius ?? 2.5
+        bh.isExplodingOrArmed = true
+      }
+      const s1nProj = defFor(f, 'skill1', 'n')
+      const sdDir = suddenDeathDecider.evaluate({
+        cpuLevel: lv.lv,
+        selfX: x,
+        selfY: y,
+        selfIsGrounded: grounded,
+        selfIsShielding: f.fsm === 'SHIELD',
+        selfHasProjectile: !!s1nProj?.projectile && usable(f, s1nProj),
+        selfFastestMoveStartupFrames: 6,
+        targetX: e.pos[0],
+        targetY: e.pos[1],
+        targetIsApproachingFast: Math.abs(e.vel[0]) > 7 && sign(e.vel[0]) === -sign(dx),
+        targetIsAttacking: e.fsm === 'ATTACK_STARTUP' || e.fsm === 'ATTACK_ACTIVE',
+        targetEndlagFrames: e.fsm === 'ATTACK_RECOVERY' ? 12 : 0,
+        suddenDeathElapsedSec: 0,
+        stageHalfWidth: stage.half.x,
+        activeBombs: _sdBombBuckets[bombCnt],
+      })
+      if (sdDir.mode === 'DODGE_BOMB_RAIN') {
+        if (sdDir.pressShieldOrDodge && grounded) { held.shield = true; return finish() }
+        mx = sign(sdDir.desiredX - x)
+        return finish()
+      }
+      if (sdDir.pressShieldOrDodge && grounded && !lowShield) {
+        held.shield = true
+        return finish()
+      }
+      if (sdDir.recommendedMove === 'GRAB' && grounded && adx < 1.55) {
+        const toward = sign(dx) || f.facing[0]
+        if (f.facing[0] !== toward) { mx = toward * 0.4; return finish() }
+        held.grab = true; m.grabT = 1; m.pummelsLeft = 0; m.throwDirX = f.facing[0]; m.throwDirY = 0
+        return finish()
+      }
+      if (sdDir.recommendedMove === 'NEUTRAL_PROJECTILE' && s1nProj && usable(f, s1nProj)) {
+        if (start({ btn: 'skill1', taps: 1, holdMs: 0, x: 0, y: 0, t: 0, aim: true })) {
+          mx = m.act!.x; return finish()
+        }
+      }
+      if (sdDir.recommendedMove === 'FAST_TILT_OR_JAB' || sdDir.recommendedMove === 'FAST_OOS_PUNISH') {
+        if (start({ btn: 'attack', taps: 1, holdMs: 0, x: (sign(dx) || f.facing[0]) * 0.25, y: 0, t: 0 })) {
+          mx = m.act!.x; return finish()
+        }
+      }
+    }
     const specAct = lv.lv >= 3 || Math.random() < 0.35 ? charTactics(f, e) : null
-    const chosen = specAct ?? pickAttack(f, e, lv)
+    let chosen = specAct ?? pickAttack(f, e, lv)
+    if (chosen && (scoreDir?.preferKillMovesOverCombos || ffaDir?.prioritizeKillMoves) && chosen.btn === 'attack' && !chosen.smash && grounded && adx < 2.6 && Math.random() < 0.38) {
+      chosen = { btn: 'attack', taps: 1, holdMs: 140, x: sign(dx) || f.facing[0], y: 0, t: 0, smash: true }
+    }
+    if (chosen && (S.suddenDeath || S.timeoutSD) && chosen.smash && e.fsm !== 'HITSTUN' && Math.random() < 0.85) {
+      chosen = { btn: 'attack', taps: 1, holdMs: 0, x: (sign(dx) || f.facing[0]) * 0.25, y: 0, t: 0 }
+    }
     if (start(chosen)) {
       const a = m.act!
       if (a.aim && adx > 2.4) {
@@ -1501,7 +2278,7 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
         m.rangedStreak = 0
       }
       mx = a.x; my = a.y
-    } else m.think = rnd(...lv.think)
+    } else m.think = nextThinkMs()
     if (m.act) return finish()
     if (!eOpening && !rescuingAlly && Math.random() < lv.idle) m.idle = rnd(260, 680)
   }
@@ -1513,7 +2290,9 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
   const rushHolder = lv.lv >= 7 && e.ultReady && !e.skill?.def.requiresUlt
   let want = rushHolder ? 1.15 : m.repositionMs > 0 ? 2.1 : ranged ? 3.2 : clampN(mainReach * 0.75, 1.1, 2.6)
   let flankDir = 0
-  if (allies.length && e.alive) {
+  if (teamDir?.flankTargetX != null && Math.abs(teamDir.flankTargetX - x) > 0.45 && e.alive) {
+    flankDir = sign(teamDir.flankTargetX - x)
+  } else if (allies.length && e.alive) {
     const sameSideAlly = allies.find((al) => Math.hypot(al.pos[0] - e.pos[0], al.pos[1] - e.pos[1]) < 4.2 && sign(al.pos[0] - e.pos[0]) === sign(x - e.pos[0]) && Math.abs(al.pos[0] - x) < 1.9)
     if (sameSideAlly) {
       if (ranged) {
@@ -1526,7 +2305,11 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
       }
     }
   }
-  if (m.idle > 0 && m.repositionMs <= 0) mx = 0
+  if (scoreDir?.posture === 'STALL_PROTECT_LEAD' && scoreDir.evadeDirectionSign !== 0) {
+    mx = scoreDir.evadeDirectionSign
+  } else if (ffaDir?.posture === 'AVOID_CROWD_SURVIVE' && ffaDir.safeEvadeSign !== 0 && adx < 4.5) {
+    mx = ffaDir.safeEvadeSign
+  } else if (m.idle > 0 && m.repositionMs <= 0) mx = 0
   else if (flankDir !== 0) mx = flankDir
   else if (adx > want + 0.6 || Math.abs(dy) > 1.55) mx = sign(dx)
   else if (ranged && m.repositionMs <= 0 && adx < want - 1.4) mx = -sign(dx)
@@ -1550,6 +2333,19 @@ export function cpuInput(id: FighterId, dt: number): InputFrame {
     }
     if (Math.abs(x + escapeDir * 1.5) < stage.half.x - 1.2 && hasGround(stage, x + escapeDir * 1.2)) {
       mx = escapeDir * clampN(0.45 + lv.hazard * 0.55, 0.35, 1.0)
+    }
+  }
+  const ultDanger = lv.lv >= 7 && !busy ? queryEnemyUltDanger(id, S.teamMode ? (S.teams[id] ?? 0) : -1, x, y) : null
+  if (ultDanger?.inDanger) {
+    const esc = ultDanger.escapeDirX || -sign(dx) || homeDir
+    if (Math.abs(x + esc * 1.6) < stage.half.x - 0.8 && hasGround(stage, x + esc * 1.2)) {
+      mx = esc
+    }
+    if ((grounded || canSpendJump) && m.jumpCd <= 0) {
+      held.jump = true
+      m.jumpCd = 360
+    } else if (!grounded && Math.random() < lv.dodge) {
+      held.shield = true
     }
   }
   // 場地回血／充能補給機關（pickupReady）：受傷或缺乏能量且對手不在貼身範圍時，AI 會主動順路吃場地補給

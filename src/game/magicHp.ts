@@ -1,6 +1,7 @@
 /**
  * 魔法生命值：伊奇、黛絲卡菈思每個召喚的魔法都有自己的 HP（顯示在玩家框）。
  * 使用魔法會消耗該魔法的 HP；HP 不夠就叫不出來；沒在用時 HP 會慢慢回復。
+ * 凜太郎／薰子的同學：開局與重生時 0%，慢慢回復到 100% 才能叫出來；上場後以 % 累積傷害，達 100% 以上再被打一下就出局。
  */
 import { ALL_FIGHTER_IDS, type CharacterId, type FighterId } from './types'
 import { useGameStore } from './store'
@@ -11,6 +12,7 @@ export interface MagicDef { key: string; label: string; icon: string; color: str
 export interface MagicState { def: MagicDef; hp: number }
 
 const M = (key: string, label: string, icon: string, color: string, skills: string[], cost: number, regen = 7): MagicDef => ({ key, label, icon, color, skills, cost, regen })
+const C = (key: string, label: string, icon: string, color: string, skills: string[], cost = 100, regen = 7): MagicDef => ({ key, label, icon, color, skills, cost, regen, summon: label })
 
 export const MAGICS: Partial<Record<CharacterId, MagicDef[]>> = {
   ichi: [
@@ -26,6 +28,18 @@ export const MAGICS: Partial<Record<CharacterId, MagicDef[]>> = {
     M('tortle', '籠龜', '🐢', '#d6c9a3', ['desscaras.up'], 40),
     M('lazud', '拉茲德', '🌟', '#fde68a', ['desscaras.fSmash'], 35),
     M('kizashi', '爆蛸', '🐙', '#ef4444', ['desscaras.dSmash'], 45),
+  ],
+  rintaro: [
+    C('saku', '夏澤朔', '📘', '#38bdf8', ['rintaro.s2'], 100, 7),
+    C('shohei', '宇佐美翔平', '🎨', '#f59e0b', ['rintaro.s2'], 100, 7),
+    C('ayato', '依田絢斗', '🏂', '#4ade80', ['rintaro.s2'], 100, 7),
+  ],
+  kaoruko: [
+    C('subaru', '保科昴', '☕', '#e2e8f0', ['kaoruko.s2'], 100, 7),
+    C('madoka', '柚原圓', '🎮', '#f472b6', ['kaoruko.s2'], 100, 7),
+    C('ayu', '澤渡亞由美', '📒', '#c084fc', ['kaoruko.s2'], 100, 7),
+    C('chisa', '源千紗', '🎻', '#fbbf24', ['kaoruko.s2'], 100, 7),
+    C('suzuka', '淺倉鈴香', '👟', '#34d399', ['kaoruko.s2'], 100, 7),
   ],
 }
 
@@ -84,8 +98,8 @@ const summonMagics = (id: FighterId, skillId: string) => { const p = magicPicked
 export function magicCanUse(id: FighterId, skillId: string): boolean {
   const sm = summonMagics(id, skillId)
   if (sm.length) {
-    // 召喚類：選中的那一位還沒在場上，且血量足夠即可叫出
-    return sm.some((m) => m.hp >= m.def.cost && !runtime.summons.some((s) => s.owner === id && s.label === m.def.summon))
+    // 召喚類：選中的那一位還沒以常駐召喚物待在場上，且血量足夠即可叫出
+    return sm.some((m) => m.hp >= m.def.cost && !runtime.summons.some((s) => s.owner === id && s.durationMs >= 1e6 && s.label === m.def.summon))
   }
   const m = find(id, skillId)
   if (m && VAR_COST.has(skillId)) return m.hp >= VAR_MIN // 依長度計費的招式：出招只要求有一點點生命值，實際消耗在伸出去時才扣
@@ -110,7 +124,7 @@ export function magicTrySummon(id: FighterId, skillId: string, label: string): b
   if (!registered) return true // 這招本來就不受召喚魔法管（例如大招）
   const m = summonMagics(id, skillId).find((x) => x.def.summon === label)
   if (!m) return false // 不是目前選中的那一位
-  if (runtime.summons.some((s) => s.owner === id && s.label === label)) return false // 同一個同學最多只能叫一隻
+  if (runtime.summons.some((s) => s.owner === id && s.durationMs >= 1e6 && s.label === label)) return false // 同一個同學最多只能叫一隻
   if (m.hp < m.def.cost) return false
   return true
 }
@@ -122,7 +136,7 @@ export function magicDamageSummon(id: FighterId, label: string | undefined, dmg:
   m.hp = Math.max(0, m.hp - dmg)
   return m.hp <= 0
 }
-/** 有血量的召喚物掉出場外時，血量直接歸 0 */
+/** 有血量的召喚物掉出場外或被打出局時，血量直接歸 0 */
 export function magicZeroSummon(id: FighterId, label: string | undefined) {
   if (!label) return
   const m = summonAll(id).find((x) => x.def.summon === label)
@@ -136,10 +150,12 @@ export function magicSpend(id: FighterId, skillId: string) {
 }
 export function stepMagic(dt: number) {
   for (const id of ALL_FIGHTER_IDS) for (const m of getMagic(id) ?? []) {
-    // 召喚物還在場上時不回血；收回去（切換或被打倒／出場）才開始回
-    if (m.def.summon && runtime.summons.some((s) => s.owner === id && s.label === m.def.summon)) continue
+    // 常駐同學召喚物還在場上時不回血；收回去（切換或被打倒／出場）才開始回
+    if (m.def.summon && runtime.summons.some((s) => s.owner === id && s.durationMs >= 1e6 && s.label === m.def.summon)) continue
     m.hp = Math.min(100, m.hp + m.def.regen * dt)
   }
 }
-/** 被擊倒：非召喚魔法補滿；同學召喚物維持 0 開始慢慢回復 */
+/** 被擊倒：非召喚魔法補滿；同學召喚物血量歸 0，之後慢慢回復 */
 export function refillMagic(id: FighterId) { for (const m of states[id] ?? []) m.hp = initHpOf(m.def) }
+/** 重生瞬間：同學召喚物血量歸 0（避免等待重生期間先回了一些血） */
+export function zeroSummonMagic(id: FighterId) { for (const m of states[id] ?? []) if (m.def.summon) m.hp = 0 }

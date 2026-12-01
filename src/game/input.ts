@@ -183,15 +183,73 @@ function radial(x: number, y: number): [number, number] {
  * 誰先動誰就是 P1：先按鍵盤 → 鍵盤是 P1、手把從 P2 開始；先動手把 → 第 1 支手把就是 P1（鍵盤也可操作 P1）。
  */
 // macOS 裝了 Razer 驅動（Synapse）時，同一支手把會多出一個「Razer DriverKit Virtual…」的虛擬手把，
-// 變成一支手把出現兩個。只過濾 macOS Razer DriverKit，不隱藏 Windows 的 Steam/DS4Windows 虛擬手把。
+// Windows 上的 Steam Input / DS4Windows / PS5 DualSense 也常將同一支實體手把同時回報為兩支（例如 DualSense HID + 虛擬 Xbox 360）。
+// 在未偵測到兩支手把確實各自獨立操作前，自動合併鏡像重複裝置。
+const shadowToPrimary = new Map<number, number>()
+const independentPads = new Set<number>()
+const soloSince = new Map<number, number>()
 if (typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function' && !(navigator as any).__padFilter) {
   const orig = navigator.getGamepads.bind(navigator)
   const isVirtual = (p: Gamepad | null) => !!p && /driverkit/i.test(p.id)
-    ; (navigator as any).__padFilter = true
+  const isPsPad = (p: Gamepad) => /054c|dualsense|dualshock|playstation|wireless controller/i.test(p.id)
+  const isSwitchProPad = (p: Gamepad) => /057e.*2009|pro controller/i.test(p.id)
+  const isXInputPad = (p: Gamepad) => /xinput|xbox\s*360|045e/i.test(p.id)
+  const isSingleJoyConPad = (p: Gamepad) => /057e.*200[67]|200[67].*057e|joy-?con\s*\([lr]\)/i.test(p.id)
+  const padDiscretePressed = (p: Gamepad) =>
+    [0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15].some((i) => !!p.buttons[i]?.pressed)
+  const padAnyInput = (p: Gamepad) => {
+    const stickAxes = p.mapping === 'standard' ? 4 : 2
+    return p.buttons.some((b) => !!b?.pressed) || p.axes.slice(0, stickAxes).some((a) => Math.abs(a) >= 0.22)
+  }
+  ;(navigator as any).__padFilter = true
   navigator.getGamepads = () => {
-    const all = orig()
-    const hasReal = all.some((p) => !!p && p.connected && !isVirtual(p))
-    return hasReal ? all.map((p) => (isVirtual(p) ? null : p)) : all
+    const rawAll = orig()
+    const hasReal = rawAll.some((p) => !!p && p.connected && !isVirtual(p))
+    const base = [...rawAll].map((p) => (p && p.connected && (!hasReal || !isVirtual(p)) ? p : null))
+    shadowToPrimary.clear()
+    const live = base.filter((p): p is Gamepad => !!p)
+    for (const idx of [...soloSince.keys()]) {
+      if (!live.some((p) => p.index === idx)) soloSince.delete(idx)
+    }
+    if (live.length >= 2) {
+      const markShadow = (primary: Gamepad, shadow: Gamepad) => {
+        if (primary.index === shadow.index) return
+        if (independentPads.has(primary.index) && independentPads.has(shadow.index)) return
+        if (shadowToPrimary.has(shadow.index) || shadowToPrimary.has(primary.index)) return
+        const now = performance.now()
+        if (padDiscretePressed(shadow) && !padAnyInput(primary)) {
+          const t0 = soloSince.get(shadow.index) ?? now
+          soloSince.set(shadow.index, t0)
+          if (now - t0 >= 90) {
+            independentPads.add(primary.index)
+            independentPads.add(shadow.index)
+            soloSince.delete(shadow.index)
+            return
+          }
+        } else {
+          soloSince.delete(shadow.index)
+        }
+        shadowToPrimary.set(shadow.index, primary.index)
+      }
+      const psPads = live.filter((p) => isPsPad(p) && !isSingleJoyConPad(p))
+      for (let i = 0; i < psPads.length; i++) {
+        for (let j = i + 1; j < psPads.length; j++) {
+          const a = psPads[i], b = psPads[j]
+          const primary = b.mapping === 'standard' && a.mapping !== 'standard' ? b : a
+          const shadow = primary === a ? b : a
+          markShadow(primary, shadow)
+        }
+      }
+      const consolePads = live.filter((p) => (isPsPad(p) || isSwitchProPad(p)) && !isSingleJoyConPad(p) && !shadowToPrimary.has(p.index))
+      const xiPads = live.filter((p) => isXInputPad(p) && !shadowToPrimary.has(p.index))
+      for (let i = 0; i < Math.min(consolePads.length, xiPads.length); i++) {
+        const cp = consolePads[i], xi = xiPads[i]
+        const primary = cp.mapping === 'standard' || xi.mapping !== 'standard' ? cp : xi
+        const shadow = primary === cp ? xi : cp
+        markShadow(primary, shadow)
+      }
+    }
+    return base.map((p) => (p && shadowToPrimary.has(p.index) ? null : p)) as ReturnType<typeof orig>
   }
 }
 let kbFirst = false
@@ -212,8 +270,8 @@ export const padSlotOffset = () => {
     if (localHumans >= 2 && n >= localHumans) return 0
     // 單機時若只有 P2 是本機玩家（P1 是電腦），手把配給 P2
     if (localHumans === 1 && st.cpu.p1 > 0 && st.cpu.p2 === 0 && !(net.role === 'host' && net.guests.includes('p2'))) return 1
-    // 線上房主只有本機 P1 一位真人時，手把穩穩留在 P1（不受開房／搜尋打字誤觸鍵盤影響）
-    if (net.role === 'host' && localHumans <= 1) return 0
+    // 只有 <= 1 位本機人類玩家時，第 1 支手把固定配給 P1（避免開戰／選角動過鍵盤後，一按手把就把 P2 從電腦翻成玩家）
+    if (localHumans <= 1) return 0
   }
   return kbFirst ? 1 : 0
 }
@@ -250,13 +308,43 @@ let manualAssign: Record<number, number> | null = (() => {
   } catch { return null }
 })()
 let draftAssign: Record<number, number> | null = null
-export const getManualAssign = () => manualAssign
-export const setManualAssign = (m: Record<number, number> | null) => {
-  manualAssign = m && Object.keys(m).length ? { ...m } : null
+const persistManualAssign = (m: Record<number, number> | null) => {
   try {
-    if (manualAssign) localStorage.setItem(MANUAL_ASSIGN_KEY, JSON.stringify(manualAssign))
+    if (m) localStorage.setItem(MANUAL_ASSIGN_KEY, JSON.stringify(m))
     else localStorage.removeItem(MANUAL_ASSIGN_KEY)
   } catch { /* ignore */ }
+}
+function healManualAssign(): Record<number, number> | null {
+  if (!manualAssign) return null
+  const pads = connected()
+  const next: Record<number, number> = {}
+  const seenGi = new Set<number>()
+  const slots = Object.keys(manualAssign).map(Number).sort((a, b) => a - b)
+  let changed = false
+  for (const slot of slots) {
+    const origGi = manualAssign[slot]
+    const gi = shadowToPrimary.get(origGi) ?? origGi
+    if (gi !== origGi) changed = true
+    if (seenGi.has(gi)) { changed = true; continue }
+    seenGi.add(gi)
+    next[slot] = gi
+  }
+  const nextSlots = Object.keys(next).map(Number)
+  if (pads.length === 1 && nextSlots.length === 1 && nextSlots[0] >= 2 && next[nextSlots[0]] === pads[0].index) {
+    manualAssign = null
+    persistManualAssign(null)
+    return null
+  }
+  if (changed) {
+    manualAssign = nextSlots.length ? next : null
+    persistManualAssign(manualAssign)
+  }
+  return manualAssign
+}
+export const getManualAssign = () => healManualAssign()
+export const setManualAssign = (m: Record<number, number> | null) => {
+  manualAssign = m && Object.keys(m).length ? { ...m } : null
+  persistManualAssign(manualAssign)
   emitControlsUpdated()
 }
 /** 手把配對畫面開啟中的即時預覽配對表：只讓畫面上已配對的 P1、P2… 對應各自游標 */
@@ -264,7 +352,7 @@ export const setDraftAssign = (m: Record<number, number> | null) => { draftAssig
 const connected = (): Gamepad[] => (typeof navigator === 'undefined' || !navigator.getGamepads ? [] : [...navigator.getGamepads()].filter((p): p is Gamepad => !!p && p.connected))
 /** 某支手把（getGamepads 的位置）對應第幾位玩家（1 起算）；沒配對回傳 null */
 export function padSlotOf(gamepadIndex: number): number | null {
-  const table = draftAssign ?? manualAssign
+  const table = draftAssign ?? healManualAssign()
   if (table) {
     for (const [slot, gi] of Object.entries(table)) if (gi === gamepadIndex) return Number(slot) + 1
     return null
@@ -275,8 +363,9 @@ export function padSlotOf(gamepadIndex: number): number | null {
 function padFor(id: FighterId): Gamepad | null {
   if (typeof navigator === 'undefined' || !navigator.getGamepads) return null
   const slot = ALL_FIGHTER_IDS.indexOf(id)
-  if (manualAssign) {
-    const gi = manualAssign[slot]
+  const healed = healManualAssign()
+  if (healed) {
+    const gi = healed[slot]
     const p = gi === undefined ? null : navigator.getGamepads()[gi]
     return p && p.connected ? p : null
   }
@@ -406,8 +495,9 @@ export function readInput(id: FighterId): InputFrame {
   let moveY = (anyKey(m.up) ? 1 : 0) - (anyKey(m.down) ? 1 : 0)
   const held = {} as Record<Btn, boolean>
   for (const b of BTNS) held[b] = anyKey(m[b])
-  // 鍵盤的大招併入特招鍵（K）：大招可用時，按特招鍵＝放大招（跟手機版一樣）
-  const kbUltMerge = !!useGameStore.getState().fighters[id]?.ultReady && held.skill1
+  // 鍵盤的大招併入特招鍵（K）：僅在搖桿回中（未推方向）且是「全新按下」特招鍵時才觸發大招，避免打破大招球還按住特招鍵、或正在推方向放上/側/下特招時誤消大招
+  const kbNeutral = Math.abs(moveX) < 0.35 && Math.abs(moveY) < 0.35
+  const kbUltMerge = !!useGameStore.getState().fighters[id]?.ultReady && held.skill1 && kbNeutral && !prev[id].skill1
   if (kbUltMerge) { held.ult = true; held.skill1 = false }
   // 若另一位玩家是電腦，左右 Shift 皆可作為本機玩家的防禦／閃避鍵
   const cpu = useGameStore.getState().cpu
@@ -458,8 +548,9 @@ export function readInput(id: FighterId): InputFrame {
     if (pad.buttons[6]?.pressed || (pad.buttons[6]?.value ?? 0) > 0.25 || pad.buttons[7]?.pressed || (pad.buttons[7]?.value ?? 0) > 0.25) {
       held.shield = true
     }
-    // 單支 Joy-Con 大招就緒時，按特招鍵也能直接放大招（不必硬壓小搖桿）
-    if (singleJoyCon && !!useGameStore.getState().fighters[id]?.ultReady && held.skill1) {
+    // 單支 Joy-Con 大招就緒時，僅在搖桿回中且剛按下特招鍵時才觸發大招（避免方向特招／打破大招球當下誤觸發）
+    const joyNeutral = Math.abs(moveX) < 0.35 && Math.abs(moveY) < 0.35
+    if (singleJoyCon && !!useGameStore.getState().fighters[id]?.ultReady && held.skill1 && joyNeutral && !prev[id].skill1) {
       held.ult = true
       held.skill1 = false
     }

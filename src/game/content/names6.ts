@@ -269,4 +269,26 @@ Osty 巨掌重壓 ||| Osty 巨大掌底圧 ||| Osty Palm Crush
 烈焰火柴重劈 ||| 烈火マッチ重斬 ||| Blazing Match Cleave
 火羽升空斬 ||| 火羽昇空斬 ||| Fire-Plume Upper
 爆裂火星震 ||| 爆裂火花ウェーブ ||| Ember Burst Quake
+葦名流快斬 ||| 葦名流早斬り ||| Ashina Quick Slash
+浮舟渡連斬 ||| 浮舟渡り連斬 ||| Floating Passage Flurry
+橫拂太刀 ||| 横払い太刀 ||| Horizontal Katana Sweep
+巴流上挑斬 ||| 巴流・打ち上げ斬り ||| Tomoe Upper Slash
+低身下段突刺 ||| 低姿勢下段突き ||| Low Thrust
+浮舟渡（連擊突進斬） ||| 浮舟渡り（連撃突進斬） ||| Floating Passage
+巴流・躍空雷矢 ||| 巴流・跳躍雷矢 ||| Tomoe Rising Lightning Arrow
+巴流・雷電橫掃 ||| 巴流・雷電薙ぎ払い ||| Tomoe Lightning Sweep
+不死斬・黑刃重劈 ||| 不死斬り・黒刃重斬 ||| Mortal Draw Slash
+巴雷升空斬 ||| 巴雷昇天斬 ||| Tomoe Rising Slash
+雷霆震地劈 ||| 雷霆地砕き ||| Thunder Slam
+葦名流一文字 ||| 葦名流・一文字 ||| Ashina Ichimonji
+一文字・二連 ||| 一文字・二連 ||| Ichimonji: Double
+十文字槍橫掃 ||| 十文字槍薙ぎ ||| Cross-Spear Sweep
+劍聖挑空斬 ||| 剣聖・打ち上げ ||| Sword Saint Uppercut
+低段槍刺 ||| 下段槍突き ||| Low Spear Thrust
+葦名十文字（居合二連閃） ||| 葦名十文字（居合二連閃） ||| Ashina Cross
+十文字槍・雷電飛躍突刺 ||| 十文字槍・雷電跳躍突き ||| Cross-Spear Lightning Vault
+見切・彈刀反擊 ||| 見切り・弾き返し ||| Mikiri Parry Counter
+葦名流・一文字重劈 ||| 葦名流・一文字重斬 ||| Heavy Ichimonji
+十文字槍貫天挑 ||| 十文字槍貫天突き ||| Cross-Spear Sky Thrust
+旋風大圓斬 ||| 旋風大円斬 ||| Whirlwind Cleave
 `

@@ -6,6 +6,7 @@ import { classifySkillAnim, computeSkillPose } from '../game/skillAnimations'
 import { runtime } from '../game/runtime'
 import { PARTNERS, PARTNER_IDS } from '../game/partners'
 import { useGameStore } from '../game/store'
+import { getProjHeat } from '../game/projHeat'
 import { getSteveInv } from '../game/skills/steveBlocks'
 import { FireflyModel } from './FireflyModel'
 import { AcheronForm } from './AcheronForm'
@@ -20,6 +21,8 @@ import { ChessPieceModel } from './ChessPieceModel'
 import { MahjongModel } from './MahjongModel'
 import { RaidenEyeRing } from './RaidenEyeRing'
 import { RaloudWheel3D } from './RaloudWheel3D'
+import { evaluateUltLimbPose, getUltActorPose, type UltLimbPoseTarget } from '../game/ai/UltActorPose'
+import { ultTimelineClock } from '../game/ai/UltTimelineClock'
 import type { CharacterId, FighterId } from '../game/types'
 
 const RETRO_IDS = new Set<CharacterId>([
@@ -93,6 +96,23 @@ interface MatSnapshot {
   baseIntensity: number
   baseTransparent: boolean
   baseOpacity: number
+  baseDepthWrite: boolean
+}
+
+const _ultLimbOut: UltLimbPoseTarget = {
+  rootPosY: 0,
+  rootRotX: 0,
+  rootRotY: 0,
+  rootRotZ: 0,
+  scaleX: 1,
+  scaleY: 1,
+  scaleZ: 1,
+  armA: [0, 0, 0],
+  armB: [0, 0, 0],
+  legL: [0, 0, 0],
+  legR: [0, 0, 0],
+  secondaryTargetX: 0,
+  secondaryTargetZ: 0,
 }
 
 /**
@@ -110,28 +130,44 @@ export function RetroAvatar({ id, charId, hideProps = false, preview = false }: 
   const legL = useRef<THREE.Group>(null)
   const legR = useRef<THREE.Group>(null)
   const matsRef = useRef<MatSnapshot[]>([])
+  const animTimeRef = useRef(0)
+  const secLagX = useRef(0)
+  const secLagZ = useRef(0)
+  const hadUltPoseRef = useRef(false)
 
   useEffect(() => {
+    if (animA.current) animA.current.userData.cutinIgnoreBounds = true
+    if (animB.current) animB.current.userData.cutinIgnoreBounds = true
     const list: MatSnapshot[] = []
     root.current?.traverse((obj) => {
       if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
-        list.push({
+        const snap: MatSnapshot = (obj.material.userData.__baseMatSnap ??= {
           mat: obj.material,
           baseEmissive: obj.material.emissive.clone(),
           baseIntensity: obj.material.emissiveIntensity,
           baseTransparent: obj.material.transparent,
           baseOpacity: obj.material.opacity,
+          baseDepthWrite: obj.material.depthWrite,
         })
+        if (obj.material.transparent !== snap.baseTransparent) {
+          obj.material.transparent = snap.baseTransparent
+          obj.material.needsUpdate = true
+        }
+        obj.material.opacity = snap.baseOpacity
+        obj.material.depthWrite = snap.baseDepthWrite
+        list.push(snap)
       }
     })
     matsRef.current = list
   }, [charId])
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, rawDt) => {
     const gs = useGameStore.getState()
     const f = gs.fighters[id]
     if (!f || !root.current) return
     const now = performance.now()
+    const dt = Math.min(0.05, rawDt)
+    animTimeRef.current += dt * (preview ? 1 : ultTimelineClock.getFighterTimeScale(id, now, gs.paused))
     const cutin = gs.ultCutin
     const isCutinHero = !preview && !!cutin && now < cutin.until && (cutin.casterId ? cutin.casterId === id : cutin.charId === charId)
     if (charId === 'teto') { // Teto Pear 變身中：隱藏原本的人形，只留梨子
@@ -144,10 +180,12 @@ export function RetroAvatar({ id, charId, hideProps = false, preview = false }: 
         }
       }
     }
-    const t = clock.elapsedTime
+    const t = preview ? clock.elapsedTime : animTimeRef.current
     const attacking = !preview && (f.fsm === 'ATTACK_ACTIVE' || f.fsm === 'ATTACK_STARTUP')
     const running = !preview && f.fsm === 'RUN'
     const flash = !preview && !isCutinHero && f.flashMs > 0
+    const overheatRed = gs.phase === 'playing' && !preview && !isCutinHero && (getProjHeat(id)?.overheatMs ?? 0) > 0
+    const overheatPulse = overheatRed ? (0.5 + 0.5 * Math.sin(now * 0.022)) : 0
     const blink = !preview && !isCutinHero && f.invulnMs > 0 && Math.floor(now / 80) % 2 === 0
 
     // 閃避旋轉、受擊後仰、蓄力下蹲、奧義浮空、猛擊前衝與奔跑擺動
@@ -166,6 +204,71 @@ export function RetroAvatar({ id, charId, hideProps = false, preview = false }: 
     const comboStep = f.comboCount % 3
     const aerialAtk = !preview && !f.grounded && (startup || active)
     const activeStyle = ANIME_PRESETS[charId]?.style ?? CUSTOM_STYLE_OF[charId] ?? NEW_INDIE_MODEL_STYLE[charId] ?? INLINE_STYLE_OF[charId] ?? 'martial'
+
+    // 大招動作通道（UltActorPose）：優先覆蓋四肢、擠壓伸展與 3 幀延遲次要動作
+    const ultPose = !preview && !isCutinHero ? getUltActorPose(id) : null
+    if (ultPose && ultPose.active) {
+      hadUltPoseRef.current = true
+      for (const s of matsRef.current) {
+        if (flash) {
+          s.mat.emissive.set('#ffffff')
+          s.mat.emissiveIntensity = 0.85
+        } else if (overheatRed) {
+          s.mat.emissive.set('#ef4444')
+          s.mat.emissiveIntensity = 0.25 + overheatPulse * 0.95
+        } else if (ultPose.role === 'caster') {
+          s.mat.emissive.copy(s.baseEmissive)
+          s.mat.emissiveIntensity = Math.max(s.baseIntensity, 0.48)
+        } else {
+          s.mat.emissive.copy(s.baseEmissive)
+          s.mat.emissiveIntensity = s.baseIntensity
+        }
+        const wantTrans = blink ? true : s.baseTransparent
+        if (s.mat.transparent !== wantTrans) s.mat.transparent = wantTrans
+        s.mat.depthWrite = blink ? false : s.baseDepthWrite
+        s.mat.opacity = blink ? 0.42 : s.baseOpacity
+      }
+      if (!gs.paused && !ultPose.hitstopFreeze) {
+        evaluateUltLimbPose(ultPose, _ultLimbOut)
+        root.current.position.y = _ultLimbOut.rootPosY
+        root.current.rotation.set(_ultLimbOut.rootRotX, _ultLimbOut.rootRotY, _ultLimbOut.rootRotZ)
+        root.current.scale.set(_ultLimbOut.scaleX, _ultLimbOut.scaleY, _ultLimbOut.scaleZ)
+        if (animA.current) {
+          animA.current.rotation.x = _ultLimbOut.armA[0]
+          animA.current.rotation.z = _ultLimbOut.armA[2]
+        }
+        if (animB.current) {
+          animB.current.rotation.x = _ultLimbOut.armB[0]
+          animB.current.rotation.z = _ultLimbOut.armB[2]
+        }
+        if (legL.current) {
+          legL.current.rotation.x = _ultLimbOut.legL[0]
+          legL.current.rotation.z = _ultLimbOut.legL[2]
+        }
+        if (legR.current) {
+          legR.current.rotation.x = _ultLimbOut.legR[0]
+          legR.current.rotation.z = _ultLimbOut.legR[2]
+        }
+        secLagX.current = THREE.MathUtils.lerp(secLagX.current, _ultLimbOut.secondaryTargetX, 0.28)
+        secLagZ.current = THREE.MathUtils.lerp(secLagZ.current, _ultLimbOut.secondaryTargetZ, 0.28)
+        if (animC.current) {
+          animC.current.rotation.x = secLagX.current
+          animC.current.rotation.z = secLagZ.current
+        }
+      }
+      return
+    }
+    if (hadUltPoseRef.current) {
+      hadUltPoseRef.current = false
+      root.current.scale.set(1, 1, 1)
+      if (animA.current) animA.current.rotation.z = 0
+      if (animB.current) animB.current.rotation.z = 0
+      if (legL.current) legL.current.rotation.z = 0
+      if (legR.current) legR.current.rotation.z = 0
+      if (animC.current) animC.current.rotation.set(0, 0, 0)
+      secLagX.current = 0
+      secLagZ.current = 0
+    }
     let targetScaleY = 1
     let targetRotZ = 0
     if (isCutinHero && cutin) {
@@ -193,9 +296,16 @@ export function RetroAvatar({ id, charId, hideProps = false, preview = false }: 
       root.current.rotation.x = (f.stateMs / 360) * Math.PI * 2
       root.current.position.y = 0
     } else if (hitstun) {
-      root.current.rotation.x = THREE.MathUtils.lerp(root.current.rotation.x % (Math.PI * 2), -0.45, 0.35)
-      targetRotZ = Math.sin(t * 36) * 0.24
+      const hitFromBehind = f.vel[0] * (f.facing[0] || 1) > 1.5
+      const targetHitPitch = (hitFromBehind ? 0.5 : -0.5) + Math.sin(t * 32) * 0.08
+      root.current.rotation.x = THREE.MathUtils.lerp(root.current.rotation.x % (Math.PI * 2), targetHitPitch, 0.35)
+      targetRotZ = 0
       root.current.position.y = Math.sin(t * 28) * 0.04
+    } else if (!preview && (f.footstoolStunMs ?? 0) > 0) {
+      root.current.rotation.x = THREE.MathUtils.lerp(root.current.rotation.x % (Math.PI * 2), 0.38, 0.35)
+      targetRotZ = 0
+      targetScaleY = 0.88
+      root.current.position.y = -0.06 + Math.sin(t * 42) * 0.03
     } else if (shielding) {
       root.current.rotation.x = THREE.MathUtils.lerp(root.current.rotation.x % (Math.PI * 2), 0.25, 0.35)
       root.current.position.y = -0.09
@@ -226,12 +336,19 @@ export function RetroAvatar({ id, charId, hideProps = false, preview = false }: 
     }
     root.current.rotation.z = THREE.MathUtils.lerp(root.current.rotation.z, targetRotZ, 0.3)
     root.current.scale.y = THREE.MathUtils.lerp(root.current.scale.y, targetScaleY, 0.25)
+    if (!isCutinHero) {
+      const curY = ((root.current.rotation.y + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI
+      root.current.rotation.y = THREE.MathUtils.lerp(curY, 0, 0.32)
+    }
 
-    // 受擊閃白與無敵閃爍
+    // 受擊閃白、過熱閃紅與無敵閃爍
     for (const s of matsRef.current) {
       if (flash) {
         s.mat.emissive.set('#ffffff')
         s.mat.emissiveIntensity = 0.85
+      } else if (overheatRed) {
+        s.mat.emissive.set('#ef4444')
+        s.mat.emissiveIntensity = 0.25 + overheatPulse * 0.95
       } else if (isCutinHero) {
         s.mat.emissive.copy(s.baseEmissive)
         s.mat.emissiveIntensity = Math.max(s.baseIntensity + 0.18, 0.32)
@@ -245,7 +362,11 @@ export function RetroAvatar({ id, charId, hideProps = false, preview = false }: 
         s.mat.emissive.copy(s.baseEmissive)
         s.mat.emissiveIntensity = s.baseIntensity
       }
-      s.mat.transparent = blink ? true : s.baseTransparent
+      const wantTrans = blink ? true : s.baseTransparent
+      if (s.mat.transparent !== wantTrans) {
+        s.mat.transparent = wantTrans
+      }
+      s.mat.depthWrite = blink ? false : s.baseDepthWrite
       s.mat.opacity = blink ? 0.42 : s.baseOpacity
     }
 
@@ -289,15 +410,6 @@ export function RetroAvatar({ id, charId, hideProps = false, preview = false }: 
       const step = Math.sin(t * (running ? 14 : 6))
       if (animA.current) animA.current.position.y = step * 0.08
       if (animB.current) animB.current.position.y = -step * 0.08
-      if (preview) {
-        // 展示（頒獎台／VS／結算）正面朝向鏡頭時，大鉗子要跟著移到身體左右兩側當「手」，不然只剩臉轉過來、手還在前後
-        for (const [g, sx] of [[animA.current, 0.36], [animB.current, -0.36]] as const) {
-          if (!g) continue
-          g.position.x = sx
-          g.position.z = 0
-          g.rotation.y = Math.PI / 2
-        }
-      }
     } else if (charId === 'snake') {
       const slither = running ? 12 : 5
       if (animA.current) animA.current.position.x = Math.sin(t * slither) * 0.12
@@ -363,7 +475,19 @@ export function RetroAvatar({ id, charId, hideProps = false, preview = false }: 
         const c2 = Math.min(1, Math.max(0, (cutinSec - 0.28) / 0.2))
         const ease1 = 1 - Math.pow(1 - c1, 3)
         const ease2 = 1 - Math.pow(1 - c2, 3)
-        if (activeStyle === 'sword' || activeStyle === 'spear') {
+        if (charId === 'hutao') {
+          // 胡桃大招特寫：伸手把身邊小幽靈一把抓過來高舉放大！
+          if (animA.current) {
+            const rx = THREE.MathUtils.lerp(-0.55 * ease1, -1.75 + Math.sin(cutinSec * 7) * 0.08, ease2)
+            const ry = THREE.MathUtils.lerp(-0.45 * ease1, 0.18, ease2)
+            const rz = THREE.MathUtils.lerp(0.5 * ease1, -0.22, ease2)
+            animA.current.rotation.set(rx, ry, rz)
+          }
+          if (animB.current) {
+            const rxB = THREE.MathUtils.lerp(-0.45 * ease1, -1.55, ease2)
+            animB.current.rotation.set(rxB, THREE.MathUtils.lerp(0.45 * ease1, -0.25, ease2), 0.35 * ease2)
+          }
+        } else if (activeStyle === 'sword' || activeStyle === 'spear') {
           if (animA.current) {
             const rx = THREE.MathUtils.lerp(-0.55 * ease1, -1.42 + Math.sin(cutinSec * 6) * 0.08, ease2)
             const ry = THREE.MathUtils.lerp(0.55 * ease1, -0.38, ease2)
@@ -408,6 +532,21 @@ export function RetroAvatar({ id, charId, hideProps = false, preview = false }: 
           if (pr?.dualSword && active) animB.current.rotation.set(-1.6, 0, flipCombo ? -0.7 : 0.7)
           else if (pr?.dualSword && startup) animB.current.rotation.set(0.8, 0, -0.35)
           else animB.current.rotation.set(active ? 0.6 : -sw, 0, 0)
+        }
+      } else if (charId === 'hutao' && isUlt) {
+        // 安神秘法：前搖伸臂抓住 Boo Tao 往後蓄力 → 發動期 360° 大風車橫掃砸人 → 收招跟隨
+        if (startup) {
+          targetYaw = -0.85
+          if (animA.current) animA.current.rotation.set(0.95, 0.3, -0.45)
+          if (animB.current) animB.current.rotation.set(-0.6, -0.4, 0.5)
+        } else if (active) {
+          targetYaw = (f.stateMs * 0.024) % (Math.PI * 2)
+          if (animA.current) animA.current.rotation.set(-1.55, 0.15, -0.35)
+          if (animB.current) animB.current.rotation.set(-1.35, -0.3, 0.4)
+        } else {
+          targetYaw = 0.45
+          if (animA.current) animA.current.rotation.set(-0.6, 0, -0.2)
+          if (animB.current) animB.current.rotation.set(-0.4, 0, 0.2)
         }
       } else if (style === 'spear') {
         const heavyThrust = comboStep === 2 || isSmash
@@ -604,47 +743,47 @@ export function RetroAvatar({ id, charId, hideProps = false, preview = false }: 
 
       {charId === 'invader' && (
         <group>
-          {/* 3D 像素螃蟹外星人本體 */}
+          {/* 3D 像素螃蟹外星人本體（局部 +Z 為正前方、±X 為左右兩側） */}
           <mesh position={[0, 0.04, 0]} castShadow>
-            <boxGeometry args={[0.56, 0.34, 0.62]} />
+            <boxGeometry args={[0.62, 0.34, 0.46]} />
             <meshStandardMaterial color="#22c55e" emissive="#16a34a" emissiveIntensity={0.45} roughness={0.35} />
           </mesh>
-          <mesh position={[0, 0.26, 0.18]} castShadow>
+          <mesh position={[0.18, 0.26, 0]} castShadow>
             <boxGeometry args={[0.14, 0.14, 0.14]} />
             <meshStandardMaterial color="#4ade80" emissive="#22c55e" emissiveIntensity={0.5} />
           </mesh>
-          <mesh position={[0, 0.26, -0.18]} castShadow>
+          <mesh position={[-0.18, 0.26, 0]} castShadow>
             <boxGeometry args={[0.14, 0.14, 0.14]} />
             <meshStandardMaterial color="#4ade80" emissive="#22c55e" emissiveIntensity={0.5} />
           </mesh>
-          {/* 發光大眼（正前 +Z ＆ 側視均可見） */}
-          <mesh position={[0.18, 0.07, 0.29]}>
-            <boxGeometry args={[0.16, 0.11, 0.08]} />
+          {/* 雙眼對齊正面 +Z */}
+          <mesh position={[0.15, 0.07, 0.22]}>
+            <boxGeometry args={[0.14, 0.11, 0.08]} />
             <meshStandardMaterial color="#090d16" />
           </mesh>
-          <mesh position={[-0.18, 0.07, 0.29]}>
-            <boxGeometry args={[0.16, 0.11, 0.08]} />
+          <mesh position={[-0.15, 0.07, 0.22]}>
+            <boxGeometry args={[0.14, 0.11, 0.08]} />
             <meshStandardMaterial color="#090d16" />
           </mesh>
-          {/* 雙側大鉗子與觸腳（上下擺動） */}
-          <group ref={animA} position={[0, -0.02, 0.36]}>
+          {/* 左右雙側大鉗子與觸腳（±X 兩側，上下擺動） */}
+          <group ref={animA} position={[0.38, -0.02, 0]}>
             <mesh castShadow>
-              <boxGeometry args={[0.42, 0.24, 0.14]} />
+              <boxGeometry args={[0.14, 0.24, 0.36]} />
               <meshStandardMaterial color="#4ade80" emissive="#22c55e" emissiveIntensity={0.4} />
             </mesh>
           </group>
-          <group ref={animB} position={[0, -0.02, -0.36]}>
+          <group ref={animB} position={[-0.38, -0.02, 0]}>
             <mesh castShadow>
-              <boxGeometry args={[0.42, 0.24, 0.14]} />
+              <boxGeometry args={[0.14, 0.24, 0.36]} />
               <meshStandardMaterial color="#4ade80" emissive="#22c55e" emissiveIntensity={0.4} />
             </mesh>
           </group>
-          <mesh position={[0, -0.3, 0.2]} castShadow>
-            <boxGeometry args={[0.44, 0.2, 0.12]} />
+          <mesh position={[0.19, -0.3, 0]} castShadow>
+            <boxGeometry args={[0.14, 0.2, 0.36]} />
             <meshStandardMaterial color="#16a34a" />
           </mesh>
-          <mesh position={[0, -0.3, -0.2]} castShadow>
-            <boxGeometry args={[0.44, 0.2, 0.12]} />
+          <mesh position={[-0.19, -0.3, 0]} castShadow>
+            <boxGeometry args={[0.14, 0.2, 0.36]} />
             <meshStandardMaterial color="#16a34a" />
           </mesh>
         </group>
@@ -2039,7 +2178,7 @@ export function RetroAvatar({ id, charId, hideProps = false, preview = false }: 
         </group>
       )}
       {charId === 'gemini' && (
-        <group position={[0, 0.05, 0]} rotation={[0, Math.PI / 2, 0]} scale={[1, 1, 0.55]}>
+        <group position={[0, 0.05, 0]} scale={[1, 1, 0.55]}>
           {/* Gemini 四芒星：上紅、左黃、下綠、右藍（面向鏡頭平面） */}
           <mesh position={[0, 0.3, 0]}><coneGeometry args={[0.16, 0.5, 14]} /><meshStandardMaterial color="#f43f5e" roughness={0.35} emissive="#be123c" emissiveIntensity={0.3} /></mesh>
           <mesh position={[0, -0.3, 0]} rotation={[0, 0, Math.PI]}><coneGeometry args={[0.16, 0.5, 14]} /><meshStandardMaterial color="#10b981" roughness={0.35} emissive="#047857" emissiveIntensity={0.3} /></mesh>
@@ -2049,7 +2188,7 @@ export function RetroAvatar({ id, charId, hideProps = false, preview = false }: 
         </group>
       )}
       {charId === 'grok' && (
-        <group position={[0, 0.05, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <group position={[0, 0.05, 0]}>
           {/* Grok 標誌：一圈粗白環＋一道斜貫穿的細長刃（面向鏡頭平面） */}
           <mesh castShadow><sphereGeometry args={[0.26, 14, 12]} /><meshStandardMaterial color="#09090b" roughness={0.3} metalness={0.3} /></mesh>
           <mesh rotation={[0.25, 0.2, 0]}><torusGeometry args={[0.4, 0.1, 12, 40]} /><meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.5} roughness={0.3} /></mesh>
@@ -2318,20 +2457,20 @@ export function RetroAvatar({ id, charId, hideProps = false, preview = false }: 
                 <mesh position={[0.06, 0.43, 0.17]} rotation={[0.35, 0, -0.2]}><coneGeometry args={[0.06, 0.16, 4]} /><meshStandardMaterial color={pr.hair} /></mesh>
               </>
             ) : (
-              <>
+              <group ref={animC}>
                 <mesh position={[-0.16, 0.26, 0.08]} rotation={[0.1, 0, 0.12]}><coneGeometry args={[0.055, 0.26, 6]} /><meshStandardMaterial color={pr.hair} /></mesh>
                 <mesh position={[0.16, 0.26, 0.08]} rotation={[0.1, 0, -0.12]}><coneGeometry args={[0.055, 0.26, 6]} /><meshStandardMaterial color={pr.hair} /></mesh>
                 <mesh position={[0, pr.bobHair ? 0.24 : 0.14, -0.16]} rotation={[0.14, 0, 0]}><coneGeometry args={[0.21, pr.bobHair ? 0.34 : 0.56, 10]} /><meshStandardMaterial color={pr.hair} /></mesh>
-              </>
+                {pr.twintails && (
+                  <>
+                    <mesh position={[-0.22, 0.22, -0.04]} rotation={[0, 0, 0.22]}><coneGeometry args={[0.075, 0.44, 8]} /><meshStandardMaterial color={pr.hair} /></mesh>
+                    <mesh position={[0.22, 0.22, -0.04]} rotation={[0, 0, -0.22]}><coneGeometry args={[0.075, 0.44, 8]} /><meshStandardMaterial color={pr.hair} /></mesh>
+                  </>
+                )}
+              </group>
             )}
             {pr.scar && (
               <mesh position={[0.08, 0.34, 0.2]} rotation={[0, 0, -0.35]}><boxGeometry args={[0.025, 0.11, 0.03]} /><meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={0.35} /></mesh>
-            )}
-            {pr.twintails && (
-              <>
-                <mesh position={[-0.22, 0.22, -0.04]} rotation={[0, 0, 0.22]}><coneGeometry args={[0.075, 0.44, 8]} /><meshStandardMaterial color={pr.hair} /></mesh>
-                <mesh position={[0.22, 0.22, -0.04]} rotation={[0, 0, -0.22]}><coneGeometry args={[0.075, 0.44, 8]} /><meshStandardMaterial color={pr.hair} /></mesh>
-              </>
             )}
             {pr.huTaoHat && (
               <group position={[0, 0.52, 0]}>

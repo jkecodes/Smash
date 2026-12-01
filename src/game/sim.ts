@@ -1,3 +1,4 @@
+import * as THREE from 'three'
 import { interactionGroups } from '@react-three/rapier'
 import { CHARACTERS } from './characters'
 import {
@@ -6,36 +7,170 @@ import {
 } from './constants'
 import { COUNTER_CHARS } from './skills/counterSkills'
 import { zou, zouLast, zouTier, drawWeapon, resetZouFills } from './skills/hakuriSkills'
-import { raidenEye, raidenBlade, chessForm, tetoPear, raidenZap, samWings, counters } from './tortleBridge'
+import { raidenEye, raidenBlade, chessForm, guardianWeapon, marchPath, tetoPear, raidenZap, samWings, counters } from './tortleBridge'
 import { getPlatformPos, groundSegments, hasGround, platformSurfaceY, resolveStage, slopeAt } from './stages'
 import { firstSpawnPoint, makeSpawnHelpers } from './spawn'
 import { resetGimmicks, stepGimmicks } from './gimmicks'
 import { broadcastNetEvent, broadcastStateIfHost, netRuntime, sendGuestInput, smoothGuestFighters, useNetStore } from './net'
 import { aiNoteHit, aiNoteUse, cpuInput, resetCpu } from './ai'
 import { sfx } from './audio'
+import { playCharUltSfx } from './ai/UltimateAudioSynthesizer'
 /** 刀劍系角色：普通近戰招式出招音用「斬擊」而非一般揮空 */
-const BLADE_USERS = new Set<string>(['steve', 'chihiro', 'hakuri', 'samura', 'sojo', 'youmu', 'miyabi', 'ichi', 'ruri', 'acheron'])
+const BLADE_USERS = new Set<string>(['steve', 'chihiro', 'hakuri', 'samura', 'sojo', 'youmu', 'miyabi', 'ichi', 'ruri', 'acheron', 'genichiro', 'isshin', 'sean', 'duncan', 'endor'])
 import { debugKeys, readInput, rumble, stopAllRumble, type InputFrame } from './input'
 import { addFx, addProjectile, addSummon, addZone, clearEntities, IS_MOBILE_PERF, removeFx, removeProjectile, removeSummon, removeZone, runtime } from './runtime'
-import { stepClassmateUltAssists } from './classmateUltEffect'
+import { clearClassmateUltAssists, endClassmateUltAssist, stepClassmateUltAssists } from './classmateUltEffect'
+import { recordFighterSnapshot, resetPerceptionBuffer } from './ai/AIDifficultyProfile'
+import { footstoolSystem, type FighterFootstoolParticipant } from './ai/FootstoolSystem'
+import { smashBallController } from './ai/SmashBallController'
+import { smashBallDropManager } from './ai/SmashBallDropAndStandbyManager'
+import { smashBallArbiter, type AISmashBallCandidate } from './ai/SmashBallTargetArbiter'
+import { ultimateArbiter } from './ai/UltimateTimeArbiter'
+import { captureSlowMoBridge } from './ai/UltimateCaptureSlowMoBridge'
+import { ultimateWhiffHandler, resolveWhiffConfigForTrigger, type WhiffManagedFighter } from './ai/UltimateWhiffHandler'
+import { aerialUltimateHandler, resolveSlamRestoreGroundY, type AerialUltimateFighterState } from './ai/AerialUltimatePhysicsHandler'
+import { classifyUltimateArchetype, ultimateCameraDirector } from './ai/ArchetypeUltimateCameraDirector'
+import { ultimateFlow } from './ai/UltimateFlowCoordinator'
+import { ultTimelineClock, isCinematicUltChar } from './ai/UltTimelineClock'
+import { clearAllUltActorPoses } from './ai/UltActorPose'
+import { getUltimateStoryboard } from './ai/UltimateStoryboardManifest'
+import { getCutsceneSpecForArchetype } from './ai/UltimateCutsceneSpec'
+import { isolatedStageManager } from './ai/IsolatedCinematicStageManager'
+import { cinematicTransitionBridge } from './ai/CharacterCameraChoreography'
+import { cinematicDualActorAnimator } from './ai/CinematicDualActorAnimator'
+import { ultCinematicStage, resolveUltCinematicProfile } from './ultCinematicStage'
+import { DEFAULT_SMASH_CHARGE_CONFIG, smashChargeController } from './combat/SmashChargeController'
+import { smashChargeAuraPool } from './combat/SmashChargeAuraEffectPool'
 import { getSkill } from './skills'
 import { markTedDogKo } from './skills/newIndieCrossoverSkills'
-import { magicCanUse, magicDamageSummon, magicSpend, magicSpendLen, magicTrySummon, magicZeroSummon, refillMagic, resetMagic, stepMagic } from './magicHp'
+import { magicCanUse, magicDamageSummon, magicSpend, magicSpendLen, magicTrySummon, magicZeroSummon, refillMagic, resetMagic, stepMagic, zeroSummonMagic } from './magicHp'
 import { bellQueue, denjin, gravQueue, MAX_WHEELS, nishiki, riding, ruriFuel, spirit, spiritCharge, tortleQueue, wheelCounts, wheelQueue } from './tortleBridge'
 import { isDiveSkill } from './skills/groundDownSkills'
 import { resetTetroBoards } from './skills/tetroSkills'
 import { consumeSteveSwordDurability, damageSteveBlocksAt, getSteveBlocks, getSteveSwordMult, resetSteveBlocks, resetSteveSword, stepSteveBlocks } from './skills/steveBlocks'
 import { resetAmmo, stepAmmo, ammoStates, ammoAllows, ammoConsume } from './ammo'
+import { isProjLocked, noteProjectileCast, resetProjHeat, resetProjHeatFor, stepProjHeat } from './projHeat'
 import { consumeSkillMechanic, drainIskandar, getMechanic, onMechanicHit, resetMechanic, resetMechanics, stepMechanics } from './mechanics'
-import { CHAR_ELEMENT, ELEMENT_INFO, STATUS_COLOR, elementChance, statusDuration } from './elements'
+import { ELEMENT_INFO, STATUS_COLOR, elementChance, resolveElementReaction, resolveSkillElement, statusDuration, type ElementReactionDef } from './elements'
+import { commandGrabResolver, type CommandGrabMoveSpec } from './combat/CommandGrabResolver'
+import { counterAndWitchTime } from './combat/CounterAndWitchTimeController'
+import { reflectorAndAbsorber } from './combat/ReflectorAndAbsorberResolver'
+import { oosAndGetupResolver } from './combat/OutOfShieldAndGetupResolver'
+import { weaponClankResolver, type ClankCandidateHit } from './combat/WeaponClankAndReboundResolver'
+import { chargeStorageController } from './combat/ChargeStorageSpecialController'
+import { buryAndStunController, type FreedFighterEvent } from './combat/BuryAndStunStatusController'
+import { getStaleQueue, resetAllStaleQueues, resetStaleQueueFor } from './combat/StaleMoveAndRoleBalancer'
+import {
+  comboTracker,
+  moveCancelController,
+  getShortHopMacro,
+  resetAllShortHopMacros,
+  type CancelableMoveState,
+  type AerialDirection,
+} from './combat/ComboSystemAndCancelController'
+import { respawnPlatformSystem, type RespawnableFighter } from './combat/RespawnPlatformSystem'
+import {
+  clearAllUltTelegraphs,
+  releaseUltTelegraph,
+  resolveUltimateTriggerSpec,
+  setUltTelegraph,
+  ultimateTriggerEvaluator,
+  type TriggerCandidateFighter,
+} from './combat/UltimateTriggerHitboxEvaluator'
 import { getActiveFighterIds, isAlly, useGameStore } from './store'
 import { getCharVfxProfile } from './charAttackVfx'
 import { aiOffstageAttempted, computeAiSurvivalStick, latestTrajectoryDebug, solveDIAndLSI } from './combatPhysics'
+import { getHabitTracker, resetAllHabitTrackers } from './ai/OpponentHabitTracker'
+import { getTechController, resetAllTechControllers, resetTechController } from './ai/TechAndJabLockController'
+import {
+  computeInitialLedgeIntangibilityFrames, getLedgeMeta, LEDGE_REGRAB_COOLDOWN_MS,
+  MAX_CONSECUTIVE_REGRABS, MAX_LEDGE_HANG_MS, resetAllLedgeMeta, resetLedgeMeta,
+  resetLedgeRegrabOnGroundOrHit, TRUMP_LOCK_MS, TRUMP_STUN_MS,
+} from './ai/LedgeSystem'
 import { computeTrainingDummyInput, noteDummyShieldHit, useTrainingStore } from './training'
 import type {
   ActiveSkill, FighterId, FighterState, FsmState, HitSource, HitboxDef, SkillContext, SkillDef, SkillSlot, UiFighter, Vec3,
 } from './types'
 import { ALL_FIGHTER_IDS, PLAYER_COLORS, TEAM_COLORS } from './types'
+
+const tumbleActive: Partial<Record<FighterId, boolean>> = {}
+const shieldEscWatchUntil: Partial<Record<FighterId, number>> = {}
+const airDisadvWatchUntil: Partial<Record<FighterId, number>> = {}
+const floorGetupHitFired: Partial<Record<FighterId, boolean>> = {}
+const shieldDropLagMs: Partial<Record<FighterId, number>> = {}
+const reboundLagMs: Partial<Record<FighterId, number>> = {}
+const witchSlowMs: Partial<Record<FighterId, number>> = {}
+const prevMashStickQuad: Partial<Record<FighterId, number>> = {}
+const ultWhiffEndlagFrames: Partial<Record<FighterId, number>> = {}
+const heldBySkillFrame: Partial<Record<FighterId, number>> = {}
+const slowMoSavedVel: Partial<Record<FighterId, { x: number; y: number }>> = {}
+const _ultImpactVec = new THREE.Vector3()
+const _whiffAdapter: WhiffManagedFighter = {
+  id: 0,
+  position: new THREE.Vector3(),
+  velocity: new THREE.Vector2(),
+  facingSign: 1,
+  isGrounded: true,
+  isInvincible: false,
+  whiffEndlagRemainingFrames: 0,
+}
+const _aerialUltAdapter: AerialUltimateFighterState = {
+  id: 0,
+  position: new THREE.Vector3(),
+  velocity: new THREE.Vector2(),
+  facingSign: 1,
+  isGrounded: false,
+  ignoreGravity: false,
+  remainingAirJumps: 1,
+  maxAirJumps: 1,
+  hasUsedUpSpecial: false,
+  postUltimateSafetyFrames: 0,
+}
+const _slamPlatformsPool: Array<{ minX: number; maxX: number; topY: number }> = []
+const FIGHTER_NUM_ID: Record<FighterId, number> = {
+  p1: 0, p2: 1, p3: 2, p4: 3, p5: 4, p6: 5, p7: 6, p8: 7,
+}
+const _respawnFighterPool: RespawnableFighter[] = ALL_FIGHTER_IDS.map((_, idx) => ({
+  id: idx,
+  position: new THREE.Vector3(),
+  velocity: new THREE.Vector2(),
+  isGrounded: false,
+  invincibleFramesRemaining: 0,
+  isOnRespawnPlatform: false,
+  hasAnyActionInput: false,
+}))
+const _freedCcEvents: FreedFighterEvent[] = []
+const _clankCandidates: ClankCandidateHit[] = []
+let _isCmdGrabRelease = false
+let simTickFrame = 0
+const _cancelMoveState: CancelableMoveState = {
+  moveId: '',
+  currentFrame: 0,
+  totalFrames: 0,
+  hasConnectedHit: false,
+  hasConnectedShield: false,
+  allowHitCancel: false,
+  autoCancelAfterFrame: 999,
+  landingLagFrames: 8,
+}
+const _macroInp: InputFrame = {
+  moveX: 0,
+  moveY: 0,
+  pressed: { attack: true, skill1: false, skill2: false, ult: false, jump: false, shield: false, grab: false },
+  held: { attack: true, skill1: false, skill2: false, ult: false, jump: false, shield: false, grab: false },
+}
+const ENERGY_ABSORB_CHARS = new Set<string>(['gojo', 'ichi', 'desscaras', 'marisa', 'reimu', 'rover'])
+const _techVel = { x: 0, y: 0 }
+const FLOOR_GETUP_DEF: SkillDef = {
+  id: 'floor.getup',
+  name: '起身攻擊',
+  energyCost: 0,
+  startupMs: 0,
+  activeMs: 120,
+  recoveryMs: 0,
+  damage: 6,
+  knockback: { dir: [0, 0.55, 1], base: 8.5, scaling: 6 },
+}
 
 const SLOTS: ('ult' | 'skill2' | 'skill1' | 'attack')[] = ['ult', 'skill2', 'skill1', 'attack'] // 同幀多鍵時的優先順序
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
@@ -49,6 +184,7 @@ export const GROUP_FIGHTER_IDS = new Set([
 ])
 export const DUEL_FIGHTER_IDS = new Set([
   'chihiro', 'samura', 'sojo', 'miyabi', 'youmu', 'yodaka', 'hibari', 'erika',
+  'genichiro', 'isshin',
   'ryu', 'chunli', 'ellen', 'josuke', 'hakuri', 'raiden', 'acheron', 'miku', 'teto', 'deku', 'spe', 'suzuka', 'seija', 'rover',
 ])
 
@@ -77,7 +213,17 @@ const isAttackState = (s: FsmState) => s === 'ATTACK_STARTUP' || s === 'ATTACK_A
 const ballCache = new Map<number, any>()
 function queryBall(center: Vec3, r: number): FighterId[] {
   const ph = runtime.physics
-  if (!ph) return []
+  if (!ph) {
+    const out: FighterId[] = []
+    const fs = store().fighters
+    for (const id of getActiveFighterIds()) {
+      const f = fs[id]
+      if (!f?.alive) continue
+      if (Math.hypot(f.pos[0] - center[0], f.pos[1] - center[1]) <= r + 0.55) out.push(id)
+    }
+    if (store().showDebug) runtime.debugSpheres.push({ pos: center, r, ttl: 120 })
+    return out
+  }
   let shape = ballCache.get(r)
   if (!shape) { shape = new ph.rapier.Ball(r); ballCache.set(r, shape) }
   const out: FighterId[] = []
@@ -131,134 +277,137 @@ function updatePlatformCollision(f: FighterState, rb: any, dt: number) {
         }
       }
     })
-    // Steve 放置的 1×1 方塊完整實體 Hitbox（頂面站立＋底面頂頭＋左右側牆，精準對應 1×1 方塊尺寸）
-    let bv = rb.linvel()
-    for (const b of getSteveBlocks()) {
-      const topY = b.y + 0.5
-      const botY = b.y - 0.5
-      const dx = f.pos[0] - b.x
-      const headNow = f.pos[1] + HALF
-      const feetNow = f.pos[1] - HALF
-      // 1) 頂面站立支撐（由上往下落到方塊頂面時）
-      if (bv.y <= 0.6 && Math.abs(dx) <= 0.5 + HALF - 0.08 && feetNow >= topY - 0.42 && feetNow <= topY + 0.14) {
-        const ny = topY + HALF
-        rb.setTranslation({ x: f.pos[0], y: ny, z: 0 }, true)
-        rb.setLinvel({ x: bv.x, y: 0, z: 0 }, true)
-        f.pos[1] = ny
-        bv = { x: bv.x, y: 0, z: 0 }
-        continue
-      }
-      // 2) 底面天花板碰撞（從方塊正下方起跳頂到方塊底面時停住，不再詭異橫向瞬移！）
-      if (bv.y > 0 && Math.abs(dx) <= 0.5 + HALF - 0.14 && headNow >= botY - 0.12 && headNow <= botY + 0.42) {
-        const ny = botY - HALF
-        rb.setTranslation({ x: f.pos[0], y: ny, z: 0 }, true)
-        rb.setLinvel({ x: bv.x, y: 0, z: 0 }, true)
-        f.pos[1] = ny
-        bv = { x: bv.x, y: 0, z: 0 }
-        continue
-      }
-      // 3) 左右側牆實體阻擋（介於底面與頂面之間時推出至精準邊界 0.5 + HALF - 0.04）
-      if (feetNow >= topY - 0.12 || headNow <= botY + 0.12) continue
-      const reach = 0.5 + HALF - 0.04
-      if (Math.abs(dx) >= reach) continue
-      const nx = b.x + (dx >= 0 ? reach : -reach)
+  }
+  // 實心方塊與舞台實體底座碰撞：無論是否正在上升或下穿層板，皆每幀穩定阻擋，避免先穿入地板後被橫向回溯彈飛
+  let bv = rb.linvel()
+  for (const b of getSteveBlocks()) {
+    const topY = b.y + 0.5
+    const botY = b.y - 0.5
+    const dx = f.pos[0] - b.x
+    const headNow = f.pos[1] + HALF
+    const feetNow = f.pos[1] - HALF
+    // 1) 頂面站立支撐（由上往下落到方塊頂面時）
+    if (bv.y <= 0.6 && Math.abs(dx) <= 0.5 + HALF - 0.08 && feetNow >= topY - 0.42 && feetNow <= topY + 0.14) {
+      const ny = topY + HALF
+      rb.setTranslation({ x: f.pos[0], y: ny, z: 0 }, true)
+      rb.setLinvel({ x: bv.x, y: 0, z: 0 }, true)
+      f.pos[1] = ny
+      bv = { x: bv.x, y: 0, z: 0 }
+      continue
+    }
+    // 2) 底面天花板碰撞（從方塊正下方起跳頂到方塊底面時停住，不再詭異橫向瞬移！）
+    if (bv.y > 0 && Math.abs(dx) <= 0.5 + HALF - 0.14 && headNow >= botY - 0.12 && headNow <= botY + 0.42) {
+      const ny = botY - HALF
+      rb.setTranslation({ x: f.pos[0], y: ny, z: 0 }, true)
+      rb.setLinvel({ x: bv.x, y: 0, z: 0 }, true)
+      f.pos[1] = ny
+      bv = { x: bv.x, y: 0, z: 0 }
+      continue
+    }
+    // 3) 左右側牆實體阻擋（介於底面與頂面之間時推出至精準邊界 0.5 + HALF - 0.04）
+    if (feetNow >= topY - 0.12 || headNow <= botY + 0.12) continue
+    const reach = 0.5 + HALF - 0.04
+    if (Math.abs(dx) >= reach) continue
+    const nx = b.x + (dx >= 0 ? reach : -reach)
+    rb.setTranslation({ x: nx, y: f.pos[1], z: 0 }, true)
+    const pushing = dx >= 0 ? bv.x < 0 : bv.x > 0
+    if (pushing) rb.setLinvel({ x: 0, y: bv.y, z: 0 }, true)
+    f.pos[0] = nx
+    if (pushing) { f.vel[0] = 0; bv = { x: 0, y: bv.y, z: 0 } }
+  }
+  const v = bv
+  // 實心方塊地形（stage.solids）、斜坡地形（stage.slopes）與各島嶼主舞台／底座側牆實體碰撞：確保所有場地地形皆有扎實物理 Hitbox
+  const st = getStage()
+  let vxNow = v.x
+  let vyNow = v.y
+  const solidFeet = f.pos[1] - HALF
+  const head = f.pos[1] + HALF
+  for (const so of st.solids ?? []) {
+    const topY = so.y + so.h
+    const halfW = so.w / 2
+    const reachX = halfW + HALF - 0.04
+    const dx = f.pos[0] - so.x
+    // 1) 頂面站立支撐（由上往下落到實心方塊頂面時）
+    if (vyNow <= 0.6 && Math.abs(dx) <= halfW + 0.36 && solidFeet >= topY - 0.42 && solidFeet <= topY + 0.14) {
+      const ny = topY + HALF
+      rb.setTranslation({ x: f.pos[0], y: ny, z: 0 }, true)
+      vyNow = 0
+      rb.setLinvel({ x: vxNow, y: 0, z: 0 }, true)
+      f.pos[1] = ny
+      f.vel[1] = 0
+      continue
+    }
+    // 2) 底面頂頭阻擋（由下往上撞到懸空實心方塊底面時）
+    if (so.y > 0.1 && vyNow > 0 && Math.abs(dx) <= halfW + 0.3 && head >= so.y - 0.14 && head <= so.y + 0.42 && solidFeet < so.y) {
+      const ny = so.y - HALF
+      rb.setTranslation({ x: f.pos[0], y: ny, z: 0 }, true)
+      vyNow = 0
+      rb.setLinvel({ x: vxNow, y: 0, z: 0 }, true)
+      f.pos[1] = ny
+      f.vel[1] = 0
+      continue
+    }
+    // 3) 左右側面牆壁阻擋（不可走穿或跳穿實心方塊）
+    if (solidFeet < topY - 0.22 && head > so.y + 0.12 && Math.abs(dx) < reachX) {
+      const nx = so.x + (dx >= 0 ? reachX : -reachX)
+      const pushing = dx >= 0 ? vxNow < 0 : vxNow > 0
+      if (pushing) vxNow = 0
       rb.setTranslation({ x: nx, y: f.pos[1], z: 0 }, true)
-      const pushing = dx >= 0 ? bv.x < 0 : bv.x > 0
-      if (pushing) rb.setLinvel({ x: 0, y: bv.y, z: 0 }, true)
+      rb.setLinvel({ x: vxNow, y: vyNow, z: 0 }, true)
       f.pos[0] = nx
-      if (pushing) { f.vel[0] = 0; bv = { x: 0, y: bv.y, z: 0 } }
+      if (pushing) f.vel[0] = 0
     }
-    const v = bv
-    // 實心方塊地形（stage.solids）、斜坡地形（stage.slopes）與各島嶼主舞台／底座側牆實體碰撞：確保所有場地地形皆有扎實物理 Hitbox
-    const st = getStage()
-    let vxNow = v.x
-    let vyNow = v.y
-    const head = f.pos[1] + HALF
-    for (const so of st.solids ?? []) {
-      const topY = so.y + so.h
-      const halfW = so.w / 2
-      const reachX = halfW + HALF - 0.04
-      const dx = f.pos[0] - so.x
-      // 1) 頂面站立支撐（由上往下落到實心方塊頂面時）
-      if (vyNow <= 0.6 && Math.abs(dx) <= halfW + 0.36 && feet >= topY - 0.42 && feet <= topY + 0.14) {
-        const ny = topY + HALF
-        rb.setTranslation({ x: f.pos[0], y: ny, z: 0 }, true)
-        vyNow = 0
-        rb.setLinvel({ x: vxNow, y: 0, z: 0 }, true)
-        f.pos[1] = ny
-        f.vel[1] = 0
-        continue
-      }
-      // 2) 底面頂頭阻擋（由下往上撞到懸空實心方塊底面時）
-      if (so.y > 0.1 && vyNow > 0 && Math.abs(dx) <= halfW + 0.3 && head >= so.y - 0.14 && head <= so.y + 0.42 && feet < so.y) {
-        const ny = so.y - HALF
-        rb.setTranslation({ x: f.pos[0], y: ny, z: 0 }, true)
-        vyNow = 0
-        rb.setLinvel({ x: vxNow, y: 0, z: 0 }, true)
-        f.pos[1] = ny
-        f.vel[1] = 0
-        continue
-      }
-      // 3) 左右側面牆壁阻擋（不可走穿或跳穿實心方塊）
-      if (feet < topY - 0.22 && head > so.y + 0.12 && Math.abs(dx) < reachX) {
-        const nx = so.x + (dx >= 0 ? reachX : -reachX)
-        const pushing = dx >= 0 ? vxNow < 0 : vxNow > 0
-        if (pushing) vxNow = 0
-        rb.setTranslation({ x: nx, y: f.pos[1], z: 0 }, true)
-        rb.setLinvel({ x: vxNow, y: vyNow, z: 0 }, true)
-        f.pos[0] = nx
-        if (pushing) f.vel[0] = 0
-      }
+  }
+  // 斜坡地形頂面實體支撐（防止高速衝刺或下壓技能穿透斜坡）
+  const slNow = slopeAt(st.slopes, f.pos[0], 0.22)
+  if (slNow && vyNow <= 1.2 && solidFeet >= slNow.y - 0.48 && solidFeet <= slNow.y + 0.12) {
+    const ny = slNow.y + HALF
+    if (f.pos[1] < ny) {
+      rb.setTranslation({ x: f.pos[0], y: ny, z: 0 }, true)
+      f.pos[1] = ny
     }
-    // 斜坡地形頂面實體支撐（防止高速衝刺或下壓技能穿透斜坡）
-    const slNow = slopeAt(st.slopes, f.pos[0], 0.22)
-    if (slNow && vyNow <= 1.2 && feet >= slNow.y - 0.48 && feet <= slNow.y + 0.12) {
-      const ny = slNow.y + HALF
-      if (f.pos[1] < ny) {
-        rb.setTranslation({ x: f.pos[0], y: ny, z: 0 }, true)
-        f.pos[1] = ny
-      }
-    }
-    // 主舞台島嶼與下方立體底座（StageBasePedestal／校舍大樓）側牆＆底面實體阻擋
-    if (!st.walkOff && f.pos[1] < 0.25) {
-      const pedBottom = st.id === 'kaoruko' ? -17.0 : -3.7
-      for (const sg of groundSegments(st)) {
-        const cx = (sg.x0 + sg.x1) / 2
-        const halfW = (sg.x1 - sg.x0) / 2
-        const dx = f.pos[0] - cx
-        const reachX = halfW + HALF - 0.04
-        if (f.pos[1] - HALF < -0.18 && f.pos[1] + HALF > pedBottom && Math.abs(dx) < reachX) {
-          // 若是從正下方往上頂到底座下緣
-          if (f.pos[1] + HALF <= pedBottom + 0.45 && vyNow > 0) {
-            const ny = pedBottom - HALF
-            vyNow = 0
-            rb.setTranslation({ x: f.pos[0], y: ny, z: 0 }, true)
-            rb.setLinvel({ x: vxNow, y: 0, z: 0 }, true)
-            f.pos[1] = ny
-            f.vel[1] = 0
-          } else {
-            const topPen = HALF - f.pos[1]
-            const sidePen = reachX - Math.abs(dx)
-            if (topPen <= sidePen && topPen < 1.65) {
-              // 高速下+特招／俯衝短暫穿入地面時，直接抬回地表，絕不往場邊傳送！
-              const ny = HALF
-              rb.setTranslation({ x: f.pos[0], y: ny, z: 0 }, true)
-              if (vyNow < 0) {
-                vyNow = 0
-                rb.setLinvel({ x: vxNow, y: 0, z: 0 }, true)
-                f.vel[1] = 0
-              }
-              f.pos[1] = ny
-            } else {
-              const nx = cx + (dx >= 0 ? reachX : -reachX)
-              const pushing = dx >= 0 ? vxNow < 0 : vxNow > 0
-              if (pushing) vxNow = 0
-              rb.setTranslation({ x: nx, y: f.pos[1], z: 0 }, true)
-              rb.setLinvel({ x: vxNow, y: vyNow, z: 0 }, true)
-              f.pos[0] = nx
-              if (pushing) f.vel[0] = 0
-            }
-          }
+  }
+  // 主舞台島嶼與下方立體底座（StageBasePedestal／校舍大樓）側牆＆底面實體阻擋（依最小穿透軸推出）
+  if (!st.walkOff && f.pos[1] < 0.25) {
+    const slabBottom = -st.half.y * 2
+    const pedH = st.id === 'kaoruko' ? 16 : 2.7
+    const pedBottom = slabBottom - pedH
+    for (const sg of groundSegments(st)) {
+      const cx = (sg.x0 + sg.x1) / 2
+      const segW = sg.x1 - sg.x0
+      const effHalfW = f.pos[1] < slabBottom
+        ? (st.id === 'kaoruko' ? segW / 2 : Math.max(0.4, (segW - 0.36) / 2))
+        : segW / 2
+      const dx = f.pos[0] - cx
+      const reachX = effHalfW + HALF - 0.04
+      if (f.pos[1] - HALF < -0.18 && f.pos[1] + HALF > pedBottom && Math.abs(dx) < reachX) {
+        const topPen = HALF - f.pos[1]
+        const botPen = (f.pos[1] + HALF) - pedBottom
+        const sidePen = reachX - Math.abs(dx)
+        if (botPen <= sidePen && botPen <= topPen) {
+          // 在舞台底板正下方碰到天花板時，只往下推出至底面外緣，絕不把人橫向回溯到場邊！
+          const ny = pedBottom - HALF
+          vyNow = Math.min(0, vyNow)
+          rb.setTranslation({ x: f.pos[0], y: ny, z: 0 }, true)
+          rb.setLinvel({ x: vxNow, y: vyNow, z: 0 }, true)
+          f.pos[1] = ny
+          f.vel[1] = vyNow
+        } else if (topPen <= sidePen && topPen < 1.65) {
+          // 高速下+特招／俯衝短暫穿入地面時，直接抬回地表，絕不往場邊傳送！
+          const ny = HALF
+          vyNow = Math.max(0, vyNow)
+          rb.setTranslation({ x: f.pos[0], y: ny, z: 0 }, true)
+          rb.setLinvel({ x: vxNow, y: vyNow, z: 0 }, true)
+          f.pos[1] = ny
+          f.vel[1] = vyNow
+        } else {
+          const nx = cx + (dx >= 0 ? reachX : -reachX)
+          const pushing = dx >= 0 ? vxNow < 0 : vxNow > 0
+          if (pushing) vxNow = 0
+          rb.setTranslation({ x: nx, y: f.pos[1], z: 0 }, true)
+          rb.setLinvel({ x: vxNow, y: vyNow, z: 0 }, true)
+          f.pos[0] = nx
+          if (pushing) f.vel[0] = 0
         }
       }
     }
@@ -285,20 +434,34 @@ function groundSlope(f: FighterState, margin = 0.3): { m: number; y: number } | 
 
 function checkGround(f: FighterState): boolean {
   const ph = runtime.physics, rb = runtime.bodies[f.id]
-  if (!ph || !rb) return false
+  if (!rb) return false
   const sg = groundSlope(f)
   // 在斜坡上跑上坡時，沿坡面的向上速度不算「起跳」
   if (f.vel[1] > (sg ? 1.2 + RUN_SPEED * Math.abs(sg.m) * 1.3 : 1.2)) return false
   const t = rb.translation()
-  const mask = lastMask.get(f.id) ?? interactionGroups(1, [0])
-  // 三道向下射線（中、左腳緣、右腳緣）避免高速奔跑或經過層板邊緣時單點漏判
-  for (const ox of [0, -0.36, 0.36]) {
-    const ray = new ph.rapier.Ray({ x: t.x + ox, y: t.y, z: t.z }, { x: 0, y: -1, z: 0 })
-    const hit = ph.world.castRay(ray, HALF + 0.1, true, undefined, mask, undefined, rb)
-    if (hit) return true
-  }
-  const feet = t.y - HALF
   const st = getStage()
+  const feet = t.y - HALF
+  if (ph) {
+    const mask = lastMask.get(f.id) ?? interactionGroups(1, [0])
+    // 三道向下射線（中、左腳緣、右腳緣）避免高速奔跑或經過層板邊緣時單點漏判
+    for (const ox of [0, -0.36, 0.36]) {
+      const ray = new ph.rapier.Ray({ x: t.x + ox, y: t.y, z: t.z }, { x: 0, y: -1, z: 0 })
+      const hit = ph.world.castRay(ray, HALF + 0.1, true, undefined, mask, undefined, rb)
+      if (hit) return true
+    }
+  } else {
+    // 無 WebGL / 2D 相容模式地面檢測
+    if (!sg && hasGround(st, t.x) && feet >= -0.35 && feet <= 0.16) return true
+    if (f.dropMs <= 0) {
+      for (const p of st.platforms) {
+        const pPos = getPlatformPos(p, runtime.stageTime)
+        if (Math.abs(t.x - pPos.x) <= p.w / 2 + 0.36) {
+          const sy = platformSurfaceY(p, pPos, t.x)
+          if (feet >= sy - 0.35 && feet <= sy + 0.16) return true
+        }
+      }
+    }
+  }
   for (const so of st.solids ?? []) {
     const topY = so.y + so.h
     if (Math.abs(t.x - so.x) <= so.w / 2 + 0.36 && feet >= topY - 0.35 && feet <= topY + 0.16) return true
@@ -334,17 +497,24 @@ function releaseLedge(f: FighterState) {
 
 export function resetSimStage() {
   startBallDone = false
-  for (const k of Object.keys(bells)) delete bells[k as FighterId]
+  for (const k of Object.keys(bells)) {
+    const b = bells[k as FighterId]
+    if (b) removeFx(b.id)
+    delete bells[k as FighterId]
+  }
   for (const b of fallingBells) removeFx(b.fx.id)
   for (const k of Object.keys(riding)) riding[k] = 0
   for (const k of Object.keys(spirit)) spirit[k] = 0
   for (const k of Object.keys(denjin)) denjin[k] = 0
+  for (const k of Object.keys(nishiki)) delete nishiki[k]
   for (const k of Object.keys(zouLast)) delete zouLast[k]
   for (const k of Object.keys(zouTier)) delete zouTier[k]
   resetZouFills()
   for (const k of Object.keys(raidenEye)) delete raidenEye[k]
   for (const k of Object.keys(raidenBlade)) delete raidenBlade[k]
   for (const k of Object.keys(chessForm)) delete chessForm[k]
+  for (const k of Object.keys(guardianWeapon)) delete guardianWeapon[k]
+  for (const k of Object.keys(marchPath)) delete marchPath[k]
   for (const k of Object.keys(samWings)) delete samWings[k]
   for (const k of Object.keys(counters)) delete counters[k]
   for (const k of Object.keys(tetoPear)) delete tetoPear[k]
@@ -353,6 +523,7 @@ export function resetSimStage() {
   for (const k of Object.keys(spiritCharge)) spiritCharge[k] = 0
   for (const k of Object.keys(ruriFuel)) delete ruriFuel[k]
   fallingBells.length = 0
+  for (const t of tortles) removeFx(t.fx.id)
   tortles.length = 0
   gravFields.length = 0
   pending = []
@@ -364,7 +535,11 @@ export function resetSimStage() {
   lastGroups.clear()
   for (const k of Object.keys(ledgeOwner)) delete ledgeOwner[k]
   for (const k of Object.keys(ledgeXOf)) delete ledgeXOf[k as FighterId]
-  for (const k of Object.keys(staleQueue)) delete staleQueue[k as FighterId]
+  resetAllStaleQueues()
+  simTickFrame = 0
+  comboTracker.resetAll()
+  resetAllShortHopMacros()
+  respawnPlatformSystem.resetAll()
   for (const k of Object.keys(grabHold)) delete grabHold[k as FighterId]
   for (const k of Object.keys(grabReadyAt)) delete grabReadyAt[k as FighterId]
   for (const k of Object.keys(dodgeStale)) delete dodgeStale[k as FighterId]
@@ -373,12 +548,53 @@ export function resetSimStage() {
   for (const k of Object.keys(shieldStunUntil)) delete shieldStunUntil[k as FighterId]
   for (const k of Object.keys(landingLagMs)) delete landingLagMs[k as FighterId]
   for (const k of Object.keys(pendingLaunch)) delete pendingLaunch[k as FighterId]
+  for (const k of Object.keys(tumbleActive)) delete tumbleActive[k as FighterId]
+  for (const k of Object.keys(shieldEscWatchUntil)) delete shieldEscWatchUntil[k as FighterId]
+  for (const k of Object.keys(airDisadvWatchUntil)) delete airDisadvWatchUntil[k as FighterId]
+  for (const k of Object.keys(floorGetupHitFired)) delete floorGetupHitFired[k as FighterId]
+  for (const k of Object.keys(shieldDropLagMs)) delete shieldDropLagMs[k as FighterId]
+  for (const k of Object.keys(reboundLagMs)) delete reboundLagMs[k as FighterId]
+  for (const k of Object.keys(witchSlowMs)) delete witchSlowMs[k as FighterId]
+  for (const k of Object.keys(prevMashStickQuad)) delete prevMashStickQuad[k as FighterId]
+  for (const k of Object.keys(ultWhiffEndlagFrames)) delete ultWhiffEndlagFrames[k as FighterId]
+  for (const k of Object.keys(heldBySkillFrame)) delete heldBySkillFrame[k as FighterId]
+  for (const k of Object.keys(slowMoSavedVel)) delete slowMoSavedVel[k as FighterId]
+  ultTimelineClock.reset()
+  clearAllUltActorPoses()
+  captureSlowMoBridge.reset()
+  clearAllUltTelegraphs()
+  ultCinematicStage.exit()
+  commandGrabResolver.resetAll()
+  counterAndWitchTime.resetAll()
+  chargeStorageController.resetAll()
+  smashChargeController.resetAll()
+  smashChargeAuraPool.releaseAll()
+  buryAndStunController.resetAll()
+  resetAllHabitTrackers()
+  resetAllTechControllers()
+  resetAllLedgeMeta()
+  footstoolSystem.resetAll()
+  resetPerceptionBuffer()
+  smashBallController.reset()
+  smashBallDropManager.reset()
+  smashBallArbiter.reset()
+  sdElapsedSec = 0
+  sdBombTimerSec = 1.0
+  cinematicTransitionBridge.reset()
+  cinematicDualActorAnimator.stop()
+  ultimateFlow.terminateUltimate(true)
+  isolatedStageManager.exitCinematicStage()
+  for (const k of Object.keys(superFreezeBuf)) delete superFreezeBuf[k as FighterId]
+  clearClassmateUltAssists()
   killSlowMoMs = 0
   koFreezeMs = 0
   ultFreeze = null
+  for (const it of Object.values(iskFx)) if (it) removeFx(it.id)
+  for (const it of Object.values(rideFx)) if (it) removeFx(it.id)
+  for (const arr of Object.values(nishikiFish)) if (arr) for (const x of arr) removeFx(x.id)
   for (const rec of [
     pins, heavy, iskFx, rideFx, nishikiFish, spiritHitT, rideHit,
-    raidenEyeArmed, tortleSlow, s1Hold, pearTick, pearVx, pearLast,
+    raidenEyeArmed, tortleSlow, s1Hold, ultPickupLockUntil, pearTick, pearVx, pearLast,
   ] as Record<string, unknown>[]) {
     for (const k of Object.keys(rec)) delete rec[k]
   }
@@ -386,8 +602,10 @@ export function resetSimStage() {
   resetSteveBlocks()
   resetMechanics()
   resetAmmo()
+  resetProjHeat()
   resetMagic()
   resetGimmicks()
+  for (const w of wheels) removeFx(w.fx.id)
   wheels.length = 0
   for (const k of Object.keys(wheelCounts)) wheelCounts[k] = 0
 }
@@ -402,8 +620,23 @@ const ledgeBlockedAt = (lx: number): boolean =>
 /** 腳下很近就有地面（正要落地）：用在抓邊判定，避免落地瞬間被誤判成抓邊 */
 function aboutToLand(f: FighterState): boolean {
   const ph = runtime.physics, rb = runtime.bodies[f.id]
-  if (!ph || !rb) return false
+  if (!rb) return false
   const t = rb.translation()
+  if (!ph) {
+    const st = getStage()
+    const feet = t.y - HALF
+    if (hasGround(st, t.x) && feet >= -0.25 && feet <= 0.65) return true
+    if (f.dropMs <= 0) {
+      for (const p of st.platforms) {
+        const pPos = getPlatformPos(p, runtime.stageTime)
+        if (Math.abs(t.x - pPos.x) <= p.w / 2 + 0.36) {
+          const sy = platformSurfaceY(p, pPos, t.x)
+          if (feet >= sy - 0.25 && feet <= sy + 0.65) return true
+        }
+      }
+    }
+    return false
+  }
   const mask = lastMask.get(f.id) ?? interactionGroups(1, [0])
   for (const ox of [0, -0.36, 0.36]) {
     const ray = new ph.rapier.Ray({ x: t.x + ox, y: t.y, z: t.z }, { x: 0, y: -1, z: 0 })
@@ -413,44 +646,99 @@ function aboutToLand(f: FighterState): boolean {
 }
 function tryGrabLedge(f: FighterState, inp: InputFrame): boolean {
   const st = getStage()
-  if (st.walkOff) return false
   const forced = f.forceLedge // 鉤索收線：直接抓住指定的邊
   f.forceLedge = undefined
-  if (!forced && (f.grounded || f.ledgeCd > 0 || f.vel[1] > 2)) return false
+  if (st.walkOff) {
+    if (forced) {
+      const rb = runtime.bodies[f.id]
+      const sx = clamp(forced.x - forced.side * 0.8, -st.half.x + 0.8, st.half.x - 0.8)
+      if (rb) {
+        rb.setGravityScale(1, true)
+        rb.setTranslation({ x: sx, y: 0.85, z: 0 }, true)
+        rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
+      }
+      f.pos = [sx, 0.85, 0]
+      f.vel = [0, 0, 0]
+    }
+    return false
+  }
+  const lMeta = getLedgeMeta(f.id)
+  const airDodgeTotal = dodgeTotal[f.id] ?? (Math.hypot(f.dodgeDir[0], f.dodgeDir[1]) > 0.2 ? DODGE.air.dirTotal : DODGE.air.total)
+  const airDodgeElapsed = airDodgeTotal - f.dodgeMs
+  // 方向性／空中閃避第 4～16 幀（70~267ms）允許磁吸抓崖（先滑行再吸邊，避免第 1 幀瞬間閃現），第 17 幀起禁止抓崖
+  const canAirDodgeGrabLedge = f.fsm === 'DODGE' && f.dodgeKind === 'air' && airDodgeElapsed >= 70 && airDodgeElapsed <= 267
+  if (!forced && (f.grounded || f.ledgeCd > 0 || (!canAirDodgeGrabLedge && f.vel[1] > 2) || f.fsm === 'HITSTUN' || (f.fsm === 'DODGE' && !canAirDodgeGrabLedge) || footstoolSystem.getMeta(f.id).footstoolStunRemainingFrames > 0 || lMeta.regrabCount >= MAX_CONSECUTIVE_REGRABS)) return false
   for (const { x: lx, side } of stageLedges(st)) {
     const dx = (f.pos[0] - lx) * side // >0 = 在該島崖緣外側
-    if (forced) { if (Math.abs(lx - forced.x) > 0.05) continue }
-    else if (dx < -0.4 || dx > 2.3 || f.pos[1] > 0.4 || f.pos[1] < -2.6) continue
-    if (inp.moveY < -0.5) continue // 按住「下」= 刻意不抓邊
+    if (forced) { if (Math.abs(lx - forced.x) > 0.35 || side !== forced.side) continue }
+    else if (canAirDodgeGrabLedge
+      ? (dx < -0.35 || dx > 1.25 || f.pos[1] > 0.35 || f.pos[1] < -1.35)
+      : (dx < -0.4 || dx > 1.65 || f.pos[1] > 0.4 || f.pos[1] < -1.85)) continue
+    if (!forced && !canAirDodgeGrabLedge && inp.moveY < -0.5) continue // 按住「下」= 刻意不抓邊（鉤索／空閃磁吸除外）
     if (!forced && aboutToLand(f)) continue // 腳下就是地面（快落地了）：直接落地，不要被「吸」去抓邊
-    if (ledgeBlockedAt(lx)) continue // Steve 用方塊把邊緣擋起來：抓不到
+    if (ledgeBlockedAt(lx)) {
+      if (forced) {
+        const rb = runtime.bodies[f.id]
+        const sx = lx - side * 0.8
+        if (rb) {
+          rb.setGravityScale(1, true)
+          rb.setTranslation({ x: sx, y: 1.45, z: 0 }, true)
+          rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
+        }
+        f.pos = [sx, 1.45, 0]
+        f.vel = [0, 0, 0]
+        return false
+      }
+      continue // Steve 用方塊把邊緣擋起來：抓不到
+    }
     const key = ledgeKey(side, lx)
     const prevId = ledgeOwner[key]
     if (prevId && prevId !== f.id) {
-      // 大亂鬥搶邊機制（Ledge Trump）：後抓邊者會把原本懸掛的人擠掉彈飛
+      // 大亂鬥搶邊機制（Ledge Trump）：後抓邊者會把原本懸掛的人往舞台內側斜上方擠掉彈飛
       const prev = store().fighters[prevId]
       const prevRb = runtime.bodies[prevId]
       if (prev && prevRb) {
+        const prevMeta = getLedgeMeta(prevId)
         prev.ledgeSide = 0
+        prev.ledgeGetupState = 'NONE'
+        prevMeta.getupState = 'NONE'
+        prevMeta.getupRemainingMs = 0
+        prevMeta.trumpLockMs = TRUMP_LOCK_MS
         delete ledgeXOf[prevId]
-        prev.ledgeCd = LEDGE_REGRAB_MS
+        prev.ledgeCd = LEDGE_REGRAB_COOLDOWN_MS
         prev.invulnMs = 0
-        prev.hitstunMs = 340
+        prev.hitstunMs = TRUMP_STUN_MS
         prevRb.setGravityScale(1, true)
-        prevRb.setLinvel({ x: side * 6.5, y: 5.0, z: 0 }, true)
+        prevRb.setLinvel({ x: -side * 4.6, y: 8.8, z: 0 }, true)
         setFsm(prev, 'HITSTUN')
         addFx({ kind: 'burst', pos: [lx, 0, 0], color: '#ff6b6b', ttl: 320, count: 12, speed: 5, size: 0.16 })
         sfx('hit', 0.4)
       }
     }
+    const intangFrames = computeInitialLedgeIntangibilityFrames(f.damage, lMeta.regrabCount, lMeta.airborneFrames)
+    lMeta.remainingIntangMs = intangFrames * (1000 / 60)
+    lMeta.hangElapsedMs = 0
+    lMeta.getupState = 'LEDGE_HANG'
+    lMeta.getupRemainingMs = 0
+    lMeta.ledgeX = lx
+    lMeta.ledgeSide = side
     ledgeOwner[key] = f.id
     ledgeXOf[f.id] = lx
     f.ledgeSide = side
-    f.ledgeMs = forced ? -450 : 0
+    f.ledgeGetupState = 'LEDGE_HANG'
+    f.ledgeMs = forced ? -180 : 0
+    f.dodgeKind = null
+    f.dodgeMs = 0
+    f.invulnMs = Math.max(f.invulnMs, lMeta.remainingIntangMs)
     f.airDodgeUsed = false
     f.upSpecialUsed = 0 // 抓邊後恢復
     f.jumpsLeft = 1 // 抓邊後恢復一次空中跳躍
     f.facing = [-side, 0]
+    tumbleActive[f.id] = false
+    getTechController(f.id).reset()
+    footstoolSystem.onFighterGroundedOrLedgeGrab(f.id)
+    f.footstoolStunMs = 0
+    f.techState = 'NONE'
     const rb = runtime.bodies[f.id]!
     rb.setGravityScale(0, true)
     rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
@@ -468,12 +756,15 @@ function updateLedge(f: FighterState, dt: number, inp: InputFrame) {
   const side = f.ledgeSide || 1
   const lx = ledgeXOf[f.id] ?? side * getStage().ledgeX
   const [hx, hy] = hangPos(side, lx)
-  f.ledgeMs += dt * 1000
-  f.invulnMs = Math.max(f.invulnMs, 120) // 懸掛期間無敵
+  const lMeta = getLedgeMeta(f.id)
+  const dtMs = dt * 1000
+  f.ledgeMs += dtMs
+  lMeta.hangElapsedMs += dtMs
+  lMeta.remainingIntangMs = Math.max(0, lMeta.remainingIntangMs - dtMs)
   f.facing = [-side, 0]
   rb.setTranslation({ x: hx, y: hy, z: 0 }, true)
   rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
-  const leave = (vx: number, vy: number, cd = LEDGE_REGRAB_MS) => {
+  const leave = (vx: number, vy: number, cd = LEDGE_REGRAB_COOLDOWN_MS) => {
     releaseLedge(f)
     rb.setGravityScale(1, true)
     rb.setLinvel({ x: vx, y: vy, z: 0 }, true)
@@ -482,24 +773,68 @@ function updateLedge(f: FighterState, dt: number, inp: InputFrame) {
   // 鉤索收線剛抓到邊的 0.45 秒內：忽略所有「離開邊緣」的輸入（玩家還按著方向鍵／跳躍鍵時不會一抓到就被放掉或自動爬上去）
   if (f.ledgeMs < 0) return
   const toward = -side * inp.moveX // >0 = 往平台內推
-  if (inp.pressed.jump) { // 爬邊跳（給較長抓邊冷卻，避免剛跳起又立刻吸回邊緣）
-    leave(-side * 4.5, 16, Math.max(LEDGE_REGRAB_MS, 720))
-    f.invulnMs = Math.max(f.invulnMs, 200)
-    setFsm(f, 'JUMP')
-    addFx({ kind: 'ring', pos: [hx, hy, 0], color: '#ffffff', ttl: 250, radius: 0.9 })
-  } else if (toward > 0.5 || inp.pressed.attack) { // 爬上平台（按攻擊則起身攻擊）
-    const wantAttack = inp.pressed.attack
-    leave(0, 0, 400)
+  if (inp.pressed.shield || (inp.held.shield && f.ledgeMs > 80)) { // 翻滾起身（Roll Getup）
+    leave(0, 0, LEDGE_REGRAB_COOLDOWN_MS)
     const cx = lx - side * 0.6
     rb.setTranslation({ x: cx, y: 0.55, z: 0 }, true)
     f.pos = [cx, 0.55, 0]
     f.grounded = true
-    f.invulnMs = Math.max(f.invulnMs, 450)
+    f.facing = [-side, 0]
+    lMeta.getupState = 'LEDGE_ROLL_GETUP'
+    lMeta.getupRemainingMs = 520
+    f.ledgeGetupState = 'LEDGE_ROLL_GETUP'
+    f.dodgeKind = 'roll'
+    f.dodgeMs = 520
+    dodgeTotal[f.id] = 520
+    dodgeSpeedScale[f.id] = 0.78
+    f.dodgeDir = [-side, 0]
+    f.invulnMs = Math.max(f.invulnMs, 350)
+    setFsm(f, 'DODGE')
+    sfx('dodge')
+    getHabitTracker(f.id).ledgeGetup.record('ROLL')
+    addFx({ kind: 'ring', pos: [cx, 0.1, 0], color: '#6cc8ff', ttl: 260, radius: 1.1 })
+  } else if (inp.pressed.jump) { // 爬邊跳（給較長抓邊冷卻，避免剛跳起又立刻吸回邊緣）
+    lMeta.getupState = 'LEDGE_JUMP_GETUP'
+    lMeta.getupRemainingMs = 280
+    f.ledgeGetupState = 'LEDGE_JUMP_GETUP'
+    leave(-side * 4.5, 16, Math.max(LEDGE_REGRAB_COOLDOWN_MS, 720))
+    f.invulnMs = Math.max(f.invulnMs, 150)
+    setFsm(f, 'JUMP')
+    getHabitTracker(f.id).ledgeGetup.record('JUMP')
+    addFx({ kind: 'ring', pos: [hx, hy, 0], color: '#ffffff', ttl: 250, radius: 0.9 })
+  } else if (inp.pressed.attack) { // 攻擊起身（Attack Getup）
+    lMeta.getupState = 'LEDGE_ATTACK_GETUP'
+    lMeta.getupRemainingMs = 520
+    f.ledgeGetupState = 'LEDGE_ATTACK_GETUP'
+    leave(0, 0, LEDGE_REGRAB_COOLDOWN_MS)
+    const cx = lx - side * 0.65
+    rb.setTranslation({ x: cx, y: 0.55, z: 0 }, true)
+    f.pos = [cx, 0.55, 0]
+    f.grounded = true
+    f.invulnMs = Math.max(f.invulnMs, 300) // ~18 幀懸崖起身無敵
     setFsm(f, 'IDLE')
+    getHabitTracker(f.id).ledgeGetup.record('ATTACK')
     addFx({ kind: 'burst', pos: [cx, 0.1, 0], color: '#ffffff', ttl: 300, count: 8, speed: 3, size: 0.12 })
-    if (wantAttack) tryStartSkill(f, 'attack', inp)
-  } else if ((inp.moveY < -0.5 && f.ledgeMs > 350) || inp.moveX * side > 0.5 || f.ledgeMs >= LEDGE_HANG_MS) { // 鬆手（剛抓到邊 0.35 秒內忽略「下」：下+特招後還按著下不會一抓到就掉）
-    leave(side * 1.5, 0)
+    tryStartSkill(f, 'attack', inp)
+  } else if (toward > 0.5) { // 普通起身（Neutral Getup）
+    lMeta.getupState = 'LEDGE_NORMAL_GETUP'
+    lMeta.getupRemainingMs = 380
+    f.ledgeGetupState = 'LEDGE_NORMAL_GETUP'
+    leave(0, 0, LEDGE_REGRAB_COOLDOWN_MS)
+    const cx = lx - side * 0.75
+    rb.setTranslation({ x: cx, y: 0.55, z: 0 }, true)
+    f.pos = [cx, 0.55, 0]
+    f.grounded = true
+    f.invulnMs = Math.max(f.invulnMs, 250)
+    setFsm(f, 'IDLE')
+    getHabitTracker(f.id).ledgeGetup.record('NEUTRAL')
+    addFx({ kind: 'burst', pos: [cx, 0.1, 0], color: '#ffffff', ttl: 300, count: 8, speed: 3, size: 0.12 })
+  } else if (((inp.moveY < -0.55 || inp.moveX * side > 0.55) && f.ledgeMs > 750) || lMeta.hangElapsedMs >= MAX_LEDGE_HANG_MS) { // 鬆手或 5 秒超時強制鬆手
+    lMeta.regrabCount++
+    lMeta.getupState = 'NONE'
+    lMeta.getupRemainingMs = 0
+    f.ledgeGetupState = 'NONE'
+    leave(side * 1.5, 0, LEDGE_REGRAB_COOLDOWN_MS)
     setFsm(f, 'JUMP')
   }
 }
@@ -565,6 +900,19 @@ function startDodge(f: FighterState, kind: 'roll' | 'spot' | 'air', dx: number, 
   f.invulnMs = Math.max(f.invulnMs, invuln)
   if (kind === 'roll' && dx) f.facing = [-dx as -1 | 1, 0] // 翻滾後轉身面向原本對手方向
   if (kind === 'air') { f.airDodgeUsed = true; rb.setGravityScale(0, true) }
+  if ((kind === 'roll' || kind === 'spot') && runtime.gameMs <= (shieldEscWatchUntil[f.id] ?? 0)) {
+    shieldEscWatchUntil[f.id] = 0
+    if (kind === 'spot') {
+      getHabitTracker(f.id).shieldEscape.record('SPOT_DODGE')
+    } else {
+      const ne = nearestEnemyOf(f.id)
+      const rollTowardEnemy = ne && Math.sign(dx) === Math.sign(ne.pos[0] - f.pos[0])
+      getHabitTracker(f.id).shieldEscape.record(rollTowardEnemy ? 'ROLL_BEHIND' : 'ROLL_AWAY')
+    }
+  } else if (kind === 'air' && runtime.gameMs <= (airDisadvWatchUntil[f.id] ?? 0)) {
+    airDisadvWatchUntil[f.id] = 0
+    getHabitTracker(f.id).airDisadvantage.record('AIRDODGE')
+  }
   rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
   setFsm(f, 'DODGE')
   sfx('dodge')
@@ -597,6 +945,10 @@ function updateDodge(f: FighterState, dt: number) {
   }
 
   if (kind !== 'spot') {
+    if (kind === 'air' && elapsed >= 70 && elapsed <= 267 && !f.grounded) {
+      const curInp = latestInputs[f.id]
+      if (curInp && tryGrabLedge(f, curInp)) return
+    }
     if (elapsed < d.move) {
       const spd = d.speed * (dodgeSpeedScale[f.id] ?? 1)
       rb.setLinvel({ x: dx * spd, y: kind === 'air' ? dy * spd : rb.linvel().y, z: 0 }, true)
@@ -677,11 +1029,14 @@ function makeCtx(f: FighterState, sk: ActiveSkill, dt: number): SkillContext {
       }
       addZone(f.id, p, d); sfx('zone')
     },
-    spawnProjectile: (p) => addProjectile({
-      owner: f.id, pos: [...p.pos], vel: aimVel(f, sk, p.vel, inp?.moveX ?? 0, inp?.moveY ?? 0), radius: p.radius, ttlMs: p.ttlMs, pierce: !!p.pierce, color: p.color,
-      gravity: p.gravity, explodeRadius: p.explodeRadius, steerable: p.steerable, maxRange: p.maxRange, homing: p.homing ?? sk.def.homing, landZone: p.landZone,
-      source: { def: sk.def, hitSet: new Set(), kbMult: sk.kbMult * (p.kbMult ?? 1), dmgMult: sk.dmgMult * (p.dmgMult ?? 1) },
-    }),
+    spawnProjectile: (p) => {
+      const hm = applyProjHeat(f, sk)
+      addProjectile({
+        owner: f.id, pos: [...p.pos], vel: aimVel(f, sk, p.vel, inp?.moveX ?? 0, inp?.moveY ?? 0), radius: p.radius, ttlMs: p.ttlMs, pierce: !!p.pierce, color: p.color,
+        gravity: p.gravity, explodeRadius: p.explodeRadius, steerable: p.steerable, maxRange: p.maxRange, homing: p.homing ?? sk.def.homing, landZone: p.landZone,
+        source: { def: sk.def, hitSet: new Set(), kbMult: sk.kbMult * (p.kbMult ?? 1) * hm, dmgMult: sk.dmgMult * (p.dmgMult ?? 1) * hm },
+      })
+    },
     spawnSummon: (opts = {}) => {
       if (opts.label && !magicTrySummon(f.id, sk.def.id, opts.label)) return // 這位同學的血不夠，叫不出來
       const kind = opts.kind ?? 'spirit'
@@ -740,30 +1095,90 @@ function makeCtx(f: FighterState, sk: ActiveSkill, dt: number): SkillContext {
       if (sk.def.hitbox) runHitbox(f, sk, { ...sk.def.hitbox, ...override })
     },
     resetHits: () => { sk.hitSet.clear() },
-    triggerUltCutin: (caughtCount?: number) => {
-      f.invulnMs = Math.max(f.invulnMs, 2400)
+    triggerUltCutin: (caughtCount?: number, victimIds?: FighterId[]) => {
+      sk.scratch._ultConnected = true
+      releaseUltTelegraph(f.id)
+      f.invulnMs = Math.max(f.invulnMs, 2600)
       sfx('ultStart')
+      playCharUltSfx(f.character, 'start')
       const ch = CHARACTERS[f.character]
-      ultFreeze = { caster: f.id, until: runtime.gameMs + 1450 } // 捕獲型大招命中後：全場非施放者進入過場動畫定格
-      runtime.hitstopMs = Math.max(runtime.hitstopMs, 380)
-      const cutin = {
-        charId: f.character,
-        casterId: f.id,
-        name: ch.name,
-        skillName: sk.def.name,
-        color: ch.color,
-        ultStyle: sk.def.ultStyle ?? ('catch' as const),
-        caughtCount,
+      const trigSpec = resolveUltimateTriggerSpec(f.character)
+      const arch = classifyUltimateArchetype(sk.def, f.character)
+      const launchCutinAndStage = () => {
+        if (store().phase !== 'playing' || !f.alive) return
+        ultFreeze = { caster: f.id, until: runtime.gameMs + 1450 }
+        if (victimIds && victimIds.length > 0) {
+          ultimateArbiter.enterCinematicCapture(f.id, victimIds)
+          ultimateFlow.onUltimateHitConnected({
+            casterId: f.id,
+            charId: f.character,
+            victimIds,
+            anchorX: f.pos[0],
+            anchorY: Math.max(0.8, f.pos[1]),
+            facingSign: f.facing[0] >= 0 ? 1 : -1,
+            enterCutsceneStage: false,
+          })
+        } else {
+          ultimateArbiter.enterCinematicCapture(f.id, [])
+          ultimateCameraDirector.onUltimateHitVictim(false)
+        }
+        runtime.hitstopMs = Math.max(runtime.hitstopMs, Math.max(380, trigSpec.captureFreezeFrames * (1000 / 60)))
+        const cutin = {
+          charId: f.character,
+          casterId: f.id,
+          name: ch.name,
+          skillName: sk.def.name,
+          color: ch.color,
+          ultStyle: sk.def.ultStyle ?? ('catch' as const),
+          archetype: arch,
+          caughtCount,
+          victimIds,
+          useDualTrack: !!(victimIds && victimIds.length > 0),
+          isolatedVictimsOnly: !!(victimIds && victimIds.length > 0),
+        }
+        const isIso = !!(victimIds && victimIds.length > 0)
+        const mainDur = getUltimateStoryboard(f.character).totalDurationMs
+        if (isCinematicUltChar(f.character)) {
+          ultTimelineClock.start({
+            charId: f.character,
+            casterId: f.id,
+            victimIds,
+            isIsolatedStudio: isIso,
+            cutinMs: 1100,
+            mainDurationMs: mainDur,
+          })
+          broadcastNetEvent({
+            kind: 'ultClock',
+            op: 'start',
+            charId: f.character,
+            casterId: f.id,
+            victimIds,
+            isIsolatedStudio: isIso,
+            cutinMs: 1100,
+            mainDurationMs: mainDur,
+          })
+        }
+        store().triggerUltCutin(cutin)
+        const activeCutin = store().ultCutin
+        broadcastNetEvent({ kind: 'ultCutin', data: activeCutin ? { ...cutin, line: activeCutin.line, origLine: activeCutin.origLine } : cutin })
+        addFx({ kind: 'ring', pos: [...f.pos], color: ch.color, ttl: 480, radius: 3.4, plane: 'vertical' })
       }
-      store().triggerUltCutin(cutin)
-      const activeCutin = store().ultCutin
-      broadcastNetEvent({ kind: 'ultCutin', data: activeCutin ? { ...cutin, line: activeCutin.line, origLine: activeCutin.origLine } : cutin })
-      addFx({ kind: 'ring', pos: [...f.pos], color: ch.color, ttl: 480, radius: 3.4, plane: 'vertical' })
+      if (victimIds && victimIds.length > 0 && !captureSlowMoBridge.isActive) {
+        const fsAll = store().fighters
+        const vf = fsAll[victimIds[0]]
+        const mx = vf ? (f.pos[0] + vf.pos[0]) * 0.5 : f.pos[0]
+        const my = vf ? (f.pos[1] + vf.pos[1]) * 0.5 : f.pos[1]
+        _ultImpactVec.set(mx, my, 0)
+        captureSlowMoBridge.triggerCaptureSequence(_ultImpactVec, 8, 12, launchCutinAndStage)
+      } else {
+        launchCutinAndStage()
+      }
     },
     holdTarget: (t, pos, hitstunMs = 360) => {
       if (!t.alive || t.id === f.id) return
       const trb = runtime.bodies[t.id]
       if (!trb) return
+      heldBySkillFrame[t.id] = simTickFrame
       const y = liftOutOfTerrain(pos[0], pos[1])
       trb.setGravityScale(0, true)
       trb.setTranslation({ x: pos[0], y, z: 0 }, true)
@@ -777,8 +1192,11 @@ function makeCtx(f: FighterState, sk: ActiveSkill, dt: number): SkillContext {
     },
     hitTarget: (t, opts) => {
       if (!t.alive || t.id === f.id) return
+      // 保證大招抓投與範圍鎖定命中必穿護盾且不受無敵保護干擾，確保完整打出傷害與擊飛
+      t.invulnMs = 0
       const hitDef: SkillDef = {
         ...sk.def,
+        bypassShield: true,
         damage: opts?.damage ?? sk.def.damage,
         knockback: opts?.kb ?? sk.def.knockback,
       }
@@ -900,6 +1318,17 @@ function stepWheels(dt: number) {
       }
       ; (w.fx as any).spin = 1.4
       w.pos[0] += w.vel[0] * dt; w.pos[1] += w.vel[1] * dt
+      if (!b.back) {
+        for (const p of st.platforms) {
+          const pp = getPlatformPos(p, runtime.stageTime)
+          const px = Array.isArray(pp) ? pp[0] : (pp as { x: number }).x
+          const py = platformSurfaceY(p, pp, w.pos[0])
+          if (Math.abs(w.pos[0] - px) <= p.w / 2 + R * 0.25 && w.pos[1] + R * 0.55 >= py - PLATFORM_THICKNESS && w.pos[1] - R * 0.55 <= py) {
+            b.back = true
+            break
+          }
+        }
+      }
       if (w.pos[1] < (st.blast?.minY ?? -14) + 2 || Math.abs(w.pos[0]) > (st.blast?.x ?? 25) || w.pos[1] > (st.blast?.maxY ?? 26)) { removeFx(w.fx.id); wheels.splice(i, 1); continue }
       w.fx.pos = [w.pos[0], w.pos[1], 0]
       w.trail = (w.trail ?? 0) - dtMs
@@ -929,12 +1358,22 @@ function stepWheels(dt: number) {
     w.pos[1] += w.vel[1] * dt
     // 場地地面
     if (Math.abs(w.pos[0]) < st.half.x && hasGround(st, w.pos[0]) && w.pos[1] - R <= 0.5 && w.vel[1] < 0) { w.pos[1] = 0.5 + R; w.vel[1] = Math.abs(w.vel[1]) * 0.8; if (w.wild) { w.vel[0] += (Math.random() - 0.5) * 16; w.vel[1] = Math.max(w.vel[1], 5 + Math.random() * 5) } }
-    // 層板（只從上方彈起）
+    // 層板（上方彈起＋下方阻擋反彈，避免飛輪從底下往上穿越）
     st.platforms.forEach((p, pi) => {
       const pp = getPlatformPos(p, runtime.stageTime)
       const px = Array.isArray(pp) ? pp[0] : (pp as { x: number }).x
-      const py = Array.isArray(pp) ? pp[1] : (pp as { y: number }).y
-      if (Math.abs(w.pos[0] - px) < p.w / 2 + 0.2 && prevY - R >= py - 0.1 && w.pos[1] - R <= py && w.vel[1] < 0) { w.pos[1] = py + R; w.vel[1] = Math.abs(w.vel[1]) * 0.8; if (w.wild) { w.vel[0] += (Math.random() - 0.5) * 16; w.vel[1] = Math.max(w.vel[1], 5 + Math.random() * 5) } }
+      const py = platformSurfaceY(p, pp, w.pos[0])
+      const botY = py - PLATFORM_THICKNESS
+      if (Math.abs(w.pos[0] - px) < p.w / 2 + 0.2) {
+        if (prevY - R >= py - 0.14 && w.pos[1] - R <= py && w.vel[1] < 0) {
+          w.pos[1] = py + R
+          w.vel[1] = Math.abs(w.vel[1]) * 0.8
+          if (w.wild) { w.vel[0] += (Math.random() - 0.5) * 16; w.vel[1] = Math.max(w.vel[1], 5 + Math.random() * 5) }
+        } else if (prevY + R <= botY + 0.14 && w.pos[1] + R >= botY && w.vel[1] > 0) {
+          w.pos[1] = botY - R
+          w.vel[1] = -Math.abs(w.vel[1]) * 0.65
+        }
+      }
       void pi
     })
     // 兩側與頂部邊界（彈回）
@@ -1038,7 +1477,7 @@ function stepHeavyEntities(dt: number) {
     nishiki[id] -= dtMs
     const f = store().fighters[id as FighterId]
     if (!f || !f.alive) { nishiki[id] = 0; continue }
-    f.statusKind = null; f.statusMs = 0; f.slowFactor = 1; f.caged = false
+    f.statusKind = null; f.statusMs = 0; f.elementAura = null; f.elementAuraMs = 0; f.slowFactor = 1; f.caged = false
     delete pins[id as FighterId]; delete heavy[id as FighterId]
     if (Math.random() < dt * 5) addFx({ kind: 'ring', pos: [f.pos[0], f.pos[1] + 0.8, 0], color: ['#ef4444', '#facc15', '#38bdf8'][Math.floor(Math.random() * 3)], ttl: 360, radius: 1.1, plane: 'vertical' }, false)
     // 三色金魚（錦鯉：白底紅黑斑）三隻繞著本人游動
@@ -1064,6 +1503,13 @@ function stepHeavyEntities(dt: number) {
     for (const x of nishikiFish[id]) removeFx(x.id)
     delete nishikiFish[id]
   }
+  // 對帳：避免 resetSimStage() 或 HMR 熱重載清掉 nishikiFish 後，ttl=1e9 的殘留 koi 金魚永遠卡在畫面上
+  const liveKoi = new Set<number>()
+  for (const arr of Object.values(nishikiFish)) for (const x of arr) liveKoi.add(x.id)
+  for (let i = runtime.fx.length - 1; i >= 0; i--) {
+    const fx = runtime.fx[i]
+    if (fx.kind === 'summon' && fx.model === 'koi' && fx.ttl > 1e6 && !liveKoi.has(fx.id)) removeFx(fx.id)
+  }
   for (const p of runtime.projectiles) {
     const h = (p as any).heavyMs as number | undefined
     if (!h || h <= 0) continue
@@ -1087,6 +1533,7 @@ const tortleSlow: Partial<Record<FighterId, number>> = {}
 const bells: Partial<Record<FighterId, (typeof runtime.fx)[number]>> = {}
 const pins: Partial<Record<FighterId, { x: number; y: number; ms: number; fx: number }>> = {}
 const s1Hold: Record<string, { ms: number; used: boolean }> = {}
+const ultPickupLockUntil: Partial<Record<FighterId, number>> = {}
 
 /** 傳送／落點保護：若目標點落在斜坡或實心方塊裡面，就把高度抬到地形頂端之上，避免卡進地板 */
 function liftOutOfTerrain(x: number, y: number): number {
@@ -1121,6 +1568,36 @@ function unstick(f: FighterState) {
   const v = rb.linvel()
   rb.setLinvel({ x: v.x, y: Math.max(0, v.y), z: 0 }, true)
   f.pos = [x, top, 0]
+}
+
+function resolveHoldSkill2Def(f: FighterState) {
+  const lo = CHARACTERS[f.character]?.loadout
+  if (!lo) return undefined
+  let def = getSkill(lo.skill2)
+  if (f.character === 'hakuri') {
+    const wn = zouLast[f.id]?.name
+    const src = wn === '淵天' ? 'chihiro' : wn === '飛宗' ? 'samura' : wn === '刳雲' ? 'sojo' : null
+    if (src) def = getSkill(CHARACTERS[src].loadout.skill2) ?? def
+    else if (wn === '勾罪' || wn === '酌搖') def = getSkill(`hakuri.s2.${wn}`) ?? def
+  }
+  if (f.character === 'firefly' && (getMechanic(f.id)?.activeMs ?? 0) > 0) {
+    def = def ? (getSkill(def.id.replace(/^firefly\./, 'sam.')) ?? def) : def
+  }
+  if ((f.character === 'chess' || f.character === 'xiangqi' || f.character === 'mahjong') && (chessForm[f.id] ?? 0) > 0 && def) {
+    def = getSkill(`${def.id}.${chessForm[f.id]}`) ?? def
+  }
+  if (f.character === 'guardian' && guardianWeapon[f.id] === 1 && def) {
+    def = getSkill(`${def.id}.bow`) ?? def
+  }
+  return def
+}
+function canUseHoldSkill2(f: FighterState): boolean {
+  const def = resolveHoldSkill2Def(f)
+  if (!def || def.requiresUlt) return false
+  if ((f.cooldowns[def.id] ?? 0) > 0) return false
+  if (!ammoAllows(f.id, f.character, def.id)) return false
+  if (!magicCanUse(f.id, def.id)) return false
+  return true
 }
 
 function tryStartSkill(f: FighterState, slot: SkillSlot, inp: InputFrame): boolean {
@@ -1160,7 +1637,7 @@ function tryStartSkill(f: FighterState, slot: SkillSlot, inp: InputFrame): boole
   }
   // 下+特招：空中 = 下落攻擊（高度越高越痛）；地面 = 另一招。原本就是下砸類的招式，地面上改用「地面版」，非下砸類的招式空中改用通用下落攻擊
   const isDownSpecial = slot === 'skill1' && dir === 'down'
-  if (isDownSpecial && f.character !== 'desscaras' && f.character !== 'chess' && f.character !== 'xiangqi' && f.character !== 'mahjong' && f.character !== 'chisato' && f.character !== 'takina' && f.character !== 'march7th' && !COUNTER_CHARS.includes(f.character) && def.id !== 'samura.down' && !def.id.startsWith('hakuri.down.')) { // 座村的下特招是黑羽換位，三月七是命途切換，空中也要能用
+  if (isDownSpecial && f.character !== 'desscaras' && f.character !== 'rintaro' && f.character !== 'kaoruko' && f.character !== 'chess' && f.character !== 'xiangqi' && f.character !== 'mahjong' && f.character !== 'chisato' && f.character !== 'takina' && f.character !== 'march7th' && f.character !== 'guardian' && !COUNTER_CHARS.includes(f.character) && def.id !== 'samura.down' && !def.id.startsWith('hakuri.down.')) { // 座村的黑羽換位、三月七命途切換、守護者武器切換、凜太郎/薰子同學切換，空中也要能用
     const diveType = isDiveSkill(def)
     if (f.grounded && diveType) def = getSkill(`${kitOwner}.gdown`) ?? def
     else if (!f.grounded && !diveType) def = getSkill(`${kitOwner}.dive`) ?? def
@@ -1168,6 +1645,10 @@ function tryStartSkill(f: FighterState, slot: SkillSlot, inp: InputFrame): boole
   if (f.character === 'firefly' && (getMechanic(f.id)?.activeMs ?? 0) > 0) def = getSkill(def.id.replace(/^firefly\./, 'sam.')) ?? def // 薩姆形態：換成薩姆招式
   if ((f.character === 'chess' || f.character === 'xiangqi' || f.character === 'mahjong') && (slot === 'skill1' || slot === 'skill2') && (chessForm[f.id] ?? 0) > 0) { // 棋子型態：換成該棋子的招式
     const alt = getSkill(`${def.id}.${chessForm[f.id]}`)
+    if (alt) { def = alt; weaponKit = true }
+  }
+  if (f.character === 'guardian' && guardianWeapon[f.id] === 1 && def.id !== 'guardian.down') { // 利貝拉 Type.B 長弓型態：全面切換成弓手專屬招式
+    const alt = getSkill(`${def.id}.bow`)
     if (alt) { def = alt; weaponKit = true }
   }
   if (f.character === 'acheron' && slot !== 'ult' && !def.requiresUlt && (getMechanic(f.id)?.gauge ?? 0) >= 99) { // 殘夢 9/9：任何攻擊都變成強化的「殘夢盡染」一擊，用完殘夢歸零
@@ -1179,14 +1660,23 @@ function tryStartSkill(f: FighterState, slot: SkillSlot, inp: InputFrame): boole
   if (isUpSpecial && !f.grounded && f.upSpecialUsed >= airMax) return false // 滯空時有次數上限（預設 1）
   const chainedAir = isUpSpecial && !f.grounded && f.upSpecialUsed > 0 // 多段回場招：第二次起不受冷卻限制
   if (!chainedAir && (f.cooldowns[def.id] ?? 0) > 0) return false
-  if (def.requiresUlt && !f.ultReady) return false
+  if (def.requiresUlt && (!f.ultReady || (ultPickupLockUntil[f.id] ?? 0) > runtime.gameMs)) return false
   if (def.id === 'raloud.up' && (wheelCounts[f.id] ?? 0) >= MAX_WHEELS) { sfx('block'); return false } // 輪子到上限：踩不了
   if (!ammoAllows(f.id, f.character, def.id)) { sfx('block'); return false } // NIKKE：填彈中／彈匣空了不能開火
+  if (!def.requiresUlt && isProjLocked(f.id, def.id)) { sfx('block'); return false } // 彈幕過熱：投射物招式暫時鎖住
   if (!magicCanUse(f.id, def.id)) { sfx('block'); return false } // 魔法 HP 不夠，叫不出來
   magicSpend(f.id, def.id)
   if (isUpSpecial && !f.grounded) f.upSpecialUsed++
-  if (isDownSpecial) f.ledgeCd = Math.max(f.ledgeCd, 650) // 下+特招（俯衝等）剛放完不要立刻被吸去抓邊
+  if (isDownSpecial && f.character !== 'rintaro' && f.character !== 'kaoruko') f.ledgeCd = Math.max(f.ledgeCd, 650) // 下+特招（俯衝等）剛放完不要立刻被吸去抓邊
   f.diveStartY = isDownSpecial && !f.grounded ? f.pos[1] : null
+  if (runtime.gameMs <= (shieldEscWatchUntil[f.id] ?? 0)) {
+    shieldEscWatchUntil[f.id] = 0
+    getHabitTracker(f.id).shieldEscape.record('ATTACK_OOS')
+  }
+  if (!f.grounded && runtime.gameMs <= (airDisadvWatchUntil[f.id] ?? 0)) {
+    airDisadvWatchUntil[f.id] = 0
+    getHabitTracker(f.id).airDisadvantage.record('PANIC_AERIAL')
+  }
   startSkill(f, def, slot, inp)
   return true
 }
@@ -1200,19 +1690,104 @@ function startSkill(f: FighterState, def: SkillDef, slot: SkillSlot, inp: InputF
     f.ultReady = false
     f.ultHoldDmg = 0
     f.ultHoldMs = 0
+    smashBallDropManager.consumeOrClearFinalSmash(f.id)
+    const arch = classifyUltimateArchetype(def, f.character)
+    if (!f.grounded) {
+      const rbAir = runtime.bodies[f.id]
+      if (rbAir) {
+        const lvAir = rbAir.linvel()
+        _aerialUltAdapter.position.set(f.pos[0], f.pos[1], 0)
+        _aerialUltAdapter.velocity.set(lvAir.x, lvAir.y)
+        _aerialUltAdapter.facingSign = f.facing[0] >= 0 ? 1 : -1
+        _aerialUltAdapter.isGrounded = false
+        _aerialUltAdapter.ignoreGravity = false
+        if (aerialUltimateHandler.onAerialUltimateActivated(_aerialUltAdapter)) {
+          rbAir.setGravityScale(0, true)
+          rbAir.setLinvel({ x: _aerialUltAdapter.velocity.x, y: 0, z: 0 }, true)
+        }
+      }
+    }
+    const freezeFrames = Math.round(1100 / (1000 / 60))
+    ultimateFlow.activateUltimate(f.id, {
+      archetype: arch,
+      charId: f.character,
+      superFreezeFrames: freezeFrames,
+      skipSuperFreezeOnStart: def.ultStyle === 'catch',
+      cutsceneSpec: getCutsceneSpecForArchetype(resolveUltCinematicProfile(f.character).archetype),
+    })
     const ch = CHARACTERS[f.character]
     if (def.ultStyle === 'catch') {
-      // 突進捕獲型大招：無論有沒有抓到對象，開招瞬間立刻播放大招發動音效
-      f.invulnMs = Math.max(f.invulnMs, Math.round(def.startupMs * 0.45))
+      // 突進捕獲型大招：賦予起手無敵與突進音效（無語音合成 TTS，台詞改以分鏡字幕呈現）
+      f.invulnMs = Math.max(f.invulnMs, def.startupMs + 60)
       sfx('ultStart')
+      playCharUltSfx(f.character, 'start')
       sfx('swing', 0.95)
       runtime.hitstopMs = Math.max(runtime.hitstopMs, 80)
       addFx({ kind: 'ring', pos: [...f.pos], color: ch.color, ttl: 260, radius: 2.2, plane: 'vertical' })
     } else {
       f.invulnMs = Math.max(f.invulnMs, def.startupMs + def.activeMs + def.recoveryMs + 600)
       sfx('ultStart')
+      playCharUltSfx(f.character, 'start')
       runtime.hitstopMs = Math.max(runtime.hitstopMs, 420)
-      const cutin = { charId: f.character, casterId: f.id, name: ch.name, skillName: def.name, color: ch.color, ultStyle: 'barrage' as const }
+      let frozenVictimIds: FighterId[] | undefined
+      if (def.ultStyle === 'charge' || def.id === 'zhongli.ult') {
+        const lockedPos: Partial<Record<FighterId, [number, number]>> = {}
+        const fighters = store().fighters
+        for (const oid of getActiveFighterIds()) {
+          if (oid === f.id) continue
+          const of = fighters[oid]
+          const orb = runtime.bodies[oid]
+          if (of?.alive && orb) {
+            const tp = orb.translation()
+            lockedPos[oid] = [tp.x, tp.y]
+            orb.setGravityScale(0, true)
+            orb.setLinvel({ x: 0, y: 0, z: 0 }, true)
+            of.vel = [0, 0, 0]
+          }
+        }
+        frozenVictimIds = Object.keys(lockedPos) as FighterId[]
+        ultFreeze = {
+          caster: f.id,
+          until: runtime.gameMs + 420 + def.startupMs + def.activeMs + 250,
+          freezeAll: true,
+          launched: new Set<FighterId>(),
+          lockedPos,
+        }
+      }
+      const cutin = {
+        charId: f.character,
+        casterId: f.id,
+        name: ch.name,
+        skillName: def.name,
+        color: ch.color,
+        ultStyle: def.ultStyle ?? ('barrage' as const),
+        archetype: arch,
+        victimIds: frozenVictimIds,
+        useDualTrack: false,
+        isolatedVictimsOnly: false,
+      }
+      if (isCinematicUltChar(f.character)) {
+        // 原場地大招：技能一結束就會 endEarly，所以時間軸要壓縮到技能實際長度，三個分鏡才都演得到
+        const mainDur = Math.min(getUltimateStoryboard(f.character).totalDurationMs, def.startupMs + def.activeMs + def.recoveryMs)
+        ultTimelineClock.start({
+          charId: f.character,
+          casterId: f.id,
+          victimIds: frozenVictimIds,
+          isIsolatedStudio: false,
+          cutinMs: 1100,
+          mainDurationMs: mainDur,
+        })
+        broadcastNetEvent({
+          kind: 'ultClock',
+          op: 'start',
+          charId: f.character,
+          casterId: f.id,
+          victimIds: frozenVictimIds,
+          isIsolatedStudio: false,
+          cutinMs: 1100,
+          mainDurationMs: mainDur,
+        })
+      }
       store().triggerUltCutin(cutin)
       const activeCutin = store().ultCutin
       broadcastNetEvent({ kind: 'ultCutin', data: activeCutin ? { ...cutin, line: activeCutin.line, origLine: activeCutin.origLine } : cutin })
@@ -1240,6 +1815,8 @@ function startSkill(f: FighterState, def: SkillDef, slot: SkillSlot, inp: InputF
         startupMs: 110,
         activeMs: 140,
         recoveryMs: 210,
+        landingLagMs: 183,
+        autoCancelAfterMs: 367,
         damage: Math.max(def.damage, 10),
         hitbox: { offset: [0, -0.75, 0], radius: 1.45 },
         knockback: { dir: [0, -1, 0.15], base: 10, scaling: 12 },
@@ -1252,6 +1829,21 @@ function startSkill(f: FighterState, def: SkillDef, slot: SkillSlot, inp: InputF
           },
         },
       }
+    } else if (inp.moveY > 0.5) {
+      activeDef = {
+        ...def,
+        name: '空中上挑（Up-Air）',
+        startupMs: 75,
+        activeMs: 135,
+        recoveryMs: 185,
+        landingLagMs: 117,
+        autoCancelAfterMs: 300,
+        damage: Math.max(def.damage, 7.5),
+        hitbox: { offset: [0, 0.72, 0.2], radius: 1.48 },
+        knockback: { dir: [0, 0.97, 0.24], base: 7.4, scaling: 11.2 },
+        comboStarter: true,
+        minHitstunMs: 310,
+      }
     } else if (Math.abs(inp.moveX) < 0.35 && Math.abs(inp.moveY) < 0.35) {
       activeDef = {
         ...def,
@@ -1259,9 +1851,13 @@ function startSkill(f: FighterState, def: SkillDef, slot: SkillSlot, inp: InputF
         startupMs: 70,
         activeMs: 190,
         recoveryMs: 160,
+        landingLagMs: 117,
+        autoCancelAfterMs: 300,
         damage: Math.max(def.damage, 8),
         hitbox: { offset: [0, 0.1, 0], radius: 1.55 },
-        knockback: { dir: [0, 0.45, 0.85], base: 7, scaling: 8, radial: true },
+        knockback: { dir: [0, 0.88, 0.48], base: 6.4, scaling: 5.8, radial: true },
+        comboStarter: true,
+        minHitstunMs: 320,
         hooks: {
           ...def.hooks,
           onActive(c) {
@@ -1270,7 +1866,47 @@ function startSkill(f: FighterState, def: SkillDef, slot: SkillSlot, inp: InputF
           },
         },
       }
+    } else {
+      activeDef = {
+        ...def,
+        landingLagMs: def.landingLagMs ?? 133,
+        autoCancelAfterMs: def.autoCancelAfterMs ?? 317,
+      }
     }
+  } else if (
+    f.grounded &&
+    slot === 'attack' &&
+    Math.abs(inp.moveY) < 0.45 &&
+    Math.abs(inp.moveX) > 0.6 &&
+    Math.abs(f.vel[0]) >= RUN_SPEED * 0.62
+  ) {
+    // 衝刺攻擊（Dash Attack）：奔跑切入中按下普攻 → 向前滑行突擊，但收招較長易被盾反抓投懲罰
+    const slideDir = Math.sign(f.vel[0]) || f.facing[0]
+    f.facing = [slideDir, 0]
+    activeDef = {
+      ...def,
+      name: '衝刺突擊（Dash Attack）',
+      startupMs: 85,
+      activeMs: 130,
+      recoveryMs: 265,
+      chain: undefined,
+      damage: Math.max(def.damage, 9.5),
+      hitbox: { offset: [0, 0.15, 0.95], radius: 1.42 },
+      knockback: { dir: [0, 0.5, 0.92], base: 9.5, scaling: 11.5 },
+      hooks: {
+        ...def.hooks,
+        onActive(c) {
+          def.hooks?.onActive?.(c)
+          c.setLocalVelocity(0, 0.5, 14.5)
+          c.fx({ kind: 'burst', pos: [c.caster.pos[0], c.caster.pos[1] - 0.35, 0], color: '#f8fafc', ttl: 220, count: 8, speed: 5, size: 0.14 })
+          c.fx({ kind: 'afterimage', pos: [...c.caster.pos], yaw: slideDir >= 0 ? Math.PI / 2 : -Math.PI / 2, color: CHARACTERS[c.caster.character]?.color ?? '#f8fafc', ttl: 200 })
+        },
+      },
+    }
+  }
+  if (ENERGY_ABSORB_CHARS.has(f.character) && slot === 'skill1' && inp.moveY < -0.6) {
+    // 能量吸收罩（ABSORB）：僅吞噬能量型投射物並轉為扣減自身 % 回血
+    f.absorbMs = Math.max(f.absorbMs ?? 0, 560)
   }
   const mechState = getMechanic(f.id)
   const isSpecial = slot === 'skill1' || slot === 'skill2'
@@ -1346,11 +1982,38 @@ function startSkill(f: FighterState, def: SkillDef, slot: SkillSlot, inp: InputF
   const safeUltPos: Vec3 = f.grounded && Math.abs(f.pos[0]) <= stg.half.x - 1.2 && hasGround(stg, f.pos[0])
     ? [f.pos[0], Math.max(0.95, f.pos[1]), 0]
     : [0, 3.2, 0]
+  let initChargeMs = 0
+  let initChargeRatio = 0
+  let initReleased = !activeDef.charge
+  if (activeDef.charge && !activeDef.charge.hidden) {
+    if (slot === 'smash') {
+      smashChargeController.beginCharge(f.id)
+    } else {
+      const chgInit = chargeStorageController.onChargeSpecialStarted(f.id, activeDef.id)
+      f.storedCharge = 0
+      if (chgInit.mode === 'FIRE_IMMEDIATELY') {
+        initChargeMs = activeDef.charge.maxMs
+        initChargeRatio = 1
+        initReleased = true
+        addFx({ kind: 'ring', pos: [...f.pos], color: '#fde047', ttl: 260, radius: 1.6, plane: 'vertical' })
+      } else if (chgInit.initialRatio > 0) {
+        initChargeMs = chgInit.initialRatio * activeDef.charge.maxMs
+        initChargeRatio = chgInit.initialRatio
+      }
+    }
+  }
   f.skill = {
     def: activeDef, slot, phase: 'startup', phaseMs: 0, hitSet: new Set(),
     kbMult: mech.kbMult * slotKbBoost, dmgMult: mech.dmgMult * slotDmgBoost,
-    chargeMs: 0, chargeRatio: 0, released: !activeDef.charge, ended: false,
-    scratch: { _airStart: !f.grounded, _ultSafePos: activeDef.requiresUlt ? safeUltPos : undefined },
+    chargeMs: initChargeMs, chargeRatio: initChargeRatio, released: initReleased, ended: false,
+    scratch: {
+      _airStart: !f.grounded,
+      _ultSafePos: activeDef.requiresUlt ? safeUltPos : undefined,
+      _totalElapsedMs: 0,
+      _shieldHit: false,
+      _smashChargeMult: 1.0,
+      _jabStep: slot === 'attack' && (activeDef.chain || activeDef.allowHitCancel) ? (activeDef.id.includes('2') ? 'JAB_2' : 'JAB_1') : null,
+    },
   }
   f.comboBufferMs = 0
   setFsm(f, 'ATTACK_STARTUP')
@@ -1389,10 +2052,141 @@ function guardUltBounds(f: FighterState, rb: NonNullable<typeof runtime.bodies['
   }
 }
 
+const _fsPool: FighterFootstoolParticipant[] = []
+const _fsParticipants: FighterFootstoolParticipant[] = []
+
+function stepFootstools(dt: number) {
+  const s = store()
+  const active = getActiveFighterIds()
+  _fsParticipants.length = 0
+  let count = 0
+  for (let i = 0; i < active.length; i++) {
+    const id = active[i]
+    const f = s.fighters[id]
+    if (!f) continue
+    const meta = footstoolSystem.getMeta(id)
+    const sc = CHARACTERS[f.character]?.scale ?? 1
+    let p = _fsPool[count]
+    if (!p) {
+      p = {
+        id,
+        x: 0,
+        feetY: 0,
+        velX: 0,
+        velY: 0,
+        isGrounded: false,
+        isDead: false,
+        teamId: -1,
+        jumpPressedBufferFrames: 0,
+        justSpentAirJumpFrames: 0,
+        hitstunFrames: 0,
+        isAttacking: false,
+        isAirdodging: false,
+        isHangingOnLedge: false,
+        consecutiveFootstoolsPerformed: 0,
+        isIntangible: false,
+        footstoolStunRemainingFrames: 0,
+        airborneFootstooled: false,
+        headBoxCenterOffsetY: 1.02 * sc,
+        headBoxHalfWidth: 0.45 * sc,
+        headBoxHalfHeight: 0.3 * sc,
+        footBoxHalfWidth: 0.4 * sc,
+      }
+      _fsPool[count] = p
+    }
+    p.id = id
+    p.x = f.pos[0]
+    p.feetY = f.pos[1] - HALF
+    p.velX = f.vel[0]
+    p.velY = f.vel[1]
+    p.isGrounded = f.grounded
+    p.isDead = !f.alive
+    p.teamId = s.teamMode ? (s.teams[id] ?? -1) : -1
+    p.jumpPressedBufferFrames = meta.jumpPressedBufferFrames
+    p.justSpentAirJumpFrames = meta.justSpentAirJumpFrames
+    p.hitstunFrames = f.fsm === 'HITSTUN' ? Math.max(1, Math.ceil(f.hitstunMs / (1000 / 60))) : 0
+    p.isAttacking = isAttackState(f.fsm)
+    p.isAirdodging = f.fsm === 'DODGE' && f.dodgeKind === 'air'
+    p.isHangingOnLedge = f.fsm === 'LEDGE'
+    p.consecutiveFootstoolsPerformed = meta.consecutiveFootstoolsPerformed
+    p.isIntangible = f.invulnMs > 0 || (f.revivalMs ?? 0) > 0 || !!(ultFreeze && runtime.gameMs < ultFreeze.until && id !== ultFreeze.caster)
+    p.footstoolStunRemainingFrames = meta.footstoolStunRemainingFrames
+    p.airborneFootstooled = meta.airborneFootstooled
+    p.headBoxCenterOffsetY = 1.02 * sc
+    p.headBoxHalfWidth = 0.45 * sc
+    p.headBoxHalfHeight = 0.3 * sc
+    p.footBoxHalfWidth = 0.4 * sc
+    _fsParticipants.push(p)
+    count++
+  }
+
+  const events = footstoolSystem.update(dt, _fsParticipants)
+  for (let i = 0; i < events.length; i++) {
+    const ev = events[i]
+    const att = s.fighters[ev.attackerId]
+    const vic = s.fighters[ev.victimId]
+    const arb = runtime.bodies[ev.attackerId]
+    const vrb = runtime.bodies[ev.victimId]
+    if (!att || !vic || !arb || !vrb) continue
+
+    const newAttY = ev.contactY + HALF
+    arb.setTranslation({ x: att.pos[0], y: newAttY, z: 0 }, true)
+    att.pos[1] = newAttY
+    arb.setLinvel({ x: arb.linvel().x, y: ev.attackerLaunchVy, z: 0 }, true)
+    att.vel[1] = ev.attackerLaunchVy
+    if (ev.refundAirJump) att.jumpsLeft++
+    setFsm(att, 'JUMP')
+
+    if (vic.skill) endSkill(vic)
+    vrb.setGravityScale(1, true)
+    vic.footstoolStunMs = ev.victimStunFrames * (1000 / 60)
+    if (!ev.victimWasGrounded) {
+      const vx = vrb.linvel().x * 0.4
+      const vy = Math.min(vrb.linvel().y, -9.5)
+      vrb.setLinvel({ x: vx, y: vy, z: 0 }, true)
+      vic.vel[0] = vx
+      vic.vel[1] = vy
+      vic.lastHitBy = att.id
+      setFsm(vic, 'JUMP')
+    } else {
+      vrb.setLinvel({ x: 0, y: 0, z: 0 }, true)
+      vic.vel[0] = 0
+      vic.vel[1] = 0
+      setFsm(vic, 'IDLE')
+    }
+
+    addFx({ kind: 'ring', pos: [ev.contactX, ev.contactY, 0], color: '#fde047', ttl: 300, radius: 1.35 })
+    addFx({ kind: 'burst', pos: [ev.contactX, ev.contactY, 0], color: '#ffffff', ttl: 260, count: 10, speed: 5.5, size: 0.14 })
+    sfx('jump', 1)
+    sfx('hit', 0.35)
+    rumble(att.id, 0.2, 50)
+    rumble(vic.id, 0.3, 80)
+  }
+}
+
 function endSkill(f: FighterState) {
   const sk = f.skill
   if (!sk) return
+  smashChargeController.resetFighter(f.id)
+  smashChargeAuraPool.releaseSlot(FIGHTER_NUM_ID[f.id] ?? 0)
+  if (ultFreeze?.freezeAll && ultFreeze.caster === f.id) releaseUltFreeze()
   const wasUlt = !!sk.def.requiresUlt
+  if (wasUlt) {
+    releaseUltTelegraph(f.id)
+    endClassmateUltAssist(f.id)
+    f.absorbMs = 0
+    const curCin = ultCinematicStage.getState()
+    if (curCin && (!curCin.casterId || curCin.casterId === f.id)) {
+      ultCinematicStage.requestExit(!!store().gameFinish)
+    }
+    if (ultimateArbiter.state.casterId === f.id || ultimateFlow.getActiveCasterId() === f.id) {
+      ultimateFlow.terminateUltimate(false)
+    }
+    if (ultTimelineClock.casterId === f.id && !ultTimelineClock.isIsolatedStudio) {
+      ultTimelineClock.endEarly()
+      broadcastNetEvent({ kind: 'ultClock', op: 'end' })
+    }
+  }
   const safeAnchor = sk.scratch._ultSafePos as Vec3 | undefined
   if (Array.isArray(sk.scratch.caught)) {
     for (const tid of sk.scratch.caught as FighterId[]) runtime.bodies[tid]?.setGravityScale(1, true)
@@ -1400,48 +2194,90 @@ function endSkill(f: FighterState) {
   const rb = runtime.bodies[f.id]
   if (rb) {
     sk.def.hooks?.onEnd?.(makeCtx(f, sk, 0))
-    rb.setGravityScale(1, true)
+    if (f.fsm !== 'LEDGE' && !f.forceLedge) rb.setGravityScale(1, true)
     if (wasUlt) {
-      // 大招結束四階段收尾管線（Post-Final Smash Transition）：
+      // 大招結束四階段收尾管線（Post-Final Smash Transition + Ground-Snap Slam + Aerial Safety）：
       // 若大招最後一擊已直接打死最後一名對手觸發 GAME!（store().gameFinish），保留角色最帥終結位置與姿勢，不傳送！
       if (!store().gameFinish) {
         const stage = getStage()
         const cur = rb.translation()
         const segs = groundSegments(stage)
+        const didConnectUlt = Boolean(sk.scratch._ultConnected || sk.hitSet.size > 0)
+        const bottomBlastY = -(stage.blast?.minY ?? BLAST.minY)
+
+        _slamPlatformsPool.length = 0
+        for (let i = 0; i < segs.length; i++) {
+          _slamPlatformsPool.push({ minX: segs[i].x0, maxX: segs[i].x1, topY: HALF })
+        }
+        for (let i = 0; i < stage.platforms.length; i++) {
+          const pl = stage.platforms[i]
+          const pp = getPlatformPos(pl, runtime.stageTime)
+          _slamPlatformsPool.push({ minX: pp.x - pl.w * 0.5, maxX: pp.x + pl.w * 0.5, topY: pp.y + PLATFORM_THICKNESS * 0.5 + HALF })
+        }
+
+        const slamRes = resolveSlamRestoreGroundY(cur.x, cur.y, _slamPlatformsPool, bottomBlastY)
+        const maxExtraAir = 1 + (CHARACTERS[f.character]?.extraJumps ?? 0)
+        _aerialUltAdapter.position.set(cur.x, cur.y, 0)
+        _aerialUltAdapter.velocity.set(rb.linvel().x, rb.linvel().y)
+        _aerialUltAdapter.facingSign = f.facing[0] >= 0 ? 1 : -1
+        _aerialUltAdapter.isGrounded = f.grounded || slamRes.landedOnSolidGround
+        _aerialUltAdapter.maxAirJumps = maxExtraAir
+        _aerialUltAdapter.remainingAirJumps = f.jumpsLeft
+        _aerialUltAdapter.hasUsedUpSpecial = f.upSpecialUsed > 0
+        _aerialUltAdapter.postUltimateSafetyFrames = 0
+
         let targetX = cur.x
         let targetY = cur.y
-        const isOffstageOrDeep = Math.abs(cur.x) > stage.half.x - 1.2 || !hasGround(stage, cur.x) || cur.y < -0.5 || cur.y > 11.5
-        if (isOffstageOrDeep) {
-          if (sk.def.ultStyle === 'catch' && Math.abs(cur.x) > stage.half.x - 1.5) {
-            // 突進抓取型（Dash-Catch Finisher）：若衝刺慣性飛出懸崖外側，自動拉回距離最近懸崖內側 1.5 單位的安全地面
-            const edgeSeg = cur.x >= 0 ? segs[segs.length - 1] : segs[0]
-            targetX = cur.x >= 0 ? edgeSeg.x1 - 1.5 : edgeSeg.x0 + 1.5
-            targetY = 1.15
-          } else if (safeAnchor) {
-            // 飛天／離場演出型：傳送回發動大招前紀錄的安全退路錨點（或舞台中央上方 Y = 3.2）
-            targetX = safeAnchor[0]
-            targetY = safeAnchor[1]
-          } else {
-            targetX = clamp(cur.x, -stage.half.x + 1.5, stage.half.x - 1.5)
-            targetY = Math.max(1.2, cur.y)
-          }
-          targetY = liftOutOfTerrain(targetX, targetY)
+        let outVy = 0
+
+        if (didConnectUlt && slamRes.landedOnSolidGround && !f.grounded && Math.abs(cur.y - slamRes.restoredY) > 0.35) {
+          // 垂直空中亂舞砸地還原點對齊（Cloud / Ike Ground-Snap Slam Point）：精準落地並炸出衝擊波
+          targetX = clamp(cur.x, -stage.half.x + 1.0, stage.half.x - 1.0)
+          targetY = liftOutOfTerrain(targetX, slamRes.restoredY)
           rb.setTranslation({ x: targetX, y: targetY, z: 0 }, true)
           f.pos = [targetX, targetY, 0]
+          addFx({ kind: 'ring', pos: [targetX, targetY - HALF + 0.1, 0], color: CHARACTERS[f.character]?.color ?? '#ffffff', ttl: 360, radius: 3.4, plane: 'horizontal' })
+          runtime.shake = Math.max(runtime.shake, 0.45)
+        } else {
+          const isOffstageOrDeep = Math.abs(cur.x) > stage.half.x - 1.2 || !hasGround(stage, cur.x) || cur.y < -0.5 || cur.y > 11.5
+          if (didConnectUlt && (!f.grounded || !slamRes.landedOnSolidGround)) {
+            aerialUltimateHandler.onAerialCutsceneRestored(_aerialUltAdapter, bottomBlastY)
+            outVy = _aerialUltAdapter.velocity.y
+            f.invulnMs = Math.max(f.invulnMs, _aerialUltAdapter.postUltimateSafetyFrames * (1000 / 60))
+          } else if (!didConnectUlt && !f.grounded) {
+            aerialUltimateHandler.onAerialUltimateEnded(_aerialUltAdapter)
+            outVy = _aerialUltAdapter.velocity.y
+          }
+          if (isOffstageOrDeep) {
+            if ((sk.def.ultStyle === 'catch' || sk.def.ultStyle === 'charge') && Math.abs(cur.x) > stage.half.x - 1.5) {
+              const edgeSeg = cur.x >= 0 ? segs[segs.length - 1] : segs[0]
+              targetX = cur.x >= 0 ? edgeSeg.x1 - 1.5 : edgeSeg.x0 + 1.5
+              targetY = 1.15
+            } else if (safeAnchor && slamRes.landedOnSolidGround) {
+              targetX = safeAnchor[0]
+              targetY = safeAnchor[1]
+            } else if (!slamRes.landedOnSolidGround) {
+              targetX = cur.x
+              targetY = _aerialUltAdapter.position.y
+            } else {
+              targetX = clamp(cur.x, -stage.half.x + 1.5, stage.half.x - 1.5)
+              targetY = Math.max(1.2, slamRes.restoredY)
+            }
+            targetY = liftOutOfTerrain(targetX, targetY)
+            rb.setTranslation({ x: targetX, y: targetY, z: 0 }, true)
+            f.pos = [targetX, targetY, 0]
+          }
         }
-        // Phase 2 & 3：殘留動量歸零（防止滑落深淵），並重置二段跳／空中閃避／上B回場資源（絕不進入無助自由落體）
-        rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
-        f.vel = [0, 0, 0]
-        f.jumpsLeft = Math.max(f.jumpsLeft, 1 + (CHARACTERS[f.character]?.extraJumps ?? 0))
+        rb.setLinvel({ x: 0, y: outVy, z: 0 }, true)
+        f.vel = [0, outVy, 0]
+        f.jumpsLeft = Math.max(f.jumpsLeft, maxExtraAir)
         f.upSpecialUsed = 0
         f.airDodgeUsed = false
-        // Phase 1 & 4：能量消散白光環＋0.36 秒收招殘留閃爍無敵（Post-Finisher Invincibility），防止被無敵重生的對手偷襲反打
         f.invulnMs = Math.max(f.invulnMs, 360)
         const chCol = CHARACTERS[f.character]?.color ?? '#fde047'
         addFx({ kind: 'ring', pos: [f.pos[0], f.pos[1] + 0.2, 0], color: '#ffffff', ttl: 260, radius: 2.4, plane: 'vertical' })
         addFx({ kind: 'burst', pos: [f.pos[0], f.pos[1] + 0.2, 0], color: chCol, ttl: 320, count: 14, speed: 5.5, size: 0.14 })
       }
-      // 啟動大招專屬濾鏡與 3D 領域的 0.45 秒三階段空間收縮溶解退場
       store().dissolveScreenFx(450)
     }
   }
@@ -1467,9 +2303,15 @@ function enterActive(f: FighterState, sk: ActiveSkill, dt: number) {
   }
   const ch = sk.def.charge
   if (ch) {
-    // 擊退倍率採非線性曲線：輕微蓄力幾乎不加擊退，需接近蓄滿才有大幅提升
-    sk.kbMult = lerp(ch.knockbackMult[0], ch.knockbackMult[1], Math.pow(sk.chargeRatio, 2.2))
-    sk.dmgMult = lerp(ch.damageMult[0], ch.damageMult[1], sk.chargeRatio)
+    if (sk.slot === 'smash' && typeof sk.scratch._smashChargeMult === 'number') {
+      const cm = sk.scratch._smashChargeMult as number
+      sk.kbMult *= cm
+      sk.dmgMult *= cm
+    } else {
+      // 擊退倍率採非線性曲線：輕微蓄力幾乎不加擊退，需接近蓄滿才有大幅提升
+      sk.kbMult = lerp(ch.knockbackMult[0], ch.knockbackMult[1], Math.pow(sk.chargeRatio, 2.2))
+      sk.dmgMult = lerp(ch.damageMult[0], ch.damageMult[1], sk.chargeRatio)
+    }
   }
   const fxBefore = runtime.fx.length
   const ctx = makeCtx(f, sk, dt)
@@ -1507,12 +2349,25 @@ function enterActive(f: FighterState, sk: ActiveSkill, dt: number) {
   const p = sk.def.projectile
   if (p) {
     const w = facingWorld(f, p.offset)
+    const hm = applyProjHeat(f, sk)
     addProjectile({
       owner: f.id, pos: [f.pos[0] + w[0], f.pos[1] + w[1], 0], vel: aimVel(f, sk, [f.facing[0] * p.speed, 0, 0], ctx.aimX ?? 0, ctx.aimY ?? 0),
       radius: p.radius, ttlMs: p.lifetimeMs, pierce: p.pierce, color: p.color, gravity: p.gravity, explodeRadius: p.explodeRadius, homing: sk.def.homing,
-      source: { def: sk.def, hitSet: new Set(), kbMult: sk.kbMult, dmgMult: sk.dmgMult },
+      source: { def: sk.def, hitSet: new Set(), kbMult: sk.kbMult * hm, dmgMult: sk.dmgMult * hm },
     })
   }
+}
+
+/** 彈幕過熱：累積熱度並回傳這發投射物的威力倍率；剛過熱時播放冒煙提示（模型改為紅閃，不再顯示字樣） */
+function applyProjHeat(f: FighterState, sk: ActiveSkill): number {
+  const r = noteProjectileCast(f, sk)
+  if (r.overheated) {
+    addFx({ kind: 'burst', pos: [f.pos[0], f.pos[1] + 0.6, 0], color: '#ef4444', ttl: 520, count: 16, speed: 4, size: 0.2 })
+    sfx('block')
+  } else if (r.firstNote && r.mult < 0.85) {
+    addFx({ kind: 'burst', pos: [f.pos[0], f.pos[1] + 0.9, 0], color: '#cbd5e1', ttl: 360, count: 6, speed: 2.2, size: 0.14 })
+  }
+  return r.mult
 }
 
 function clankProjectilesIfOverlap(att: FighterState, src: HitSource, center: Vec3, r: number) {
@@ -1611,14 +2466,49 @@ const CLASH_PRIORITY = 9 // 傷害差 >= 9% 時，強者壓過弱者（和大亂
 function resolveHits() {
   const list = pending
   pending = []
-  for (const h of list) {
-    const rev = list.find((o) => o !== h && o.att === h.tgt && o.tgt === h.att)
-    if (rev) {
-      const mine = h.src.def.damage * h.src.dmgMult
-      const theirs = rev.src.def.damage * rev.src.dmgMult
-      if (theirs - mine >= CLASH_PRIORITY) continue // 我方判定被壓過
-      // 其餘情況：雙方同時命中（互相抵銷/對撞）
+  if (list.length === 0) return
+
+  _clankCandidates.length = 0
+  for (let i = 0; i < list.length; i++) {
+    const h = list[i]
+    _clankCandidates.push({
+      index: i,
+      attId: h.att.id,
+      tgtId: h.tgt.id,
+      damage: h.src.def.damage * h.src.dmgMult,
+      isGroundedMelee: h.kind === 'melee' && h.att.grounded && !h.src.def.projectile,
+      isGrabOrCommandGrab: !!h.src.def.isCommandGrab || h.kind === 'grab',
+      isUlt: !!h.src.def.requiresUlt,
+      canClank: h.src.def.canClank !== false,
+      centerX: h.center[0],
+      centerY: h.center[1],
+    })
+  }
+  const decision = weaponClankResolver.resolveSimultaneousHits(_clankCandidates)
+  const fs = store().fighters
+  for (let i = 0; i < decision.clankSparks.length; i++) {
+    const sp = decision.clankSparks[i]
+    const fa = fs[sp.fighterA]
+    const fb = fs[sp.fighterB]
+    if (fa?.skill) endSkill(fa)
+    if (fb?.skill) endSkill(fb)
+    if (fa) {
+      reboundLagMs[fa.id] = sp.reboundMsA
+      runtime.bodies[fa.id]?.setLinvel({ x: -fa.facing[0] * 4.8, y: 0, z: 0 }, true)
     }
+    if (fb) {
+      reboundLagMs[fb.id] = sp.reboundMsB
+      runtime.bodies[fb.id]?.setLinvel({ x: -fb.facing[0] * 4.8, y: 0, z: 0 }, true)
+    }
+    addFx({ kind: 'ring', pos: [sp.x, sp.y, 0], color: '#ffffff', ttl: 260, radius: 1.9, plane: 'vertical' })
+    addFx({ kind: 'burst', pos: [sp.x, sp.y, 0], color: '#fde047', ttl: 280, count: 16, speed: 7.5, size: 0.16 })
+    sfx('clank', 1.0, sp.x)
+    runtime.hitstopMs = Math.max(runtime.hitstopMs, 75)
+  }
+
+  for (let i = 0; i < list.length; i++) {
+    if (decision.suppressedIndices.has(i)) continue
+    const h = list[i]
     applyHit(h.att, h.tgt, h.src, h.center, h.kind)
   }
 }
@@ -1631,26 +2521,49 @@ const BALL_EJECT_INVULN_MS = 500 // 剛被打出來的大招球強制 0.5 秒（
 let ballTimer = 0
 let ballCooldown = 0
 let startBallDone = false
+const _expiredStandbyIds: FighterId[] = []
 function hitBallIfOverlap(att: FighterState, src: HitSource, center: Vec3, r: number): boolean {
   const b = runtime.ball
-  if (!b || (b.invulnMs ?? 0) > 0 || src.hitSet.has('ball')) return false
+  if (!b || smashBallDropManager.isSmashBallInDropGracePeriod || (b.invulnMs ?? 0) > 0 || src.hitSet.has('ball')) return false
   if (Math.hypot(center[0] - b.pos[0], center[1] - b.pos[1]) > r + b.radius) return false
   src.hitSet.add('ball')
   const dmg = Math.max(2, src.def.damage * src.dmgMult * (CHARACTERS[att.character]?.damageMult ?? 1))
-  b.hp -= dmg
-  b.flashMs = 150
   sfx('ballHit')
-  const dx = Math.sign(b.pos[0] - center[0]) || att.facing[0]
-  b.vel = [dx * 5.5, 2.5, 0]
+  const kb = src.def.knockback
+  const rawDx = b.pos[0] - center[0]
+  const rawDy = b.pos[1] - center[1]
+  const rawMag = Math.hypot(rawDx, rawDy)
+  const dirX = rawMag > 0.05 ? rawDx / rawMag : (att.facing[0] || 1)
+  const dirY = rawMag > 0.05 ? Math.max(0.2, rawDy / rawMag) : Math.max(0.25, kb.dir[1])
+  const kbUnits = kb.base + kb.scaling
+  const broken = smashBallController.applyHit(b, att.id, dmg, dirX, dirY, kbUnits, getStage().half.x)
   addFx({ kind: 'burst', pos: [...b.pos], color: '#ffe066', ttl: 400, count: 16, speed: 6, size: 0.2 })
   rumble(att.id, 0.4, 90)
-  if (b.hp <= 0) {
+  if (broken) {
+    // 打破大招球瞬間：約 10 幀頓幀 + 半徑 2.5 單位無傷害風壓推開衝擊波（保護奪球者）
+    runtime.hitstopMs = Math.max(runtime.hitstopMs, 165)
     addFx({ kind: 'ring', pos: [...b.pos], color: '#ffffff', ttl: 700, radius: 4 })
+    addFx({ kind: 'ring', pos: [...b.pos], color: '#e0f2fe', ttl: 420, radius: 2.8, plane: 'vertical' })
     addFx({ kind: 'burst', pos: [...b.pos], color: '#ffd24d', ttl: 900, count: 70, speed: 11, size: 0.28 })
-    runtime.shake = Math.max(runtime.shake, 0.8)
+    runtime.shake = Math.max(runtime.shake, 0.85)
+    const fs = store().fighters
+    for (const oid of getActiveFighterIds()) {
+      if (oid === att.id || isAlly(att.id, oid)) continue
+      const of = fs[oid]
+      const orb = runtime.bodies[oid]
+      if (!of || !of.alive || !orb) continue
+      const pdx = of.pos[0] - b.pos[0]
+      const pdy = of.pos[1] - b.pos[1]
+      if (Math.hypot(pdx, pdy) > 2.5) continue
+      const pushDir = pdx === 0 ? -att.facing[0] : Math.sign(pdx)
+      const lv = orb.linvel()
+      orb.setLinvel({ x: pushDir * 11.5, y: Math.max(lv.y, 4.5), z: 0 }, true)
+    }
+    smashBallDropManager.grantFinalSmash(att.id)
     att.ultReady = true
     att.ultHoldDmg = 0
-    att.ultHoldMs = ULT_MAX_HOLD_MS
+    att.ultHoldMs = smashBallDropManager.getRemainingMs(att.id)
+    ultPickupLockUntil[att.id] = runtime.gameMs + 350 // 剛打破大招球 0.35 秒緩衝，防止多段技／連點立刻把大招消耗掉
     sfx('ballBreak'); setTimeout(() => sfx('ultReady'), 450)
     rumble(att.id, 1, 350)
     runtime.ball = null
@@ -1667,6 +2580,16 @@ function hitSummonsIfOverlap(att: FighterState, src: HitSource, center: Vec3, r:
     src.hitSet.add(`sum_${s.id}`)
     hitAny = true
     const dmg = Math.max(1, src.def.damage * src.dmgMult * (CHARACTERS[att.character]?.damageMult ?? 1))
+    // 常駐同學召喚物（凜太郎／薰子）：以 % 累積傷害；已達 100% 以上時，再被打中任何一擊一定出局
+    if (s.kind === 'classmate' && s.durationMs >= 1e6 && s.selfDamage >= 100) {
+      addFx({ kind: 'ring', pos: [...s.pos], color: s.color, ttl: 340, radius: 1.8, plane: 'vertical' })
+      addFx({ kind: 'burst', pos: [...s.pos], color: s.color, ttl: 320, count: 16, speed: 6.5, size: 0.16 })
+      addFx({ kind: 'text', pos: [s.pos[0], s.pos[1] + 1.4, 0], color: '#ef4444', ttl: 800, text: 'OUT!' })
+      sfx('ko', 0.6, s.pos[0])
+      magicZeroSummon(s.owner, s.label)
+      removeSummon(s.id)
+      continue
+    }
     // Ted Lutz 搭檔警犬 Dog：與主人完全共用 % 損傷數值！打到 Dog 等同增加 Ted Lutz 的 %
     if (s.label === 'Dog') {
       const ownerF = store().fighters[s.owner]
@@ -1680,20 +2603,14 @@ function hitSummonsIfOverlap(att: FighterState, src: HitSource, center: Vec3, r:
     } else {
       s.selfDamage = Math.min(MAX_DAMAGE, s.selfDamage + dmg)
     }
-    const kb = (src.def.knockback.base + src.def.knockback.scaling * (s.selfDamage / 100)) * src.kbMult
+    const snowball = (s.selfDamage / 10 + (s.selfDamage * dmg) / 20) * 0.122
+    const kb = (src.def.knockback.base + snowball * (src.def.knockback.scaling / 10)) * src.kbMult
     const dirX = Math.sign(s.pos[0] - att.pos[0]) || att.facing[0]
-    s.vel = [dirX * Math.max(4, kb * 0.9), Math.max(3.5, kb * 0.55), 0]
-    s.hitstunMs = Math.min(950, 200 + kb * 18)
+    s.vel = [dirX * Math.max(5, kb * 1.15), Math.max(4.5, kb * 0.72), 0]
+    s.hitstunMs = Math.min(2400, 220 + kb * 32)
     s.flashMs = 160
     addFx({ kind: 'burst', pos: [...s.pos], color: '#ffffff', ttl: 240, count: 10, speed: 5, size: 0.16 })
     sfx('hit')
-    // 有血量的常駐同學召喚物（durationMs >= 1e6）：承受傷害扣血，血量歸 0 直接退場
-    if (s.kind === 'classmate' && s.durationMs >= 1e6 && magicDamageSummon(s.owner, s.label, dmg * 0.95)) {
-      addFx({ kind: 'ring', pos: [...s.pos], color: s.color, ttl: 340, radius: 1.8, plane: 'vertical' })
-      addFx({ kind: 'burst', pos: [...s.pos], color: s.color, ttl: 320, count: 16, speed: 6.5, size: 0.16 })
-      sfx('ko', 0.6, s.pos[0])
-      removeSummon(s.id)
-    }
   }
   return hitAny
 }
@@ -1707,7 +2624,8 @@ function updateBall(dt: number) {
       startBallDone = true
       addFx({ kind: 'ring', pos: [0, 6.5, 0], color: '#ffe066', ttl: 700, radius: 3 })
       sfx('ballSpawn')
-      runtime.ball = { pos: [0, 6.5, 0], vel: [(Math.random() < 0.5 ? -1 : 1) * 3, 0, 0], hp: 40, maxHp: 40, radius: 0.6, ttlMs: 20000, turnMs: 1400, flashMs: 0 }
+      runtime.ball = { pos: [0, 6.5, 0], vel: [(Math.random() < 0.5 ? -1 : 1) * 2.5, -2, 0], hp: 30, maxHp: 30, radius: 0.55, ttlMs: 28000, turnMs: 1400, flashMs: 0 }
+      smashBallController.initFromBall(runtime.ball, stage.half.x)
       ballCooldown = 80
       return
     }
@@ -1731,44 +2649,22 @@ function updateBall(dt: number) {
       const chance = Math.min(0.45, 0.1 * ramp * underdogMult)
       if (Math.random() >= chance) return
       const side = Math.random() < 0.5 ? -1 : 1
-      const spawnX = side * (Math.min(stage.half.x, 18.5) + 8)
+      const spawnX = side * (Math.min(stage.half.x, 18.5) + 4)
       addFx({ kind: 'ring', pos: [spawnX, 6.5, 0], color: '#ffe066', ttl: 700, radius: 3 })
       sfx('ballSpawn')
-      runtime.ball = { pos: [spawnX, 6.5, 0], vel: [-side * 5.2, 0, 0], hp: 40, maxHp: 40, radius: 0.6, ttlMs: 20000, turnMs: 1400, flashMs: 0 }
+      runtime.ball = { pos: [spawnX, 6.5, 0], vel: [-side * 4.2, -1.5, 0], hp: 30, maxHp: 30, radius: 0.55, ttlMs: 28000, turnMs: 1400, flashMs: 0 }
+      smashBallController.initFromBall(runtime.ball, stage.half.x)
       ballCooldown = 80
     }
     return
   }
-  const ms = dt * 1000
-  b.ttlMs -= ms; b.flashMs = Math.max(0, b.flashMs - ms); b.turnMs -= ms
-  b.invulnMs = Math.max(0, (b.invulnMs ?? 0) - ms)
-  if (b.ttlMs > 0) {
-    const maxBallX = Math.min(stage.half.x, 18.5) + 2
-    const inside = Math.abs(b.pos[0]) <= maxBallX
-    if ((b.invulnMs ?? 0) > 0) {
-      // 剛從受擊者胸口彈射出來的最初 0.5 秒（30 幀）：依斜上方拋射初速度與輕微下墜弧線高高彈飛到半空
-      b.vel[1] -= 10.5 * dt
-    } else if (b.turnMs <= 0 && inside) {
-      b.turnMs = 1500 + Math.random() * 1500
-      const a = Math.random() * Math.PI * 2
-      b.vel = [Math.cos(a) * 4.2, Math.sin(a) * 2.6, 0]
-    } else if (!inside) {
-      b.vel[0] = -Math.sign(b.pos[0]) * 5.2
-    }
-    b.pos = [b.pos[0] + b.vel[0] * dt, b.pos[1] + b.vel[1] * dt, 0]
-    if (inside && Math.abs(b.pos[0]) > maxBallX) { b.pos[0] = Math.sign(b.pos[0]) * maxBallX; b.vel[0] *= -1 }
-    if (b.pos[1] < 2.2 || b.pos[1] > 9.5) { b.pos[1] = clamp(b.pos[1], 2.2, 9.5); b.vel[1] *= -0.75 }
-  } else {
-    // 太久沒人打破時不再折返，而是斜上方緩緩飄出畫面外
-    const exitDir = b.pos[0] >= 0 ? 1 : -1
-    b.vel = [exitDir * 9.5, 5.5, 0]
-    b.pos = [b.pos[0] + b.vel[0] * dt, b.pos[1] + b.vel[1] * dt, 0]
-    const blast = stage.blast ?? BLAST
-    if (Math.abs(b.pos[0]) > blast.x + 2 || b.pos[1] > blast.maxY + 2) {
-      runtime.ball = null
-      ballCooldown = 80
-      ballTimer = 6 + Math.random() * 4
-    }
+  const stayActive = smashBallController.update(b, dt, store().fighters, getActiveFighterIds(), stage.half.x)
+  const blast = stage.blast ?? BLAST
+  if (!stayActive || Math.abs(b.pos[0]) > blast.x + 2 || b.pos[1] > blast.maxY + 2) {
+    runtime.ball = null
+    smashBallController.reset()
+    ballCooldown = 80
+    ballTimer = 6 + Math.random() * 4
   }
 }
 
@@ -1800,18 +2696,132 @@ function armFlash(f: FighterState) {
   addFx({ kind: 'ring', pos: [f.pos[0], f.pos[1], 0], color: '#111827', ttl: 240, radius: 1.3, plane: 'vertical' })
 }
 
+const _ultPrevPosMap: Partial<Record<FighterId, THREE.Vector3>> = {}
+const _ultCurrPosVec = new THREE.Vector3()
+const _ultCandBacking: TriggerCandidateFighter[] = []
+const _ultCandPool: TriggerCandidateFighter[] = []
+
 function updateSkill(f: FighterState, dt: number, inp: InputFrame) {
   const sk = f.skill!
   if (sk.def.requiresUlt && sk.phase !== 'recovery') {
     f.invulnMs = Math.max(f.invulnMs, 120)
+    const gsNow = store()
+    if (!ultCinematicStage.shouldHideMainStage()) {
+      const trigSpec = resolveUltimateTriggerSpec(f.character)
+      const progRatio =
+        sk.phase === 'startup'
+          ? (sk.phaseMs / Math.max(1, sk.def.startupMs)) * 0.5
+          : 0.5 + (sk.phaseMs / Math.max(1, sk.def.activeMs)) * 0.5
+      const cHex = parseInt((CHARACTERS[f.character]?.color ?? '#44eeff').replace('#', ''), 16) || 0x44eeff
+      const myTeam = gsNow.teamMode ? (gsNow.teams[f.id] ?? 0) : -1
+      const facingSign: 1 | -1 = f.facing[0] >= 0 ? 1 : -1
+      setUltTelegraph(
+        f.id,
+        f.character,
+        myTeam,
+        f.pos[0],
+        f.pos[1],
+        facingSign,
+        trigSpec,
+        progRatio,
+        sk.phase === 'active',
+        cHex,
+      )
+
+      const prevV = (_ultPrevPosMap[f.id] ??= new THREE.Vector3(f.pos[0], f.pos[1], 0))
+      _ultCurrPosVec.set(f.pos[0], f.pos[1], 0)
+      if (sk.phase === 'active' && trigSpec.shape === 'VORTEX_VACUUM') {
+        const activeIds = getActiveFighterIds()
+        _ultCandPool.length = 0
+        for (let i = 0; i < activeIds.length; i++) {
+          const aid = activeIds[i]
+          const af = gsNow.fighters[aid]
+          if (!af) continue
+          const idx = _ultCandPool.length
+          let cand = _ultCandBacking[idx]
+          if (!cand) {
+            cand = {
+              id: aid,
+              teamId: -1,
+              position: new THREE.Vector3(),
+              velocity: new THREE.Vector2(),
+              hurtboxRadius: 0.5,
+              isDead: false,
+              isIntangibleOrInvincible: false,
+            }
+            _ultCandBacking.push(cand)
+          }
+          cand.id = aid
+          cand.teamId = gsNow.teamMode ? (gsNow.teams[aid] ?? 0) : -1
+          cand.position.set(af.pos[0], af.pos[1], 0)
+          cand.velocity.set(af.vel[0], af.vel[1])
+          cand.isDead = !af.alive
+          cand.isIntangibleOrInvincible = af.invulnMs > 0 || (af.revivalMs ?? 0) > 0 || af.fsm === 'DODGE'
+          _ultCandPool.push(cand)
+        }
+        ultimateTriggerEvaluator.evaluateTriggerHits(f.id, myTeam, facingSign, prevV, _ultCurrPosVec, trigSpec, _ultCandPool, dt)
+        for (let i = 0; i < _ultCandPool.length; i++) {
+          const cand = _ultCandPool[i]
+          const af = gsNow.fighters[cand.id]
+          const trb = runtime.bodies[cand.id]
+          if (af && trb && cand.id !== f.id && (Math.abs(cand.position.x - af.pos[0]) > 0.001 || Math.abs(cand.position.y - af.pos[1]) > 0.001)) {
+            trb.setTranslation({ x: cand.position.x, y: cand.position.y, z: 0 }, true)
+            af.pos[0] = cand.position.x
+            af.pos[1] = cand.position.y
+          }
+        }
+      }
+      prevV.copy(_ultCurrPosVec)
+    }
+  } else if (sk.def.requiresUlt && sk.phase === 'recovery') {
+    releaseUltTelegraph(f.id)
   }
   const dtMs = dt * 1000
+  sk.scratch._totalElapsedMs = (sk.scratch._totalElapsedMs ?? 0) + dtMs
   const rb = runtime.bodies[f.id]!
   // 施放中水平速度快速衰減（hook 可在 onTick 覆寫）
   const v = rb.linvel()
   const k = Math.pow(0.8, dt * 60)
   rb.setLinvel({ x: v.x * k, y: v.y, z: 0 }, true)
-  if (sk.def.requiresUlt) guardUltBounds(f, rb, false)
+  if (sk.def.requiresUlt) {
+    guardUltBounds(f, rb, false)
+    if (sk.phase !== 'recovery' && !f.grounded) {
+      // 空中施放大招物理分流：突進支援 ±20° 仰角追蹤、全屏光束懸停零重力
+      const lvCur = rb.linvel()
+      const arch = classifyUltimateArchetype(sk.def, f.character)
+      const dashSpd = Math.hypot(lvCur.x, lvCur.y)
+      if (sk.phase === 'startup' || arch === 'FULLSCREEN_BEAM' || (sk.def.ultStyle === 'catch' && dashSpd > 6)) {
+        _aerialUltAdapter.position.set(f.pos[0], f.pos[1], 0)
+        _aerialUltAdapter.velocity.set(lvCur.x, lvCur.y)
+        _aerialUltAdapter.facingSign = f.facing[0] >= 0 ? 1 : -1
+        _aerialUltAdapter.isGrounded = false
+        _aerialUltAdapter.ignoreGravity = false
+        if (sk.phase === 'startup') {
+          aerialUltimateHandler.onAerialUltimateActivated(_aerialUltAdapter)
+        } else {
+          aerialUltimateHandler.stepAerialActivePhysics(_aerialUltAdapter, arch, inp.moveY, Math.max(14, dashSpd))
+        }
+        rb.setGravityScale(_aerialUltAdapter.ignoreGravity ? 0 : 1, true)
+        rb.setLinvel({ x: _aerialUltAdapter.velocity.x, y: _aerialUltAdapter.velocity.y, z: 0 }, true)
+      }
+    }
+    if (sk.phase === 'active' && sk.def.ultStyle === 'catch' && f.grounded && sk.hitSet.size === 0 && !sk.scratch._ultConnected) {
+      // 地面突進抓取型大招懸崖防自殺煞車（停在舞台安全內緣，不掉海）
+      const trigCfg = resolveWhiffConfigForTrigger(resolveUltimateTriggerSpec(f.character).shape, resolveUltimateTriggerSpec(f.character).whiffRecoveryFrames)
+      const pCur = rb.translation()
+      const lvCur = rb.linvel()
+      _whiffAdapter.id = 0
+      _whiffAdapter.position.set(pCur.x, pCur.y, 0)
+      _whiffAdapter.velocity.set(lvCur.x, lvCur.y)
+      _whiffAdapter.facingSign = f.facing[0] >= 0 ? 1 : -1
+      _whiffAdapter.isGrounded = f.grounded
+      if (ultimateWhiffHandler.applyLedgeSafetyBrake(_whiffAdapter, getStage().half.x, trigCfg)) {
+        rb.setTranslation({ x: _whiffAdapter.position.x, y: pCur.y, z: 0 }, true)
+        rb.setLinvel({ x: 0, y: lvCur.y, z: 0 }, true)
+        f.pos[0] = _whiffAdapter.position.x
+      }
+    }
+  }
 
   // 連段輸入緩衝（連按或長按普攻皆可順暢接續下一段）
   const atkHoldReady = inp.held.attack && (!sk.def.charge || sk.released)
@@ -1831,25 +2841,66 @@ function updateSkill(f: FighterState, dt: number, inp: InputFrame) {
 
   if (sk.phase === 'startup') {
     if (sk.def.charge && !sk.released) {
-      // 猛擊蓄力（60 幀上限自動釋放＋每 4 幀視覺脈動）與蓄力特招
-      const held = sk.slot === 'smash' ? inp.held.attack || inp.held.skill1 : sk.slot === 'skill2' ? inp.held.skill2 || inp.held.skill1 : inp.held[sk.slot]
-      const maxChgMs = sk.slot === 'smash' ? Math.min(sk.def.charge.maxMs, 1000) : sk.def.charge.maxMs
-      if (held && !(sk.slot === 'smash' && sk.chargeMs >= maxChgMs)) {
-        if (!f.grounded && Math.abs(inp.moveX) > 0.35) f.facing = [Math.sign(inp.moveX), 0] // 空中蓄力時可以改變左右面向
-        const prevF = Math.floor((sk.chargeMs / 1000) * 60)
-        if (sk.chargeMs < maxChgMs) {
-          sk.chargeMs = Math.min(maxChgMs, sk.chargeMs + dtMs)
-          sfx('charge', sk.chargeRatio)
+      if (sk.slot === 'smash') {
+        // 猛擊蓄力（SmashChargeState 60Hz：0~60 幀線性蓄至 1.4x，最多可憋至 180 幀自動揮出，不可防禦取消）
+        const held = inp.held.attack || inp.held.skill1
+        const res = smashChargeController.stepCharge(f.id, dt, held, DEFAULT_SMASH_CHARGE_CONFIG)
+        const cst = smashChargeController.getState(f.id)
+        sk.chargeMs = (cst.heldFrames / 60) * 1000
+        sk.chargeRatio = clamp(cst.heldFrames / DEFAULT_SMASH_CHARGE_CONFIG.fullPowerFrames, 0, 1)
+        sk.scratch._smashChargeMult = res.currentMultiplier
+        if (!res.shouldRelease) {
+          if (!res.isAtMaxPower) sfx('charge', sk.chargeRatio)
+          sk.phaseMs = 0
+        } else {
+          sk.released = true
+          smashChargeAuraPool.releaseSlot(FIGHTER_NUM_ID[f.id] ?? 0)
         }
-        const currF = Math.floor((sk.chargeMs / 1000) * 60)
-        sk.chargeRatio = clamp(sk.chargeMs / maxChgMs, 0, 1)
-        if (currF > prevF && currF % 4 === 0 && !sk.def.charge.hidden) {
-          addFx({ kind: 'ring', char: f.character, pos: [f.pos[0], f.pos[1] - 0.42, 0], color: sk.chargeMs >= maxChgMs ? '#fde047' : CHARACTERS[f.character].color, ttl: 190, radius: 0.85 + sk.chargeRatio * 0.55 })
-        }
-        sk.phaseMs = 0 // 蓄力中：前搖計時暫停
       } else {
-        sk.chargeRatio = clamp(sk.chargeMs / maxChgMs, 0, 1)
-        sk.released = true
+        const held = sk.slot === 'skill2' ? inp.held.skill2 || inp.held.skill1 : inp.held[sk.slot]
+        const maxChgMs = sk.def.charge.maxMs
+        const autoReleaseMs = sk.def.projectile || sk.def.charge.hidden ? maxChgMs : Math.min(2000, maxChgMs + 333)
+        if (held) {
+          // 集氣保留型特招：蓄力中途按防禦或跳躍鍵立刻取消並保留進度
+          if (!sk.def.charge.hidden && (inp.pressed.shield || inp.pressed.jump)) {
+            chargeStorageController.storeCharge(f.id, sk.def.id, sk.chargeRatio)
+            f.storedCharge = chargeStorageController.getChargeRatio(f.id)
+            if (sk.def.cooldownMs) delete f.cooldowns[sk.def.id]
+            sfx('ui')
+            addFx({ kind: 'ring', pos: [...f.pos], color: '#fde047', ttl: 240, radius: 1.25, plane: 'vertical' })
+            endSkill(f)
+            return
+          }
+          if (!f.grounded && Math.abs(inp.moveX) > 0.35) f.facing = [Math.sign(inp.moveX), 0] // 空中蓄力時可以改變左右面向
+          const prevF = Math.floor((sk.chargeMs / 1000) * 60)
+          if (sk.chargeMs < autoReleaseMs) {
+            sk.chargeMs = Math.min(autoReleaseMs, sk.chargeMs + dtMs)
+            if (sk.chargeMs <= maxChgMs) sfx('charge', sk.chargeRatio)
+          }
+          const currF = Math.floor((sk.chargeMs / 1000) * 60)
+          sk.chargeRatio = clamp(sk.chargeMs / maxChgMs, 0, 1)
+          if (currF > prevF && currF % 4 === 0 && !sk.def.charge.hidden) {
+            addFx({ kind: 'ring', char: f.character, pos: [f.pos[0], f.pos[1] - 0.42, 0], color: sk.chargeMs >= maxChgMs ? '#fde047' : CHARACTERS[f.character].color, ttl: 190, radius: 0.85 + sk.chargeRatio * 0.55 })
+          }
+          if (sk.def.projectile && !sk.def.charge.hidden && sk.chargeMs >= maxChgMs) {
+            // 集氣型飛道必殺技：蓄滿瞬間自動進入「待發保留狀態」並結束蓄氣動作，下次按 B 瞬發滿氣彈
+            chargeStorageController.storeCharge(f.id, sk.def.id, 1)
+            f.storedCharge = 1
+            if (sk.def.cooldownMs) delete f.cooldowns[sk.def.id]
+            sfx('ui')
+            addFx({ kind: 'ring', pos: [...f.pos], color: '#fde047', ttl: 260, radius: 1.45, plane: 'vertical' })
+            endSkill(f)
+            return
+          }
+          if (!sk.def.projectile && sk.chargeMs >= autoReleaseMs) {
+            sk.released = true
+          } else {
+            sk.phaseMs = 0 // 蓄力中：前搖計時暫停
+          }
+        } else {
+          sk.chargeRatio = clamp(sk.chargeMs / maxChgMs, 0, 1)
+          sk.released = true
+        }
       }
     }
     sk.phaseMs += dtMs
@@ -1860,10 +2911,64 @@ function updateSkill(f: FighterState, dt: number, inp: InputFrame) {
     const ctx = makeCtx(f, sk, dt)
     sk.def.hooks?.onTick?.(ctx)
     if (sk.def.hitbox && !sk.def.hitbox.manual) runHitbox(f, sk, sk.def.hitbox)
+    const nextChainActive = getSkill(sk.def.chain)
+    if (nextChainActive) {
+      const atkTrigger = inp.pressed.attack || f.comboBufferMs > 0 || atkHoldReady
+      _cancelMoveState.moveId = sk.scratch._jabStep ?? sk.def.id
+      _cancelMoveState.currentFrame = Math.floor((sk.scratch._totalElapsedMs ?? sk.phaseMs) / (1000 / 60))
+      _cancelMoveState.totalFrames = Math.max(1, Math.round((sk.def.startupMs + sk.def.activeMs + sk.def.recoveryMs) / (1000 / 60)))
+      _cancelMoveState.hasConnectedHit = sk.hitSet.size > 0
+      _cancelMoveState.hasConnectedShield = Boolean(sk.scratch._shieldHit)
+      _cancelMoveState.allowHitCancel = Boolean(sk.def.allowHitCancel || sk.def.chain)
+      _cancelMoveState.autoCancelAfterFrame = 999
+      _cancelMoveState.landingLagFrames = 4
+      if (moveCancelController.canCancelIntoNextJab(_cancelMoveState, atkTrigger)) {
+        const timed = sk.phaseMs <= FLASH_WINDOW_MS && BLACK_FLASH_CHARS.has(f.character)
+        endSkill(f)
+        startSkill(f, nextChainActive, 'attack', inp)
+        if (timed) armFlash(f)
+        return
+      }
+    }
     if (sk.ended || sk.phaseMs >= sk.def.activeMs) {
+      if (ultFreeze?.freezeAll && ultFreeze.caster === f.id) releaseUltFreeze()
       if (sk.slot === 'attack') {
         if (sk.hitSet.size > 0) delete f.cooldowns[sk.def.id]
         else f.cooldowns[sk.def.id] = Math.max(f.cooldowns[sk.def.id] ?? 0, 420)
+      }
+      if (sk.def.requiresUlt && sk.hitSet.size === 0 && !sk.scratch._ultConnected) {
+        // 大招揮空懲罰：剝除無敵、套用差異化硬直、速度急停衰減並重置預警與鏡頭
+        const trigSpec = resolveUltimateTriggerSpec(f.character)
+        const whiffCfg = resolveWhiffConfigForTrigger(trigSpec.shape, trigSpec.whiffRecoveryFrames)
+        const pCur = rb.translation()
+        const lvCur = rb.linvel()
+        _whiffAdapter.id = 0
+        _whiffAdapter.position.set(pCur.x, pCur.y, 0)
+        _whiffAdapter.velocity.set(lvCur.x, lvCur.y)
+        _whiffAdapter.facingSign = f.facing[0] >= 0 ? 1 : -1
+        _whiffAdapter.isGrounded = f.grounded
+        _whiffAdapter.isInvincible = f.invulnMs > 0
+        _whiffAdapter.whiffEndlagRemainingFrames = 0
+        ultimateWhiffHandler.onUltimateWhiffed(_whiffAdapter, whiffCfg, {
+          releaseTelegraph: () => releaseUltTelegraph(f.id),
+          terminateUltimateFlow: () => ultimateFlow.terminateUltimate(false),
+        })
+        f.invulnMs = 0
+        ultWhiffEndlagFrames[f.id] = _whiffAdapter.whiffEndlagRemainingFrames
+        rb.setLinvel({ x: _whiffAdapter.velocity.x, y: _whiffAdapter.velocity.y, z: 0 }, true)
+        if (!f.grounded) {
+          _aerialUltAdapter.position.set(pCur.x, pCur.y, 0)
+          _aerialUltAdapter.velocity.set(_whiffAdapter.velocity.x, _whiffAdapter.velocity.y)
+          _aerialUltAdapter.isGrounded = false
+          aerialUltimateHandler.onAerialUltimateEnded(_aerialUltAdapter)
+          rb.setGravityScale(1, true)
+          rb.setLinvel({ x: _aerialUltAdapter.velocity.x, y: _aerialUltAdapter.velocity.y, z: 0 }, true)
+        }
+      }
+      if (sk.def.recoveryMs <= 0) {
+        endSkill(f)
+        if (f.forceLedge) tryGrabLedge(f, inp)
+        return
       }
       sk.phase = 'recovery'; sk.phaseMs = 0
       setFsm(f, 'ATTACK_RECOVERY')
@@ -1872,8 +2977,22 @@ function updateSkill(f: FighterState, dt: number, inp: InputFrame) {
     sk.phaseMs += dtMs
     sk.def.hooks?.onTick?.(makeCtx(f, sk, dt))
     const hitLanded = sk.hitSet.size > 0
+    const shieldConnected = Boolean(sk.scratch._shieldHit)
     const next = getSkill(sk.def.chain)
-    if (next && hitLanded && (inp.pressed.attack || f.comboBufferMs > 0 || atkHoldReady)) {
+    const atkTriggerRec = inp.pressed.attack || f.comboBufferMs > 0 || atkHoldReady
+    let allowJabCancelRec = false
+    if (next) {
+      _cancelMoveState.moveId = sk.scratch._jabStep ?? sk.def.id
+      _cancelMoveState.currentFrame = Math.floor((sk.scratch._totalElapsedMs ?? sk.phaseMs) / (1000 / 60))
+      _cancelMoveState.totalFrames = Math.max(1, Math.round((sk.def.startupMs + sk.def.activeMs + sk.def.recoveryMs) / (1000 / 60)))
+      _cancelMoveState.hasConnectedHit = hitLanded
+      _cancelMoveState.hasConnectedShield = shieldConnected
+      _cancelMoveState.allowHitCancel = Boolean(sk.def.allowHitCancel || sk.def.chain)
+      _cancelMoveState.autoCancelAfterFrame = 999
+      _cancelMoveState.landingLagFrames = 4
+      allowJabCancelRec = moveCancelController.canCancelIntoNextJab(_cancelMoveState, atkTriggerRec)
+    }
+    if (next && (hitLanded || allowJabCancelRec) && atkTriggerRec) {
       const timed = sk.phaseMs <= FLASH_WINDOW_MS && BLACK_FLASH_CHARS.has(f.character)
       endSkill(f)
       startSkill(f, next, 'attack', inp)
@@ -1907,16 +3026,48 @@ function updateSkill(f: FighterState, dt: number, inp: InputFrame) {
         return
       }
     }
-    if (sk.phaseMs >= sk.def.recoveryMs) endSkill(f)
+    const whiffRecMs =
+      sk.def.requiresUlt && sk.hitSet.size === 0 && !sk.scratch._ultConnected
+        ? Math.max(sk.def.recoveryMs, resolveUltimateTriggerSpec(f.character).whiffRecoveryFrames * (1000 / 60))
+        : sk.def.recoveryMs
+    if (sk.phaseMs >= whiffRecMs) {
+      endSkill(f)
+      if (f.forceLedge) tryGrabLedge(f, inp)
+    }
   }
 }
 
 // ---------------------------------------------------------------- combat
 const latestInputs: Partial<Record<FighterId, InputFrame>> = {}
+const superFreezeBuf: Partial<Record<FighterId, { dodgeMs: number; jumpMs: number; moveX: number; moveY: number }>> = {}
 const pendingLaunch: Partial<Record<FighterId, { baseDir: Vec3; speed: number }>> = {}
 let killSlowMoMs = 0
 let koFreezeMs = 0
-let ultFreeze: { caster: FighterId; until: number } | null = null
+let ultFreeze: {
+  caster: FighterId
+  until: number
+  freezeAll?: boolean
+  launched?: Set<FighterId>
+  lockedPos?: Partial<Record<FighterId, [number, number]>>
+} | null = null
+
+function releaseUltFreeze() {
+  if (!ultFreeze) return
+  const freezeCaster = ultFreeze.caster
+  ultFreeze = null
+  if (
+    ultimateArbiter.state.casterId === freezeCaster &&
+    (store().fighters[freezeCaster]?.character === 'zhongli' || !store().fighters[freezeCaster]?.skill?.def.requiresUlt)
+  ) {
+    ultimateFlow.terminateUltimate(false)
+  }
+  const fighters = store().fighters
+  for (const fid of getActiveFighterIds()) {
+    const rb = runtime.bodies[fid]
+    const ff = fighters[fid]
+    if (rb && !pins[fid] && ff?.fsm !== 'LEDGE') rb.setGravityScale(1, true)
+  }
+}
 
 function isMeteorAngle(dir: Vec3): boolean {
   const deg = ((Math.atan2(dir[1], dir[0]) * 180) / Math.PI + 360) % 360
@@ -1946,18 +3097,39 @@ function applyDI(id: FighterId, dir: Vec3): Vec3 {
   return applyDIWithMeta(id, dir, 16).dir
 }
 
+/** 是否處於「最後兩人單挑」狀態（淘汰賽僅剩 2 名非同隊存活參賽者；計分／限時賽僅在 2 人單挑局成立） */
+function isFinalDuel(): boolean {
+  const st = store()
+  const activeIds = getActiveFighterIds()
+  const contenders = st.killMode
+    ? activeIds
+    : activeIds.filter((id) => (st.fighters[id]?.stocks ?? 0) > 0)
+  if (contenders.length !== 2 || isAlly(contenders[0], contenders[1])) return false
+  return !!(st.fighters[contenders[0]]?.alive && st.fighters[contenders[1]]?.alive)
+}
+
 function triggerZoom(kind: import('./store').SpecialZoomKind, tgt: FighterState, att?: FighterState) {
+  const isSd = store().suddenDeath || store().timeoutSD
+  if (kind === 'kill' && !isFinalDuel() && !isSd) return
+  if (kind === 'heavy') {
+    runtime.hitstopMs = Math.max(runtime.hitstopMs, 90)
+    runtime.shake = Math.max(runtime.shake, 0.55)
+    sfx('heavyZoom')
+    const fxX = att ? att.pos[0] * 0.55 + tgt.pos[0] * 0.45 : tgt.pos[0]
+    const fxY = (att ? att.pos[1] * 0.55 + tgt.pos[1] * 0.45 : tgt.pos[1]) + 0.2
+    addFx({ kind: 'fatal', pos: [fxX, fxY, 0], color: '#38bdf8', ttl: 320, radius: 2.4 })
+    addFx({ kind: 'ring', pos: [fxX, fxY, 0], color: '#818cf8', ttl: 260, radius: 2.2, plane: 'vertical' })
+    addFx({ kind: 'burst', pos: [fxX, fxY, 0], color: '#60a5fa', ttl: 280, count: 14, speed: 6.5, size: 0.15 })
+    return
+  }
   const hs = kind === 'kill' ? 480 : 240
   runtime.hitstopMs = Math.max(runtime.hitstopMs, hs)
-  runtime.shake = Math.max(runtime.shake, kind === 'kill' ? 1.15 : kind === 'shieldBreak' ? 0.65 : 0.78)
+  runtime.shake = Math.max(runtime.shake, kind === 'kill' ? 1.15 : 0.65)
   if (kind === 'kill') sfx('killZoom')
-  else if (kind === 'heavy') sfx('heavyZoom')
   store().triggerFatalFlash(tgt.pos[0], tgt.pos[1], att?.pos[0], att?.pos[1], kind)
   broadcastNetEvent({ kind: 'fatalFlash', x: tgt.pos[0], y: tgt.pos[1], ax: att?.pos[0], ay: att?.pos[1], zoomKind: kind })
   if (kind === 'kill') {
     addFx({ kind: 'fatal', pos: [tgt.pos[0], tgt.pos[1], 0], color: '#ef4444', ttl: 620, radius: 4.5 })
-  } else if (kind === 'heavy') {
-    addFx({ kind: 'fatal', pos: [tgt.pos[0], tgt.pos[1], 0], color: '#818cf8', ttl: 400, radius: 3.8 })
   } else {
     // 3D 立體破盾碎裂建模特效（球形玻璃護盾爆裂成 3D 水晶碎片四散飛濺＋震波環＋暈眩星環）
     addFx({ kind: 'shieldBreak', pos: [tgt.pos[0], tgt.pos[1], 0], color: '#38bdf8', ttl: 780, radius: 1.35 })
@@ -1978,6 +3150,7 @@ function executeThrow(att: FighterState, tgt: FighterState, dirX: number, dirY: 
   const throwDmg = 7.5
   tgt.damage = Math.min(MAX_DAMAGE, tgt.damage + throwDmg)
   tgt.lastHitBy = att.id
+  tgt.lastHitAtMs = runtime.gameMs
   att.stats.damageDealt += throwDmg
   tgt.stats.damageTaken += throwDmg
   let tx = att.facing[0], ty = 0.5, base = 15, scaling = 14
@@ -2005,13 +3178,10 @@ function executeThrow(att: FighterState, tgt: FighterState, dirX: number, dirY: 
   }
 }
 
-/** 招式衰減佇列（記錄每位玩家最近命中的 9 次招式 ID） */
-const staleQueue: Partial<Record<FighterId, string[]>> = {}
-
 /**
  * 終結特寫（參照《大亂鬥 特別版》）：
  *  1) 招式門檻過濾：排除低擊飛、連段前段、與非彈道型最終絕招；
- *  2) 場上存活人數 === 2 鐵律；
+ *  2) 最後兩人單挑鐵律（`isFinalDuel()`：場上僅剩最後 2 名非同隊參賽者）；
  *  3) 前向純物理軌道預演（含初始 DI），途中先撞到地板／牆／斜坡則取消特寫；
  *  4) 撞破左／右／上死亡線，或於中高空／場邊打出強力隕石扣殺突破下死亡線時觸發。
  */
@@ -2022,13 +3192,12 @@ function isKillShot(
   hitstunMs: number,
   opts?: { def?: SkillDef; hitKind?: string; isThrow?: boolean; dmg?: number },
 ): boolean {
-  if (speed < 17.5) return false
-  if (opts?.def?.chain && speed < 21) return false
-  if (!opts?.isThrow && opts?.def && opts.def.knockback.base + opts.def.knockback.scaling < 17 && speed < 21) return false
+  const isSd = store().suddenDeath || store().timeoutSD
+  if (speed < (isSd ? 12.0 : 17.5)) return false
+  if (!isSd && opts?.def?.chain && speed < 21) return false
+  if (!isSd && !opts?.isThrow && opts?.def && opts.def.knockback.base + opts.def.knockback.scaling < 17 && speed < 21) return false
   if (opts?.def?.requiresUlt && (opts.hitKind !== 'proj' || speed < 22)) return false
-  const fs = store().fighters
-  const alive = ALL_FIGHTER_IDS.filter((id) => fs[id]?.alive && getActiveFighterIds().includes(id))
-  if (alive.length !== 2 || isAlly(alive[0], alive[1])) return false
+  if (!isFinalDuel() && !isSd) return false
   const stage = getStage()
   const blast = stage.blast ?? BLAST
   const segs = groundSegments(stage)
@@ -2071,10 +3240,18 @@ function popPear(f: FighterState) {
 }
 function applyHit(att: FighterState, tgt: FighterState, src: HitSource, center: Vec3, _kind: string) {
   if (tgt.invulnMs > 0 || !tgt.alive) return
-  // 反擊姿勢：被打中就免傷，立刻（必要時瞬移到對方身後）反擊
+  const isGrab = !!src.def.isCommandGrab || _kind === 'grab'
+  // 1. 當身反擊與視界慢動作（抓投／指令投完全無視反擊架勢！）
   const ct = counters[tgt.id]
-  if (ct && ct.until > runtime.gameMs && att.id !== tgt.id && tgt.skill && !src.def.requiresUlt) {
+  const ctOut = !isGrab
+    ? counterAndWitchTime.tryInterceptHit(tgt.id, Math.max(1, src.def.damage * src.dmgMult), false)
+    : null
+  if (isGrab && ct) {
     delete counters[tgt.id]
+    counterAndWitchTime.endStance(tgt.id)
+  } else if (ct && ct.until > runtime.gameMs && att.id !== tgt.id && tgt.skill && !src.def.requiresUlt) {
+    delete counters[tgt.id]
+    counterAndWitchTime.endStance(tgt.id)
     src.hitSet.add(tgt.id)
     const dirX = Math.sign(att.pos[0] - tgt.pos[0]) || att.facing[0]
     if (ct.teleport) {
@@ -2084,17 +3261,59 @@ function applyHit(att: FighterState, tgt: FighterState, src: HitSource, center: 
     }
     tgt.facing = [ct.teleport ? -dirX : dirX, 0]
     endSkill(tgt)
-    addFx({ kind: 'text', pos: [tgt.pos[0], tgt.pos[1] + 1.6, 0], color: ct.color, ttl: 900, text: ct.label })
+    const isWitch = (ctOut?.activateSlowMoFrames ?? 0) > 0
+    if (isWitch && ctOut) {
+      witchSlowMs[att.id] = ctOut.activateSlowMoFrames * (1000 / 60)
+      addFx({ kind: 'ring', pos: [att.pos[0], att.pos[1] + 0.4, 0], color: '#a855f7', ttl: 520, radius: 3.0 })
+      addFx({ kind: 'text', pos: [tgt.pos[0], tgt.pos[1] + 1.85, 0], color: '#e879f9', ttl: 900, text: 'WITCH TIME!' })
+    } else {
+      addFx({ kind: 'text', pos: [tgt.pos[0], tgt.pos[1] + 1.6, 0], color: ct.color, ttl: 900, text: ct.label })
+    }
     addFx({ kind: 'ring', pos: [att.pos[0], att.pos[1] + 0.4, 0], color: ct.color, ttl: 420, radius: 2.4 })
     addFx({ kind: 'burst', pos: [att.pos[0], att.pos[1] + 0.4, 0], color: ct.color, ttl: 400, count: 22, speed: 8, size: 0.18 })
     addFx({ kind: 'slash', pos: [att.pos[0], att.pos[1] + 0.4, 0], dir: 0.4, color: '#ffffff', ttl: 260, radius: 2.4 })
-    runtime.hitstopMs = Math.max(runtime.hitstopMs, 140)
+    runtime.hitstopMs = Math.max(runtime.hitstopMs, 210)
     runtime.shake = Math.max(runtime.shake, 0.5)
     sfx('perfect')
-    applyHit(tgt, att, { def: ct.def, hitSet: new Set(), kbMult: 1, dmgMult: 1 }, [att.pos[0], att.pos[1], 0], 'counter')
+    const counterDmg = ctOut?.didCounterTrigger ? Math.max(ct.def.damage, ctOut.reflectedDamage) : ct.def.damage
+    const counterDef: SkillDef = counterDmg === ct.def.damage ? ct.def : { ...ct.def, damage: counterDmg }
+    const counterKbScale = ctOut?.didCounterTrigger ? ctOut.reflectedKnockbackScale : 1
+    applyHit(tgt, att, { def: counterDef, hitSet: new Set(), kbMult: counterKbScale, dmgMult: 1 }, [att.pos[0], att.pos[1], 0], 'counter')
     return
   }
+  // 2. 指令投／必殺抓投初始捕獲（無視護盾、無連打掙脫，鎖定固定演出幀數後拋飛）
+  if (src.def.isCommandGrab && !_isCmdGrabRelease && att.id !== tgt.id) {
+    src.hitSet.add(tgt.id)
+    const spec: CommandGrabMoveSpec = {
+      moveId: src.def.id,
+      totalCinematicsFrames: src.def.commandGrab?.frames ?? 22,
+      damagePercent: Math.max(6, src.def.damage * src.dmgMult),
+      knockback: src.def.knockback,
+      holdOffsetX: src.def.commandGrab?.holdX ?? 1.05,
+      holdOffsetY: src.def.commandGrab?.holdY ?? 0.2,
+    }
+    if (commandGrabResolver.tryExecuteCommandGrab(att.id, tgt.id, tgt.invulnMs > 0, spec)) {
+      if (tgt.skill) endSkill(tgt)
+      setFsm(tgt, 'HITSTUN')
+      tgt.hitstunMs = 650
+      sfx('grab')
+      addFx({ kind: 'ring', pos: [tgt.pos[0], tgt.pos[1] + 0.2, 0], color: '#fde047', ttl: 280, radius: 1.5, plane: 'vertical' })
+      return
+    }
+  }
   src.hitSet.add(tgt.id)
+  footstoolSystem.clearStun(tgt.id)
+  tgt.footstoolStunMs = 0
+  delete slowMoSavedVel[tgt.id]
+  if (ultTimelineClock.casterId === att.id || src.def.requiresUlt) {
+    ultTimelineClock.markHitLaunched(tgt.id)
+    broadcastNetEvent({ kind: 'ultClock', op: 'launch', targetId: tgt.id })
+  }
+  if (ultFreeze?.freezeAll && ultFreeze.caster === att.id) {
+    ultFreeze.launched?.add(tgt.id)
+    if (ultFreeze.lockedPos) delete ultFreeze.lockedPos[tgt.id]
+    runtime.bodies[tgt.id]?.setGravityScale(1, true)
+  }
   if (att.character === 'steve' && src.def.hitbox && att.id !== tgt.id) consumeSteveSwordDurability(att.id, att.pos)
   aiNoteHit(src.def.id)
   const def = src.def
@@ -2108,7 +3327,14 @@ function applyHit(att: FighterState, tgt: FighterState, src: HitSource, center: 
   const auraKbMult = aura?.kbMult ?? 1
   // 咒術迴戰角色：有機率打出「黑閃」（和咒力撞擊的誤差在 0.000001 秒內時的爆擊）——傷害 ×2.5 左右、擊飛更強，黑紅電光
   const blackFlash = BLACK_FLASH_CHARS.has(att.character) && def.damage > 0 && tgt.fsm !== 'SHIELD' && (!!flashArmed[att.id] || Math.random() < 0.03)
-  const rawDmg = def.damage * src.dmgMult * (attChar?.damageMult ?? 1) * auraDmgMult * (1 + diveBonus) * ((nishiki[att.id] ?? 0) > 0 ? 1.3 : 1) * ((riding[att.id] ?? 0) > 0 ? 1.25 : 1) * ((spirit[att.id] ?? 0) > 0 ? 1.3 : 1) * (blackFlash ? 2.3 : 1) * ((raidenBlade[att.id] ?? 0) > 0 ? 1.3 : 1)
+  const eyeEmpowered = (raidenEye[att.id] ?? 0) > 0 && !eyeHitSources.has(src)
+  const rawDmg = def.damage * src.dmgMult * (attChar?.damageMult ?? 1) * auraDmgMult * (1 + diveBonus) * ((nishiki[att.id] ?? 0) > 0 ? 1.3 : 1) * ((riding[att.id] ?? 0) > 0 ? 1.25 : 1) * ((spirit[att.id] ?? 0) > 0 ? 1.3 : 1) * (blackFlash ? 2.3 : 1) * ((raidenBlade[att.id] ?? 0) > 0 ? 1.3 : 1) * (eyeEmpowered ? 1.22 : 1)
+  if (eyeEmpowered && def.damage > 0 && tgt.fsm !== 'SHIELD') {
+    addFx({ kind: 'ring', pos: [tgt.pos[0], tgt.pos[1] + 0.35, 0], color: '#a855f7', ttl: 240, radius: 1.65, plane: 'vertical' })
+    addFx({ kind: 'slash', pos: [tgt.pos[0], tgt.pos[1] + 0.4, 0], yaw: Math.atan2(att.facing[0], 0), plane: 'vertical', tilt: 0.35, color: '#e9d5ff', ttl: 210, radius: 2.2 })
+    addFx({ kind: 'burst', pos: [tgt.pos[0], tgt.pos[1] + 0.35, 0], color: '#c084fc', ttl: 250, count: 10, speed: 6.5, size: 0.14 })
+    addFx({ kind: 'burst', pos: [tgt.pos[0], tgt.pos[1] + 0.45, 0], color: '#fde68a', ttl: 220, count: 6, speed: 5.5, size: 0.12 })
+  }
   if (aura && aura.ratio >= 0.45 && def.damage > 0 && tgt.fsm !== 'SHIELD') {
     addFx({ kind: 'burst', pos: [tgt.pos[0], tgt.pos[1] + 0.15, 0], color: aura.def.color, ttl: 260, count: 8, speed: 6.5, size: 0.14 })
   }
@@ -2117,12 +3343,19 @@ function applyHit(att: FighterState, tgt: FighterState, src: HitSource, center: 
   const trb = runtime.bodies[tgt.id]!
 
   // 招式衰減（Stale-Move Negation）：最近 9 次命中重複同一招會遞減威力（最低 0.55 倍）
-  const q = staleQueue[att.id] ?? (staleQueue[att.id] = [])
-  const staleHits = q.filter((id) => id === def.id).length
-  const staleMult = def.id.endsWith('.ult') || def.requiresUlt ? 1 : Math.max(0.55, 1 - staleHits * 0.08) // 大招的多段連擊不吃「重複招式衰減」
-  // 蓄力受擊懲罰（Charge Counter-Hit Penalty）：蓄力期間挨打承受 1.2 倍傷害
-  const isTargetCharging = !!(tgt.skill && tgt.skill.phase === 'startup' && !tgt.skill.released && tgt.skill.def.charge && !tgt.skill.def.charge.hidden)
-  const dmg = rawDmg * staleMult * (isTargetCharging ? 1.2 : 1.0)
+  const staleQ = getStaleQueue(att.id)
+  const staleMult = def.id.endsWith('.ult') || def.requiresUlt ? 1 : staleQ.getFreshnessMultiplier(def.id) // 大招的多段連擊不吃「重複招式衰減」
+  // 蓄力受擊懲罰（Charge Counter-Hit Penalty）：猛擊蓄力期間被打中直接中斷並承受 1.2x 擊飛懲罰；一般蓄力則承受 1.2x 傷害
+  const smashChargeKbPenalty = smashChargeController.interruptByHit(tgt.id)
+  if (smashChargeKbPenalty > 1) {
+    smashChargeAuraPool.releaseSlot(FIGHTER_NUM_ID[tgt.id] ?? 0)
+  }
+  const isTargetCharging = smashChargeKbPenalty > 1 || !!(tgt.skill && tgt.skill.phase === 'startup' && !tgt.skill.released && tgt.skill.def.charge && !tgt.skill.def.charge.hidden)
+  if (isTargetCharging) {
+    chargeStorageController.onInterruptedByHit(tgt.id)
+    tgt.storedCharge = chargeStorageController.getChargeRatio(tgt.id)
+  }
+  let dmg = rawDmg * staleMult * (isTargetCharging ? 1.2 : 1.0)
 
   // 世界方向（投射物與爆炸依飛彈／爆心相對位置決定水平正負號，不依賴發射者當前朝向）
   let dir: Vec3
@@ -2133,10 +3366,21 @@ function applyHit(att: FighterState, tgt: FighterState, src: HitSource, center: 
   const len = Math.hypot(dir[0], dir[1]) || 1
   dir = [dir[0] / len, dir[1] / len, 0]
 
-  if (tgt.fsm === 'SHIELD' && tgt.shield > 0 && !(def.requiresUlt && def.ultStyle === 'catch')) {
+  const isBeamBarrageProj = _kind === 'proj' && !!def.requiresUlt && ultimateFlow.getActiveArchetype() === 'FULLSCREEN_BEAM'
+  const bypassShield = !!(def.bypassShield || def.isCommandGrab || (def.requiresUlt && !isBeamBarrageProj))
+  if (tgt.fsm === 'SHIELD' && tgt.shield > 0 && bypassShield) {
+    // 大招判定無視／貫穿一般護盾：強制打穿架盾並進入結算（仍可透過閃避／懸崖無敵幀規避）
+    tgt.shield = Math.max(0, tgt.shield - 45)
+    sfx('clank', 0.9, tgt.pos[0])
+    addFx({ kind: 'ring', pos: [tgt.pos[0], tgt.pos[1] + 0.2, 0], color: '#f43f5e', ttl: 280, radius: 1.8, plane: 'vertical' })
+    setFsm(tgt, 'IDLE')
+  }
+  if (tgt.fsm === 'SHIELD' && tgt.shield > 0 && !bypassShield) {
     noteDummyShieldHit(tgt.id)
+    if (att.skill) att.skill.scratch._shieldHit = true
     const perfect = tgt.stateMs < 140 // 完美防禦：剛按下防禦就擋住，不扣護盾
-    if (!perfect) { tgt.shield -= dmg * 2 + 4; sfx('block') }
+    const beamChipMult = isBeamBarrageProj ? 1.35 : 1.0
+    if (!perfect) { tgt.shield -= (dmg * 2 + 4) * beamChipMult; sfx('block') }
     else {
       addFx({ kind: 'ring', pos: [tgt.pos[0], tgt.pos[1], 0], color: '#ffe066', ttl: 350, radius: 1.8 })
       addFx({ kind: 'burst', pos: [tgt.pos[0], tgt.pos[1], 0], color: '#ffe066', ttl: 300, count: 14, speed: 6, size: 0.14 })
@@ -2148,21 +3392,26 @@ function applyHit(att: FighterState, tgt: FighterState, src: HitSource, center: 
     if (!perfect) { // 防禦硬直 ≈ (傷害×0.8+2) 幀 × 招式類型倍率（飛行道具 0.29、空中攻擊 0.33、其餘 1.0），至少 3 幀
       const mult = src.def.projectile ? 0.29 : !att.grounded ? 0.33 : 1
       const frames = Math.max(3, Math.floor((dmg * 0.8 + 2) * mult))
-      shieldStunUntil[tgt.id] = runtime.gameMs + frames * 16.7
+      const stunEnd = runtime.gameMs + frames * 16.7
+      shieldStunUntil[tgt.id] = stunEnd
+      shieldEscWatchUntil[tgt.id] = stunEnd + 350
+    } else {
+      shieldEscWatchUntil[tgt.id] = runtime.gameMs + 350
     }
     trb.setLinvel({ x: dir[0] * 4, y: 0, z: 0 }, true)
     addFx({ kind: 'ring', pos: [tgt.pos[0], tgt.pos[1], 0], color: '#8fd0ff', ttl: 220, radius: 1.1, plane: 'vertical' })
     if (tgt.shield <= 0) {
       tgt.shield = 0; tgt.lastHitBy = att.id; tgt.coyoteMs = 0; tgt.hitstunMs = 1500
+      trb.setGravityScale(heavy[tgt.id] ? HEAVY_GRAVITY : 1, true)
       endSkill(tgt); setFsm(tgt, 'HITSTUN'); sfx('shieldBreak')
       triggerZoom('shieldBreak', tgt, att)
     }
     return
   }
   const wasInHitstun = tgt.fsm === 'HITSTUN' && tgt.hitstunMs > 0
-  q.push(def.id)
-  if (q.length > 9) q.shift()
+  staleQ.recordHit(def.id)
   tgt.lastHitBy = att.id
+  tgt.lastHitAtMs = runtime.gameMs
   tgt.coyoteMs = 0
 
   // 定量霸體（Smash 出招期間 14% 累積霸體／重量級角色 <4.8% 輕擊 Tough Guy 霸體）
@@ -2188,9 +3437,63 @@ function applyHit(att: FighterState, tgt: FighterState, src: HitSource, center: 
     addFx({ kind: 'burst', char: tgt.character, pos: [tgt.pos[0], tgt.pos[1], 0], color: '#fde047', ttl: 340, count: 16, speed: 7.5, size: 0.18 })
   }
 
+  let jadeShieldKbMult = 1
+  if ((tgt.jadeShieldMs ?? 0) > 0 && (tgt.jadeShieldHp ?? 0) > 0 && dmg > 0) {
+    const incomingDmg = dmg
+    dmg = incomingDmg * 0.5
+    jadeShieldKbMult = 0.72
+    tgt.jadeShieldHp = Math.max(0, (tgt.jadeShieldHp ?? 0) - incomingDmg)
+    sfx('clank', 0.65, tgt.pos[0])
+    addFx({ kind: 'ring', char: tgt.character, pos: [tgt.pos[0], tgt.pos[1] + 0.2, 0], color: '#fb923c', ttl: 240, radius: 1.45, plane: 'vertical' })
+    addFx({ kind: 'burst', char: tgt.character, pos: [tgt.pos[0], tgt.pos[1] + 0.2, 0], color: '#f97316', ttl: 260, count: 9, speed: 5.8, size: 0.14 })
+    if (tgt.jadeShieldHp <= 0) {
+      tgt.jadeShieldHp = 0
+      tgt.jadeShieldMs = 0
+      sfx('clank', 1.0, tgt.pos[0])
+      addFx({ kind: 'ring', char: tgt.character, pos: [tgt.pos[0], tgt.pos[1] + 0.2, 0], color: '#fde047', ttl: 380, radius: 2.2, plane: 'vertical' })
+      addFx({ kind: 'burst', char: tgt.character, pos: [tgt.pos[0], tgt.pos[1] + 0.2, 0], color: '#f97316', ttl: 400, count: 20, speed: 8.5, size: 0.18 })
+      addFx({ kind: 'text', pos: [tgt.pos[0], tgt.pos[1] + 1.35, 0], color: '#fb923c', ttl: 750, text: '護盾破碎' })
+    }
+  }
+
   tgt.damage = Math.min(MAX_DAMAGE, tgt.damage + dmg)
   att.stats.damageDealt += dmg
   tgt.stats.damageTaken += dmg
+
+  // 7 元素傷害與雙元素反應結算（依當下招式自身屬性判定：風／水／雷／光／暗／炎／地，物理無屬性不強加元素）
+  const attackElem = resolveSkillElement(def)
+  let reactedNow: ElementReactionDef | null = null
+  let reactBonusDmg = 0
+  if (attackElem && att.id !== tgt.id && dmg > 0 && tgt.elementAura && tgt.elementAura !== attackElem && (tgt.elementReactCdMs ?? 0) <= 0) {
+    reactedNow = resolveElementReaction(tgt.elementAura, attackElem)
+    if (reactedNow) {
+      tgt.elementAura = null
+      tgt.elementAuraMs = 0
+      tgt.elementAuraMaxMs = 0
+      tgt.elementReactCdMs = 450
+      reactBonusDmg = Math.min(12, (reactedNow.bonusDmgPct ? dmg * reactedNow.bonusDmgPct : 0) + (reactedNow.flatDmg ?? 0))
+      if (reactBonusDmg > 0) {
+        tgt.damage = Math.min(MAX_DAMAGE, tgt.damage + reactBonusDmg)
+        att.stats.damageDealt += reactBonusDmg
+        tgt.stats.damageTaken += reactBonusDmg
+      }
+    }
+  }
+  if (def.requiresUlt && att.id !== tgt.id) {
+    if (att.skill?.def.requiresUlt) att.skill.scratch._ultConnected = true
+    const isFinalHit = (def.knockback?.base ?? 0) >= 16 || tgt.damage >= 95
+    cinematicDualActorAnimator.triggerLiveHitReaction(tgt.id, isFinalHit ? 0.2 : 0.13, isFinalHit ? 8 : 5)
+    ultimateFlow.onUltimateHitConnected({
+      casterId: att.id,
+      charId: att.character,
+      victimIds: [tgt.id],
+      anchorX: att.pos[0],
+      anchorY: Math.max(0.8, att.pos[1]),
+      facingSign: att.facing[0] >= 0 ? 1 : -1,
+      isFinalHit,
+      enterCutsceneStage: false,
+    })
+  }
   onMechanicHit(att, tgt, dmg)
   if (att.id === 'p1' && useTrainingStore.getState().enabled) {
     useTrainingStore.setState((ts) => ({
@@ -2199,9 +3502,10 @@ function applyHit(att: FighterState, tgt: FighterState, src: HitSource, center: 
     }))
   }
   if (!eyeHitSources.has(src)) {
-    att.comboCount = wasInHitstun || att.comboTimerMs > 0 ? att.comboCount + 1 : 1
-    att.comboTimerMs = 1600
-    att.stats.maxCombo = Math.max(att.stats.maxCombo, att.comboCount)
+    const comboSt = comboTracker.onFighterHit(att.id, tgt.id, dmg, wasInHitstun)
+    att.comboCount = comboSt.hitCount
+    att.comboTimerMs = Math.round(comboSt.displayHoldSec * 1000)
+    att.stats.maxCombo = Math.max(att.stats.maxCombo, comboSt.hitCount)
     if ((raidenEye[att.id] ?? 0) > 0) raidenEyeArmed[att.id] = true
   }
   tgt.comboCount = 0
@@ -2217,7 +3521,7 @@ function applyHit(att: FighterState, tgt: FighterState, src: HitSource, center: 
   // 2.5 蹲下減擊飛（Crouch Cancel）：地面按住下蹲時減少 15% 擊飛力
   const isCrouching = tgt.grounded && (latestInputs[tgt.id]?.moveY ?? 0) < -0.55
   const crouchMult = isCrouching ? 0.85 : 1.0
-  let speed = (kb.base + snowball * (kb.scaling / 10)) * src.kbMult * staleMult * rageMult * crouchMult * auraKbMult * weightFactor * (1 + diveBonus * 0.7) * (blackFlash ? 1.35 : 1)
+  let speed = (kb.base + snowball * (kb.scaling / 10)) * src.kbMult * staleMult * rageMult * crouchMult * smashChargeKbPenalty * auraKbMult * jadeShieldKbMult * weightFactor * (1 + diveBonus * 0.7) * (blackFlash ? 1.35 : 1) * (reactedNow?.kbMult ?? 1)
 
   // 3. 方向影響（DI）＋ LSI 初速度微調：記錄原始拋物線與 DI 後拋物線供訓練模式即時雙線對比
   let rawDir: Vec3 = [dir[0], dir[1], 0]
@@ -2244,23 +3548,199 @@ function applyHit(att: FighterState, tgt: FighterState, src: HitSource, center: 
     pearHits[tgt.id] = (pearHits[tgt.id] ?? 0) + 1
     if (pearHits[tgt.id] >= 4) popPear(tgt)
   }
+  if (tgt.fsm === 'LEDGE' || tgt.forceLedge) {
+    releaseLedge(tgt)
+    tgt.forceLedge = undefined
+  }
   if (tgt.skill && !pearOn) endSkill(tgt) // 受擊打斷施放
+  // 若防守者原本處於「埋地 / 麻痺 / 睡眠」中，被新的一擊命中立刻打破狀態並轉入正常擊飛！
+  const brokeCc = buryAndStunController.breakStatusOnHit(tgt.id)
+  if (brokeCc !== 'NONE') {
+    tgt.ccStatus = null
+    addFx({
+      kind: 'burst',
+      pos: [tgt.pos[0], tgt.pos[1], 0],
+      color: brokeCc === 'BURY' ? '#e7e5e4' : brokeCc === 'STUN_PARALYZE' ? '#fde047' : '#c4b5fd',
+      ttl: 280,
+      count: 12,
+      speed: 6,
+      size: 0.15,
+    })
+  }
   // 被象鐘罩住的人：不會被擊退（照樣吃傷害，鐘繼續罩著、困住時間不縮短）
   const belled = !!bells[tgt.id] && def.id !== 'desscaras.down'
-  trb.setGravityScale(1, true)
+  resetLedgeRegrabOnGroundOrHit(tgt.id)
+  // 倒地鎖定檢查（Jab Lock）：躺地或剛重摔倒地時吃到低擊飛輕擊 -> 原地彈起硬直，不套用大擊飛
+  const techCtrl = getTechController(tgt.id)
+  if (!belled && !pearOn && !def.pinMs && techCtrl.isProneOrVulnerableOnFloor) {
+    _techVel.x = 0
+    _techVel.y = 0
+    if (techCtrl.tryTriggerJabLockOnHit(speed, isMeteorAngle(dir), _techVel)) {
+      trb.setGravityScale(1, true)
+      trb.setLinvel({ x: _techVel.x, y: _techVel.y, z: 0 }, true)
+      tgt.flashMs = 120
+      tgt.techState = techCtrl.currentState
+      tgt.hitstunMs = 0
+      setFsm(tgt, 'IDLE')
+      runtime.hitstopMs = Math.max(runtime.hitstopMs, 50)
+      sfx('hit', 0.35)
+      addFx({ kind: 'ring', pos: [tgt.pos[0], tgt.pos[1] - 0.3, 0], color: '#fde047', ttl: 260, radius: 1.4 })
+      addFx({ kind: 'burst', pos: [tgt.pos[0], tgt.pos[1], 0], color: '#ffffff', ttl: 240, count: 10, speed: 4.5, size: 0.14 })
+      return
+    }
+    techCtrl.reset()
+    tgt.techState = 'NONE'
+  }
+  if (!belled && !pearOn && !def.pinMs && speed >= 9.5) {
+    tumbleActive[tgt.id] = true
+  }
+  trb.setGravityScale(heavy[tgt.id] ? HEAVY_GRAVITY : 1, true)
   if (belled) { speed = 0; trb.setLinvel({ x: 0, y: Math.min(trb.linvel().y, 0), z: 0 }, true) }
   else trb.setLinvel({ x: dir[0] * speed, y: dir[1] * speed, z: 0 }, true)
   let hitstun = belled ? Math.max(tgt.hitstunMs, 200) : (kb.hitstunMs ?? clamp(120 + speed * 22, 160, 2200))
+  if (!belled && !pearOn && def.comboStarter && tgt.damage < 80) {
+    const minComboFrames = Math.floor(speed * 2.1 * 0.42)
+    hitstun = Math.max(hitstun, def.minHitstunMs ?? 0, Math.round(minComboFrames * (1000 / 60)))
+  }
+  if (reactedNow?.hitstunBonusMs) hitstun += reactedNow.hitstunBonusMs
   if (pearOn) hitstun = Math.min(hitstun, 90)
-  // 屬性傷害異常狀態判定
-  const elem = CHAR_ELEMENT[att.character]
-  if (elem && Math.random() < elementChance(dmg, !!def.requiresUlt)) {
-    const info = ELEMENT_INFO[elem]
-    tgt.statusKind = info.status
-    tgt.statusMs = statusDuration(info.status, dmg, !!def.requiresUlt)
-    tgt.statusBy = att.id
-    if (info.status === 'shock') hitstun += 140
-    addFx({ kind: 'ring', pos: [tgt.pos[0], tgt.pos[1], 0], color: info.color, ttl: 340, radius: 1.5, plane: 'vertical' })
+  // 元素反應結算或新元素附著 + 基礎異常狀態判定
+  if (reactedNow) {
+    if (reactedNow.status) {
+      tgt.statusKind = reactedNow.status.kind
+      tgt.statusMs = reactedNow.status.ms
+      tgt.statusBy = att.id
+    }
+    if (reactedNow.heavyMs) {
+      heavy[tgt.id] = { ms: Math.max(heavy[tgt.id]?.ms ?? 0, reactedNow.heavyMs), fx: 0 }
+    }
+    if (reactedNow.shieldShred) {
+      tgt.shield = Math.max(0, tgt.shield - reactedNow.shieldShred)
+    }
+    if (reactedNow.shieldGain) {
+      const nextHp = Math.max(att.jadeShieldHp ?? 0, reactedNow.shieldGain.hp)
+      att.jadeShieldHp = nextHp
+      att.jadeShieldMaxHp = Math.max(att.jadeShieldMaxHp ?? nextHp, nextHp)
+      att.jadeShieldMs = Math.max(att.jadeShieldMs ?? 0, reactedNow.shieldGain.ms)
+      att.jadeShieldMaxMs = Math.max(att.jadeShieldMaxMs ?? reactedNow.shieldGain.ms, reactedNow.shieldGain.ms)
+    }
+    if (reactedNow.healAttacker) {
+      att.damage = Math.max(0, att.damage - reactedNow.healAttacker)
+      addFx({ kind: 'ring', pos: [att.pos[0], att.pos[1] + 0.1, 0], color: '#4ade80', ttl: 340, radius: 1.35, plane: 'vertical' })
+    }
+    if (reactedNow.energyGain) {
+      att.energy = Math.min(ENERGY_MAX, att.energy + reactedNow.energyGain)
+    }
+    if (reactedNow.hitstopBonusMs) {
+      runtime.hitstopMs = Math.max(runtime.hitstopMs, reactedNow.hitstopBonusMs)
+    }
+    if (reactedNow.shake) {
+      runtime.shake = Math.max(runtime.shake, reactedNow.shake)
+    }
+    if (reactedNow.aoeBlast || reactedNow.chain || reactedNow.swirl) {
+      const fsAll = store().fighters
+      const others = getActiveFighterIds()
+        .map((oid) => fsAll[oid])
+        .filter((o) => o && o.alive && o.id !== att.id && o.id !== tgt.id && !isAlly(att.id, o.id) && o.invulnMs <= 0)
+      if (reactedNow.aoeBlast) {
+        const blast = reactedNow.aoeBlast
+        for (const o of others) {
+          const dx = o.pos[0] - tgt.pos[0]
+          const dy = o.pos[1] - tgt.pos[1]
+          const dist = Math.hypot(dx, dy)
+          if (dist <= blast.radius) {
+            o.damage = Math.min(MAX_DAMAGE, o.damage + blast.dmg)
+            att.stats.damageDealt += blast.dmg
+            o.stats.damageTaken += blast.dmg
+            const orb = runtime.bodies[o.id]
+            if (orb && dist > 0.05) {
+              const nx = dx / dist
+              const ny = Math.max(0.35, dy / dist)
+              const len = Math.hypot(nx, ny) || 1
+              orb.setGravityScale(heavy[o.id] ? HEAVY_GRAVITY : 1, true)
+              orb.setLinvel({ x: (nx / len) * blast.kb, y: (ny / len) * blast.kb, z: 0 }, true)
+              o.hitstunMs = Math.max(o.hitstunMs, 260)
+              setFsm(o, 'HITSTUN')
+            }
+          }
+        }
+      }
+      if (reactedNow.chain) {
+        const ch = reactedNow.chain
+        let bestO: FighterState | null = null
+        let bestD = ch.radius
+        for (const o of others) {
+          const d = Math.hypot(o.pos[0] - tgt.pos[0], o.pos[1] - tgt.pos[1])
+          if (d <= bestD) { bestD = d; bestO = o }
+        }
+        if (bestO) {
+          bestO.damage = Math.min(MAX_DAMAGE, bestO.damage + ch.dmg)
+          att.stats.damageDealt += ch.dmg
+          bestO.stats.damageTaken += ch.dmg
+          bestO.statusKind = 'shock'
+          bestO.statusMs = Math.max(bestO.statusMs ?? 0, 550)
+          bestO.statusBy = att.id
+          const ang = Math.atan2(bestO.pos[1] - tgt.pos[1], bestO.pos[0] - tgt.pos[0])
+          addFx({ kind: 'beam', pos: [tgt.pos[0], tgt.pos[1], 0], yaw: ang, length: Math.max(0.6, bestD), radius: 0.14, color: '#facc15', ttl: 280 })
+          addFx({ kind: 'burst', pos: [bestO.pos[0], bestO.pos[1], 0], color: '#38bdf8', ttl: 260, count: 10, speed: 5, size: 0.14 })
+        }
+      }
+      if (reactedNow.swirl) {
+        const sw = reactedNow.swirl
+        for (const o of others) {
+          const dx = tgt.pos[0] - o.pos[0]
+          const dy = tgt.pos[1] - o.pos[1]
+          const d = Math.hypot(dx, dy)
+          if (d <= sw.radius) {
+            // 若鄰近敵人原本已有不同元素附著，先觸發一次 1-hop 擴散共鳴爆傷再染上擴散元素
+            const chainBonus = o.elementAura && o.elementAura !== sw.spreadElem && (o.elementReactCdMs ?? 0) <= 0 ? 3.0 : 0
+            if (chainBonus > 0) {
+              o.elementReactCdMs = 450
+              addFx({ kind: 'burst', pos: [o.pos[0], o.pos[1], 0], color: reactedNow.color, ttl: 280, count: 10, speed: 5.5, size: 0.14 })
+            }
+            const swDmg = sw.dmg + chainBonus
+            o.damage = Math.min(MAX_DAMAGE, o.damage + swDmg)
+            att.stats.damageDealt += swDmg
+            o.stats.damageTaken += swDmg
+            o.elementAura = sw.spreadElem
+            o.elementAuraMs = 4200
+            o.elementAuraMaxMs = 4200
+            const orb = runtime.bodies[o.id]
+            if (orb && sw.pull && d > 0.15) {
+              const curV = orb.linvel()
+              orb.setLinvel({ x: curV.x + (dx / d) * sw.pull, y: curV.y + (dy / d) * sw.pull * 0.5, z: 0 }, true)
+            }
+          }
+        }
+      }
+    }
+    sfx(reactedNow.aoeBlast || (reactedNow.kbMult ?? 1) >= 1.2 ? 'boom' : 'hit', 0.72, tgt.pos[0])
+    if (reactedNow.category === 'amplify') {
+      addFx({ kind: 'pillar', pos: [tgt.pos[0], tgt.pos[1] - 0.3, 0], color: reactedNow.color, ttl: 380, radius: 2.2 })
+    } else if (reactedNow.category === 'blast') {
+      addFx({ kind: 'ring', pos: [tgt.pos[0], tgt.pos[1], 0], color: reactedNow.secondaryColor, ttl: 440, radius: 3.6, plane: 'vertical' })
+    } else if (reactedNow.category === 'crystal') {
+      addFx({ kind: 'ring', pos: [att.pos[0], att.pos[1] + 0.1, 0], color: reactedNow.color, ttl: 420, radius: 1.55, plane: 'vertical' })
+    }
+    addFx({ kind: 'ring', pos: [tgt.pos[0], tgt.pos[1], 0], color: reactedNow.color, ttl: 420, radius: 2.1, plane: 'vertical' })
+    addFx({ kind: 'burst', pos: [tgt.pos[0], tgt.pos[1], 0], color: reactedNow.secondaryColor, ttl: 380, count: 16, speed: 6.8, size: 0.17 })
+    addFx({ kind: 'text', pos: [tgt.pos[0], tgt.pos[1] + 1.55, 0], color: reactedNow.color, ttl: 950, text: `${reactedNow.name}！` })
+  } else if (attackElem && att.id !== tgt.id && dmg > 0) {
+    if ((!tgt.elementAura || tgt.elementAura === attackElem) && (def.requiresUlt || dmg >= 5 || Math.random() < 0.7)) {
+      const dur = def.requiresUlt ? 6500 : 4800
+      tgt.elementAura = attackElem
+      tgt.elementAuraMs = dur
+      tgt.elementAuraMaxMs = dur
+    }
+    const info = ELEMENT_INFO[attackElem]
+    const baseChance = elementChance(dmg, !!def.requiresUlt) * (info.status === 'freeze' && !def.requiresUlt ? 0.55 : 1)
+    if (info.status && Math.random() < baseChance) {
+      tgt.statusKind = info.status
+      tgt.statusMs = statusDuration(info.status, dmg, !!def.requiresUlt)
+      tgt.statusBy = att.id
+      if (info.status === 'shock') hitstun += 140
+      addFx({ kind: 'ring', pos: [tgt.pos[0], tgt.pos[1], 0], color: info.color, ttl: 340, radius: 1.5, plane: 'vertical' })
+    }
   }
   if (def.heavyMs) {
     heavy[tgt.id] = { ms: def.heavyMs, fx: 0 }
@@ -2287,45 +3767,52 @@ function applyHit(att: FighterState, tgt: FighterState, src: HitSource, center: 
     addFx({ kind: 'ring', pos: [tgt.pos[0], tgt.pos[1], 0], color: STATUS_COLOR[def.applyStatus.kind], ttl: 420, radius: 1.8, plane: 'vertical' })
     addFx({ kind: 'burst', pos: [tgt.pos[0], tgt.pos[1], 0], color: '#e0f2fe', ttl: 420, count: 16, speed: 6, size: 0.16 })
   }
-  // 持有大招球資格被打出大招球判定（FinalSmashHolderManager）：
-  // 1) 累積承受傷害達標（預設 24%，依體重微調 22%~25%），或單發重擊 >= 20% 且擊飛力 >= 14.0 時，強制從胸口朝攻擊者反方向斜上方（45°~65°）彈飛！
-  // 2) 給予 0.5 秒（500ms / 30 幀）受擊無敵冷卻（invulnMs）與殘血狀態（10 HP，再補 1~2 下普攻即破），並播放專屬能量剝離音效 ballDrop。
+  // 埋地／麻痺／睡眠異常控制技（依對手累積百分比延長持續幀數，且未在同幀被打破時施加）
+  let appliedCc = false
+  if (def.crowdControl && tgt.alive && !def.requiresUlt && !_isCmdGrabRelease && brokeCc === 'NONE' && !belled && !pearOn) {
+    appliedCc = true
+    buryAndStunController.applyStatus(tgt.id, def.crowdControl.type, tgt.damage, def.crowdControl.baseFrames ?? 35, 0.45)
+    tgt.ccStatus = def.crowdControl.type
+    tgt.hitstunMs = 0
+    trb.setGravityScale(heavy[tgt.id] ? HEAVY_GRAVITY : 1, true)
+    trb.setLinvel({ x: 0, y: 0, z: 0 }, true)
+    setFsm(tgt, 'IDLE')
+    const ccCol = def.crowdControl.type === 'BURY' ? '#a16207' : def.crowdControl.type === 'STUN_PARALYZE' ? '#facc15' : '#c084fc'
+    addFx({ kind: 'ring', pos: [tgt.pos[0], tgt.pos[1] - 0.1, 0], color: ccCol, ttl: 460, radius: 1.75 })
+    addFx({ kind: 'burst', pos: [tgt.pos[0], tgt.pos[1], 0], color: ccCol, ttl: 400, count: 14, speed: 5.5, size: 0.15 })
+  }
+  // 持有大招球資格被打出大招球判定（SmashBallDropAndStandbyManager）：
+  // 1) 單發受擊 >= 15%（60% 機率）或累計承受 >= 38% 傷害（100% 必掉）→ 從頭頂斜上方噴出剩餘 35% 血量的殘血大招球
+  // 2) 噴出後賦予 28 幀（約 0.47 秒）無敵保護期，避免同一招多段攻擊立即把球砍破
   if (tgt.ultReady && !tgt.skill?.def.requiresUlt) {
-    const prevHoldDmg = tgt.ultHoldDmg ?? 0
-    const nextHoldDmg = prevHoldDmg + dmg
-    tgt.ultHoldDmg = nextHoldDmg
-    const weightM = tgtChar?.weightMult ?? 1
-    const dropThreshold = clamp(ULT_DROP_DAMAGE_BASE * (0.92 + 0.08 * weightM), 22.0, 25.5)
-    const isCumulativeExceeded = nextHoldDmg >= dropThreshold
-    const isHeavySingleBlow = dmg >= ULT_SINGLE_HIT_DROP && speed >= 14.0
-    if (!runtime.ball && (isCumulativeExceeded || isHeavySingleBlow)) {
+    if (!smashBallDropManager.hasFinalSmash(tgt.id)) smashBallDropManager.grantFinalSmash(tgt.id)
+    tgt.ultHoldDmg = (tgt.ultHoldDmg ?? 0) + dmg
+    const stageNow = getStage()
+    const awayDirX = Math.sign(tgt.pos[0] - att.pos[0]) || -att.facing[0] || (Math.random() > 0.5 ? 1 : -1)
+    const dropped = smashBallDropManager.onStandbyFighterDamaged(
+      tgt.id,
+      tgt.pos[0],
+      tgt.pos[1],
+      dmg,
+      awayDirX,
+      stageNow.half.x,
+      !!runtime.ball,
+      30,
+    )
+    if (dropped) {
       tgt.ultReady = false
       tgt.ultHoldDmg = 0
       tgt.ultHoldMs = 0
-      const awayDirX = Math.sign(tgt.pos[0] - att.pos[0]) || -att.facing[0] || (Math.random() > 0.5 ? 1 : -1)
-      const stageNow = getStage()
-      // 若已經在舞台最邊緣則往場內拋，避免球一掉出來直接飛出界外
-      const safeAwayX = Math.abs(tgt.pos[0] + awayDirX * 3.5) > stageNow.half.x - 1.0 ? -Math.sign(tgt.pos[0]) || awayDirX : awayDirX
-      const ejectOrigin: Vec3 = [tgt.pos[0], tgt.pos[1] + 1.1, 0]
-      const ejectVel: Vec3 = [safeAwayX * (5.5 + Math.random() * 2.0), 8.5, 0]
-      runtime.ball = {
-        pos: ejectOrigin,
-        vel: ejectVel,
-        hp: 10, // 保留裂痕殘血狀態（再補 1~2 下普通攻擊即可再次打破）
-        maxHp: 40,
-        radius: 0.6,
-        ttlMs: 16000,
-        turnMs: 1100,
-        flashMs: BALL_EJECT_INVULN_MS,
-        invulnMs: BALL_EJECT_INVULN_MS, // 強制 0.5 秒（30 幀）無敵冷卻，防多段技同一幀秒殺
-      }
+      runtime.ball = dropped
+      smashBallController.initFromBall(dropped, stageNow.half.x)
       sfx('ballDrop', 0.85, tgt.pos[0])
-      addFx({ kind: 'ring', pos: ejectOrigin, color: '#fde047', ttl: 460, radius: 2.6, plane: 'vertical' })
-      addFx({ kind: 'burst', pos: ejectOrigin, color: '#fef08a', ttl: 480, count: 24, speed: 7.5, size: 0.2 })
-      addFx({ kind: 'text', pos: [tgt.pos[0], tgt.pos[1] + 1.65, 0], color: '#fde047', ttl: 900, text: '💥 SMASH BALL DROP!' })
+      addFx({ kind: 'ring', pos: [...dropped.pos], color: '#fde047', ttl: 460, radius: 2.6, plane: 'vertical' })
+      addFx({ kind: 'burst', pos: [...dropped.pos], color: '#fef08a', ttl: 480, count: 24, speed: 7.5, size: 0.2 })
     }
   }
-  tgt.hitstunMs = hitstun
+  if (!appliedCc) {
+    tgt.hitstunMs = hitstun
+  }
   // 被打到：恢復空中跳躍次數、上特招次數與空中閃避（和大亂鬥一樣，被打飛後可以重新回場）
   {
     const tm = getMechanic(tgt.id)
@@ -2335,14 +3822,16 @@ function applyHit(att: FighterState, tgt: FighterState, src: HitSource, center: 
     tgt.upSpecialUsed = 0
     tgt.airDodgeUsed = false
   }
-  tgt.caged = def.id === 'desscaras.down' || ((kb.hitstunMs ?? 0) >= 650 && (kb.hitstunMs ?? 0) < 1000 && speed < 8) // 象鐘：被鐘罩住，狂按按鍵可掙脫
+  tgt.caged = !appliedCc && (def.id === 'desscaras.down' || ((kb.hitstunMs ?? 0) >= 650 && (kb.hitstunMs ?? 0) < 1000 && speed < 8)) // 象鐘：被鐘罩住，狂按按鍵可掙脫
   if (def.id === 'desscaras.down') { // 象鐘抓到人：鐘留在對方身上，直到對方被困時間結束或掙脫
     const old = bells[tgt.id]; if (old) removeFx(old.id)
     { const v0 = trb.linvel(); trb.setLinvel({ x: 0, y: Math.min(v0.y, -7), z: 0 }, true) } // 鐘壓下來：被罩住的人帶著鐘受重力往下掉
     addFx({ kind: 'summon', model: 'dingdong', pos: [tgt.pos[0], tgt.pos[1] + 0.9, 0], color: '#facc15', ttl: 1e9, size: 1.1, dir: 1 }, false)
     bells[tgt.id] = runtime.fx[runtime.fx.length - 1]
   }
-  setFsm(tgt, 'HITSTUN')
+  if (!appliedCc) {
+    setFsm(tgt, 'HITSTUN')
+  }
   tgt.flashMs = 160
   if (blackFlash) {
     store().triggerScreenFx('invert', 260, { letterbox: false, local: true, worldPos: [tgt.pos[0], tgt.pos[1]], radius: '30vmax' })
@@ -2370,6 +3859,8 @@ function applyHit(att: FighterState, tgt: FighterState, src: HitSource, center: 
           : !!latestInputs[tgt.id]?.pressed.shield
       )
       if (teched) {
+        getHabitTracker(tgt.id).techOption.record('TECH_IN_PLACE')
+        tumbleActive[tgt.id] = false
         trb.setLinvel({ x: dir[0] * 3, y: 4.2, z: 0 }, true)
         tgt.hitstunMs = 110
         tgt.invulnMs = Math.max(tgt.invulnMs, 260)
@@ -2377,6 +3868,7 @@ function applyHit(att: FighterState, tgt: FighterState, src: HitSource, center: 
         sfx('dodge')
         speed = 4.2
       } else {
+        getHabitTracker(tgt.id).techOption.record('MISSED_TECH')
         if (tgt.damage < 80) {
           const by = clamp(speed * 0.52, 7.5, 13.5)
           const bx = dir[0] * speed * 0.28
@@ -2506,14 +3998,14 @@ function ko(f: FighterState) {
   const col = CHARACTERS[f.character].color
   addFx({ kind: 'burst', pos: [ex, ey, 0], color: col, ttl: 900, count: 70, speed: 14, size: 0.35 })
   addFx({ kind: 'ring', pos: [ex, ey, 0], color: col, ttl: 650, radius: 5.5, plane: 'vertical' })
-  { // 依突破的死亡線計算「指向舞台中心」的法線方向 → 圓錐起點退到畫面邊框外側（cv.l - 4.5 / cv.r + 4.5 / cv.b - 4.5 / cv.t + 4.5），只讓光柱尖端從畫面外衝進場內
+  { // 依突破的「場地死亡線邊界（Blast Zone Bounds）」世界座標生成出局光柱並朝舞台內側法線射出，光柱長度由攝影機 Z 動態延伸貫穿畫面
     const kl = Math.hypot(kv.x, kv.y) || 1
     let nx = -kv.x / kl, ny = -kv.y / kl
     let px = ex, py = ey
-    if (p[0] < -blast.x) { nx = 1; ny = 0; px = Math.min(p[0], cv.l - 4.5) }
-    else if (p[0] > blast.x) { nx = -1; ny = 0; px = Math.max(p[0], cv.r + 4.5) }
-    else if (p[1] < blast.minY) { nx = 0; ny = 1; py = Math.min(p[1], cv.b - 4.5) }
-    else if (p[1] > blast.maxY) { nx = 0; ny = -1; py = Math.max(p[1], cv.t + 4.5) }
+    if (p[0] < -blast.x) { nx = 1; ny = 0; px = -blast.x; py = clamp(p[1], blast.minY, blast.maxY) }
+    else if (p[0] > blast.x) { nx = -1; ny = 0; px = blast.x; py = clamp(p[1], blast.minY, blast.maxY) }
+    else if (p[1] < blast.minY) { nx = 0; ny = 1; px = clamp(p[0], -blast.x, blast.x); py = blast.minY }
+    else if (p[1] > blast.maxY) { nx = 0; ny = -1; px = clamp(p[0], -blast.x, blast.x); py = blast.maxY }
     else {
       px = ex - nx * 6.5
       py = ey - ny * 6.5
@@ -2527,13 +4019,58 @@ function ko(f: FighterState) {
   rumble(f.id, 1, 400)
   if (f.skill) endSkill(f)
   releaseLedge(f)
+  resetTechController(f.id)
+  resetLedgeMeta(f.id)
+  footstoolSystem.resetFighter(f.id)
+  f.footstoolStunMs = 0
+  f.jadeShieldHp = 0
+  f.jadeShieldMs = 0
+  f.absorbMs = 0
+  f.storedCharge = 0
+  f.ccStatus = null
+  commandGrabResolver.cancelForFighter(f.id)
+  counterAndWitchTime.resetFighter(f.id)
+  chargeStorageController.resetFighter(f.id)
+  smashChargeController.resetFighter(f.id)
+  smashChargeAuraPool.releaseSlot(FIGHTER_NUM_ID[f.id] ?? 0)
+  buryAndStunController.resetFighter(f.id)
+  resetStaleQueueFor(f.id)
+  comboTracker.clearVictim(f.id)
+  getShortHopMacro(f.id).reset()
+  respawnPlatformSystem.clearFighter(FIGHTER_NUM_ID[f.id] ?? 0)
+  delete witchSlowMs[f.id]
+  delete reboundLagMs[f.id]
+  delete shieldDropLagMs[f.id]
+  delete prevMashStickQuad[f.id]
+  delete tumbleActive[f.id]
+  delete ultWhiffEndlagFrames[f.id]
+  delete floorGetupHitFired[f.id]
+  f.techState = 'NONE'
+  f.ledgeGetupState = 'NONE'
   const fs = store().fighters
-  const killerId = f.lastHitBy && f.lastHitBy !== f.id ? f.lastHitBy : nearestEnemyOf(f.id)?.id
+  f.stats.falls = (f.stats.falls ?? 0) + 1
+  const killerId = f.lastHitBy && f.lastHitBy !== f.id && !isAlly(f.id, f.lastHitBy) && (runtime.gameMs - (f.lastHitAtMs ?? -1e9)) <= 10000
+    ? f.lastHitBy
+    : null
   if (killerId && fs[killerId]) { fs[killerId].stats.kos += 1; (fs[killerId].stats.koList ??= []).push(f.character) }
   f.lastHitBy = null
+  f.lastHitAtMs = undefined
   f.comboCount = 0
   f.comboTimerMs = 0
   if (!store().killMode) f.stocks -= 1 // 擊墜競賽：命數不減，靠擊墜數決勝
+  if (f.ultReady && !f.skill?.def.requiresUlt && store().ballMode !== 'off') {
+    if (!smashBallDropManager.hasFinalSmash(f.id)) smashBallDropManager.grantFinalSmash(f.id)
+    const stNow = getStage()
+    const koBall = smashBallDropManager.onStandbyFighterKO(f.id, f.pos[0], f.pos[1], stNow.half.x, !!runtime.ball, 30)
+    if (koBall) {
+      runtime.ball = koBall
+      smashBallController.initFromBall(koBall, stNow.half.x)
+      sfx('ballDrop', 0.9, koBall.pos[0])
+      addFx({ kind: 'ring', pos: [...koBall.pos], color: '#fde047', ttl: 520, radius: 3.0, plane: 'vertical' })
+      addFx({ kind: 'burst', pos: [...koBall.pos], color: '#fef08a', ttl: 520, count: 26, speed: 8.0, size: 0.22 })
+    }
+  }
+  smashBallDropManager.consumeOrClearFinalSmash(f.id)
   f.ultReady = false
   f.ultHoldDmg = 0
   f.ultHoldMs = 0
@@ -2675,18 +4212,33 @@ function respawn(f: FighterState) {
   delete zouLast[f.id] // 伯理重生後手上先拿回預設武器
   rb.setEnabled(true)
   if (first) resetCpu(f.id)
-  rb.setTranslation({ x: rx, y: ry, z: 0 }, true)
+  const fNumId = FIGHTER_NUM_ID[f.id] ?? 0
+  let finalSpawnY = ry
+  if (!first) {
+    const rf = _respawnFighterPool[fNumId]
+    respawnPlatformSystem.spawnRespawnPlatform(rf, rx, 0, Math.max(2.8, ry - HALF))
+    finalSpawnY = rf.position.y + HALF
+    rb.setGravityScale(0, true)
+  } else {
+    respawnPlatformSystem.clearFighter(fNumId)
+    rb.setGravityScale(1, true)
+  }
+  rb.setTranslation({ x: rx, y: finalSpawnY, z: 0 }, true)
   rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
-  rb.setGravityScale(1, true)
+  f.pos = [rx, finalSpawnY, 0]
   f.alive = true
-  f.revivalMs = first ? 0 : 3000
+  f.revivalMs = first ? 0 : 4100
   f.statusKind = null
   f.statusMs = 0
   f.statusBy = null
+  f.elementAura = null
+  f.elementAuraMs = 0
+  f.elementAuraMaxMs = 0
+  f.elementReactCdMs = 0
   // 多人混戰無敵時間動態縮減（1v1 完整無敵、3 人 80%、4 人以上 60%）
   const alivePlayers = active.filter((aid) => store().fighters[aid].stocks > 0).length
   const baseRespawnInv = 2200
-  f.invulnMs = first ? 300 : (alivePlayers <= 2 ? baseRespawnInv : alivePlayers === 3 ? Math.round(baseRespawnInv * 0.8) : Math.round(baseRespawnInv * 0.6))
+  f.invulnMs = first ? 0 : (alivePlayers <= 2 ? baseRespawnInv : alivePlayers === 3 ? Math.round(baseRespawnInv * 0.8) : Math.round(baseRespawnInv * 0.6))
   f.hitstunMs = 0
   f.lastHitBy = null
   f.jumpBufferMs = 0
@@ -2695,11 +4247,41 @@ function respawn(f: FighterState) {
   f.shield = SHIELD_MAX
   f.skill = null
   releaseLedge(f)
+  resetTechController(f.id)
+  resetLedgeMeta(f.id)
+  footstoolSystem.resetFighter(f.id)
+  f.footstoolStunMs = 0
+  f.jadeShieldHp = 0
+  f.jadeShieldMs = 0
+  f.absorbMs = 0
+  f.storedCharge = 0
+  f.ccStatus = null
+  commandGrabResolver.cancelForFighter(f.id)
+  counterAndWitchTime.resetFighter(f.id)
+  chargeStorageController.resetFighter(f.id)
+  smashChargeController.resetFighter(f.id)
+  smashChargeAuraPool.releaseSlot(FIGHTER_NUM_ID[f.id] ?? 0)
+  buryAndStunController.resetFighter(f.id)
+  resetStaleQueueFor(f.id)
+  comboTracker.clearVictim(f.id)
+  getShortHopMacro(f.id).reset()
+  respawnPlatformSystem.clearFighter(FIGHTER_NUM_ID[f.id] ?? 0)
+  delete witchSlowMs[f.id]
+  delete reboundLagMs[f.id]
+  delete shieldDropLagMs[f.id]
+  delete prevMashStickQuad[f.id]
+  delete tumbleActive[f.id]
+  delete ultWhiffEndlagFrames[f.id]
+  delete floorGetupHitFired[f.id]
+  f.techState = 'NONE'
+  f.ledgeGetupState = 'NONE'
   f.ledgeCd = 0
   f.upSpecialUsed = 0
   f.airDodgeUsed = false
   f.dodgeStale = 0
   delete dodgeStale[f.id]
+  resetProjHeatFor(f.id)
+  zeroSummonMagic(f.id) // 凜太郎／薰子：重生時同學血量歸 0，之後慢慢回復
   delete landingLagMs[f.id]
   f.pos = [rx, ry, 0]
   if (initialFacing !== null) f.facing = [initialFacing, 0]
@@ -2722,36 +4304,83 @@ function updateFighter(f: FighterState, dt: number) {
   const t = rb.translation(), lv = rb.linvel()
   f.pos = [t.x, t.y, 0]
   f.vel = [lv.x, lv.y, 0]
-  const blast = getStage().blast ?? BLAST
-  if (t.x < -blast.x || t.x > blast.x || t.y < blast.minY || t.y > blast.maxY) { ko(f); return }
-  // 捕獲型大招命中後播動畫期間：未被打中的其他玩家在場上定格凍結
-  if (ultFreeze && runtime.gameMs < ultFreeze.until && f.id !== ultFreeze.caster && f.fsm !== 'HITSTUN') {
+  if (stepProjHeat(f, dt)) addFx({ kind: 'burst', pos: [t.x + (Math.random() - 0.5) * 0.6, t.y + 0.7, 0], color: '#94a3b8', ttl: 420, count: 3, speed: 1.8, size: 0.18 }, false)
+  const stgNow = getStage()
+  const blast = stgNow.blast ?? BLAST
+  const sdShrink = (store().suddenDeath || store().timeoutSD) && sdElapsedSec > 20
+    ? Math.min(Math.max(0, blast.x - (stgNow.half.x + 2.5)), (sdElapsedSec - 20) * 0.25)
+    : 0
+  if (t.x < -(blast.x - sdShrink) || t.x > (blast.x - sdShrink) || t.y < blast.minY || t.y > blast.maxY) { ko(f); return }
+  // 大招過場／長途突進奧義期間：凍結非施放者動作與位置（長途突進型在被打中後解除該目標凍結）
+  if (ultFreeze && runtime.gameMs < ultFreeze.until && f.id !== ultFreeze.caster) {
+    const shouldFreeze = ultFreeze.freezeAll
+      ? !ultFreeze.launched?.has(f.id)
+      : f.fsm !== 'HITSTUN'
+    if (shouldFreeze) {
+      const lp = ultFreeze.lockedPos?.[f.id]
+      if (lp) {
+        rb.setTranslation({ x: lp[0], y: lp[1], z: 0 }, true)
+        f.pos = [lp[0], lp[1], 0]
+      }
+      rb.setGravityScale(0, true)
+      rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
+      f.vel = [0, 0, 0]
+      return
+    }
+  }
+
+  // 非 isolated 電影感大招期間（0.08x 慢動作）：凍結輸入累計並以 fScale 縮放速度與計時器
+  const fScale = ultTimelineClock.getFighterTimeScale(f.id, performance.now(), false)
+  if (fScale < 0.999) {
+    let sv = slowMoSavedVel[f.id]
+    if (!sv) {
+      sv = { x: lv.x, y: lv.y }
+      slowMoSavedVel[f.id] = sv
+    }
+    if (!f.grounded) sv.y -= 28 * dt * fScale
     rb.setGravityScale(0, true)
-    rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
+    rb.setLinvel({ x: sv.x * fScale, y: sv.y * fScale, z: 0 }, true)
+    f.vel = [sv.x * fScale, sv.y * fScale, 0]
+    const sdt = dt * fScale
+    const sdtMs = dtMs * fScale
+    f.stateMs += sdtMs
+    f.invulnMs = Math.max(0, f.invulnMs - sdtMs)
+    if (f.hitstunMs > 0) f.hitstunMs = Math.max(0, f.hitstunMs - sdtMs)
+    if ((f.statusMs ?? 0) > 0) f.statusMs = Math.max(0, (f.statusMs ?? 0) - sdtMs)
+    if (f.skill) f.skill.phaseMs += sdtMs
+    for (const k in f.cooldowns) f.cooldowns[k] = Math.max(0, f.cooldowns[k] - sdtMs)
+    void sdt
     return
+  } else {
+    const sv = slowMoSavedVel[f.id]
+    if (sv) {
+      rb.setLinvel({ x: sv.x, y: sv.y, z: 0 }, true)
+      rb.setGravityScale(heavy[f.id] ? HEAVY_GRAVITY : 1, true)
+      f.vel = [sv.x, sv.y, 0]
+      delete slowMoSavedVel[f.id]
+    }
   }
 
   f.stateMs += dtMs
   f.invulnMs = Math.max(0, f.invulnMs - dtMs)
-  if (f.skill?.def.requiresUlt && !(f.skill.def.ultStyle === 'catch' && f.skill.phase === 'startup')) f.invulnMs = Math.max(f.invulnMs, 250) // 大招演出期間施放者無敵（捕獲型起手可被打斷）
-  // 大招待機狀態倒數（Timeout Decay —— 防無限龜縮拖台錢）：最長持有 18 秒，最後 3 秒光環加速閃爍並發出低沉警報音，超時未放則能量自動消散（不重新掉球）
+  if (f.skill?.def.requiresUlt) f.invulnMs = Math.max(f.invulnMs, 250) // 大招演出期間施放者全程無敵，避免誤觸中斷導致大招蒸發
+  // 大招待機狀態倒數（SmashBallDropAndStandbyManager：最長持有 20 秒，最後 4 秒光環閃爍加速並發出警報音）
   if (f.ultReady && !f.skill?.def.requiresUlt) {
-    if (f.ultHoldMs == null || f.ultHoldMs <= 0) f.ultHoldMs = ULT_MAX_HOLD_MS
-    const prevHoldMs = f.ultHoldMs
-    f.ultHoldMs = Math.max(0, prevHoldMs - dtMs)
-    if (f.ultHoldMs > 0 && f.ultHoldMs <= 3000) {
+    if (!smashBallDropManager.hasFinalSmash(f.id)) smashBallDropManager.grantFinalSmash(f.id)
+    const stSafe = getStage()
+    if (Math.abs(f.pos[0]) <= stSafe.half.x - 0.5 && f.pos[1] >= 0) {
+      smashBallDropManager.recordSafeStagePos(f.id, f.pos[0], f.pos[1])
+    }
+    const prevHoldMs = f.ultHoldMs ?? 20000
+    f.ultHoldMs = smashBallDropManager.getRemainingMs(f.id)
+    if (f.ultHoldMs > 0 && f.ultHoldMs <= 4000) {
       if (Math.floor(prevHoldMs / 450) !== Math.floor(f.ultHoldMs / 450)) {
         sfx('ultExpireWarn', 0.6, f.pos[0])
       }
-    } else if (f.ultHoldMs <= 0) {
-      f.ultReady = false
-      f.ultHoldDmg = 0
-      f.ultHoldMs = 0
-      addFx({ kind: 'ring', pos: [f.pos[0], f.pos[1] + 0.5, 0], color: '#94a3b8', ttl: 420, radius: 1.9, plane: 'vertical' })
-      addFx({ kind: 'burst', pos: [f.pos[0], f.pos[1] + 0.5, 0], color: '#cbd5e1', ttl: 400, count: 14, speed: 4.5, size: 0.14 })
     }
   }
   f.reflectMs = Math.max(0, (f.reflectMs ?? 0) - dtMs)
+  f.absorbMs = Math.max(0, (f.absorbMs ?? 0) - dtMs)
   f.flashMs = Math.max(0, f.flashMs - dtMs)
   f.comboBufferMs = Math.max(0, f.comboBufferMs - dtMs)
   f.comboTimerMs = Math.max(0, f.comboTimerMs - dtMs)
@@ -2770,17 +4399,30 @@ function updateFighter(f: FighterState, dt: number) {
   const maxJumps = MAX_JUMPS + extraJumps
   if (f.grounded) {
     if (!wasGrounded && f.skill && f.skill.slot === 'attack' && f.skill.scratch._airStart && !f.skill.def.requiresUlt) {
-      // 落地硬直（Landing Lag）：空中出招未收招前著地，取消攻擊並鎖定短暫落地緩衝（重招較長、輕招極短方便空前壓盾）
-      const sd = f.skill.def
+      // 落地硬直與 Auto-Cancel 視窗：落回早幀／收招尾幀觸發 4 幀輕巧落地，否則套用完整空中落地硬直
+      const skAir = f.skill
+      const sd = skAir.def
       const heavyAir = sd.damage >= 12 || (sd.knockback.base + sd.knockback.scaling) >= 22
       const lightAir = sd.startupMs + sd.activeMs <= 260
-      const lag = heavyAir ? 210 : lightAir ? 100 : 150
+      const baseLagMs = sd.landingLagMs ?? (heavyAir ? 210 : lightAir ? 100 : 150)
+      const autoCancelMs = sd.autoCancelAfterMs ?? Math.max(sd.startupMs + sd.activeMs + 34, sd.startupMs + sd.activeMs + sd.recoveryMs - 140)
+      const msPerFrame = 1000 / 60
+      _cancelMoveState.moveId = skAir.scratch._jabStep ?? sd.id
+      _cancelMoveState.currentFrame = Math.floor((skAir.scratch._totalElapsedMs ?? skAir.phaseMs) / msPerFrame)
+      _cancelMoveState.totalFrames = Math.max(1, Math.round((sd.startupMs + sd.activeMs + sd.recoveryMs) / msPerFrame))
+      _cancelMoveState.hasConnectedHit = skAir.hitSet.size > 0
+      _cancelMoveState.hasConnectedShield = Boolean(skAir.scratch._shieldHit)
+      _cancelMoveState.allowHitCancel = Boolean(sd.allowHitCancel)
+      _cancelMoveState.autoCancelAfterFrame = Math.max(4, Math.round(autoCancelMs / msPerFrame))
+      _cancelMoveState.landingLagFrames = Math.max(4, Math.round(baseLagMs / msPerFrame))
+      const resolvedLagFrames = moveCancelController.resolveAerialLandingLag(_cancelMoveState, 4)
+      const lag = Math.round(resolvedLagFrames * msPerFrame)
       endSkill(f)
       landingLagMs[f.id] = lag
       setFsm(f, 'ATTACK_RECOVERY')
       rb.setLinvel({ x: lv.x * 0.45, y: 0, z: 0 }, true)
       sfx('land', 0.45)
-      addFx({ kind: 'burst', pos: [t.x, t.y - 0.5, 0], color: '#e2e8f0', ttl: 200, count: 5, speed: 2.5, size: 0.1 })
+      addFx({ kind: 'burst', pos: [t.x, t.y - 0.5, 0], color: resolvedLagFrames <= 4 ? '#38bdf8' : '#e2e8f0', ttl: 200, count: 5, speed: 2.5, size: 0.1 })
     } else if (!wasGrounded && f.vel[1] < -1.5) sfx('land', Math.min(1, Math.abs(f.vel[1]) / 20))
     f.jumpsLeft = maxJumps; f.airDodgeUsed = false; f.upSpecialUsed = 0
     f.coyoteMs = 110 // 土狼時間：剛離開平台邊緣的一瞬間仍視為接地起跳
@@ -2815,6 +4457,13 @@ function updateFighter(f: FighterState, dt: number) {
     if (!isAlly(z.owner, f.id) && Math.abs(t.x - z.pos[0]) < z.radius && Math.abs(t.y - z.pos[1]) < 3) f.slowFactor = Math.min(f.slowFactor, z.slowFactor)
   }
   if ((tortleSlow[f.id] ?? 0) > 0) { f.slowFactor = Math.min(f.slowFactor, 0.3); tortleSlow[f.id]! -= dtMs } // 被籠龜罩到：緩速
+  if ((witchSlowMs[f.id] ?? 0) > 0) {
+    witchSlowMs[f.id] = Math.max(0, witchSlowMs[f.id]! - dtMs)
+    f.slowFactor = Math.min(f.slowFactor, 0.32)
+    if (Math.random() < dt * 3.5) {
+      addFx({ kind: 'burst', pos: [t.x, t.y + 0.3, 0], color: '#c084fc', ttl: 240, count: 3, speed: 2.2, size: 0.1 }, false)
+    }
+  }
 
   const ns = useNetStore.getState()
   let inp: InputFrame
@@ -2840,8 +4489,147 @@ function updateFighter(f: FighterState, dt: number) {
   }
   latestInputs[f.id] = inp
   if (store().phase !== 'playing') return
+  if (!f.grounded && inp.pressed.jump) footstoolSystem.onJumpPressedInAir(f.id)
   updateDodgeStale(f, dt)
   unstick(f)
+
+  // 懸崖與受身系統更新（LedgeSystem & TechAndJabLockController）
+  const lMetaTick = getLedgeMeta(f.id)
+  lMetaTick.trumpLockMs = Math.max(0, lMetaTick.trumpLockMs - dtMs)
+  if (lMetaTick.getupRemainingMs > 0) {
+    lMetaTick.getupRemainingMs = Math.max(0, lMetaTick.getupRemainingMs - dtMs)
+    if (lMetaTick.getupRemainingMs <= 0 && f.fsm !== 'LEDGE') {
+      lMetaTick.getupState = 'NONE'
+    }
+  }
+  f.ledgeGetupState = f.fsm === 'LEDGE' ? 'LEDGE_HANG' : lMetaTick.getupState
+  if (f.grounded && f.fsm !== 'LEDGE') {
+    resetLedgeRegrabOnGroundOrHit(f.id)
+    footstoolSystem.onFighterGroundedOrLedgeGrab(f.id)
+  } else if (!f.grounded && f.fsm !== 'LEDGE') {
+    lMetaTick.airborneFrames += dt * 60
+  }
+
+  const techCtrl = getTechController(f.id)
+  if (f.fsm === 'HITSTUN' && tumbleActive[f.id] && inp.pressed.shield) {
+    techCtrl.onShieldOrDodgePressed(true)
+  }
+  if (!wasGrounded && f.grounded && f.fsm === 'HITSTUN' && tumbleActive[f.id] && !pins[f.id] && !bells[f.id] && !f.caged && lv.y <= 2.5) {
+    _techVel.x = lv.x
+    _techVel.y = lv.y
+    const handled = techCtrl.onSurfaceImpactDuringTumble(f.pos[0], _techVel, {
+      impactNormalX: 0,
+      impactNormalY: 1,
+      impactSpeed: Math.abs(lv.y) + Math.abs(lv.x) * 0.2,
+      stickInputX: inp.moveX,
+      stageCenterX: 0,
+      habitTracker: getHabitTracker(f.id),
+    })
+    if (handled) {
+      f.hitstunMs = 0
+      tumbleActive[f.id] = false
+      floorGetupHitFired[f.id] = false
+      f.techState = techCtrl.currentState
+      setFsm(f, 'IDLE')
+      rb.setGravityScale(1, true)
+      rb.setLinvel({ x: _techVel.x, y: _techVel.y, z: 0 }, true)
+      if (techCtrl.currentState === 'MISSED_TECH_BOUNCE') {
+        addFx({ kind: 'burst', pos: [f.pos[0], f.pos[1] - 0.45, 0], color: '#cbd5e1', ttl: 280, count: 12, speed: 4.5, size: 0.14 })
+        runtime.shake = Math.max(runtime.shake, 0.22)
+        sfx('land', 0.9)
+      } else {
+        f.invulnMs = Math.max(f.invulnMs, techCtrl.intangibilityMs)
+        addFx({ kind: 'ring', pos: [f.pos[0], f.pos[1] - 0.45, 0], color: '#67e8f9', ttl: 300, radius: 1.6 })
+        addFx({ kind: 'burst', pos: [f.pos[0], f.pos[1] - 0.35, 0], color: '#e0f2fe', ttl: 260, count: 10, speed: 5, size: 0.12 })
+        sfx('dodge')
+      }
+    }
+  }
+  _techVel.x = lv.x
+  _techVel.y = lv.y
+  techCtrl.update(dt, _techVel, inp.moveX, inp.pressed.attack)
+  if (techCtrl.currentState !== 'NONE') {
+    f.techState = techCtrl.currentState
+    if (techCtrl.isIntangible) f.invulnMs = Math.max(f.invulnMs, techCtrl.intangibilityMs)
+    const isTechRoll =
+      techCtrl.currentState === 'TECH_ROLL_LEFT' ||
+      techCtrl.currentState === 'TECH_ROLL_RIGHT' ||
+      techCtrl.currentState === 'FLOOR_GETUP_ROLL'
+    const stg = getStage()
+    if (isTechRoll && !stg.walkOff && t.y >= -0.25 && t.y <= 1.25 && !hasGround(stg, t.x + _techVel.x * dt * 2.5)) {
+      _techVel.x = 0
+    }
+    if (isTechRoll && Math.abs(_techVel.x) > 0.5) {
+      f.facing = [Math.sign(_techVel.x), 0]
+    }
+    const keepVertical =
+      techCtrl.currentState === 'MISSED_TECH_BOUNCE' ||
+      techCtrl.currentState === 'JAB_LOCKED' ||
+      techCtrl.currentState === 'PRONE_IDLE'
+    rb.setLinvel({ x: _techVel.x, y: (keepVertical || !f.grounded) ? lv.y : 0, z: 0 }, true)
+    if (techCtrl.currentState === 'FLOOR_GETUP_ATTACK' && techCtrl.stateElapsedFrames >= 6 && !floorGetupHitFired[f.id]) {
+      floorGetupHitFired[f.id] = true
+      addFx({ kind: 'ring', pos: [f.pos[0], f.pos[1] - 0.1, 0], color: '#ffffff', ttl: 240, radius: 1.75 })
+      const hitSet = new Set<string>()
+      const src: HitSource = { def: FLOOR_GETUP_DEF, hitSet, kbMult: 1, dmgMult: 1 }
+      for (const oid of queryBall([f.pos[0], f.pos[1], 0], 1.65)) {
+        if (oid === f.id || isAlly(f.id, oid)) continue
+        const ot = store().fighters[oid]
+        if (ot?.alive) queueHit(f, ot, src, [f.pos[0], f.pos[1], 0], 'melee')
+      }
+      sfx('swing', 0.7)
+    }
+    return
+  } else {
+    f.techState = 'NONE'
+    floorGetupHitFired[f.id] = false
+  }
+
+  // 踏頭硬直與踏頭受身（Footstool Stun & Footstool Tech）
+  {
+    const fsMeta = footstoolSystem.getMeta(f.id)
+    f.footstoolStunMs = fsMeta.footstoolStunRemainingFrames * (1000 / 60)
+    if (fsMeta.footstoolStunRemainingFrames > 0) {
+      if (fsMeta.airborneFootstooled && inp.pressed.shield) {
+        techCtrl.onShieldOrDodgePressed(true)
+      }
+      if (!wasGrounded && f.grounded && fsMeta.airborneFootstooled && !pins[f.id] && !bells[f.id] && lv.y <= 2.5) {
+        _techVel.x = lv.x
+        _techVel.y = lv.y
+        const handled = techCtrl.onSurfaceImpactDuringTumble(f.pos[0], _techVel, {
+          impactNormalX: 0,
+          impactNormalY: 1,
+          impactSpeed: Math.max(8.5, Math.abs(lv.y) + Math.abs(lv.x) * 0.2),
+          stickInputX: inp.moveX,
+          stageCenterX: 0,
+          habitTracker: getHabitTracker(f.id),
+        })
+        if (handled) {
+          footstoolSystem.clearStun(f.id)
+          f.footstoolStunMs = 0
+          floorGetupHitFired[f.id] = false
+          const landedTech = techCtrl.currentState as NonNullable<FighterState['techState']>
+          f.techState = landedTech
+          setFsm(f, 'IDLE')
+          rb.setGravityScale(1, true)
+          rb.setLinvel({ x: _techVel.x, y: _techVel.y, z: 0 }, true)
+          if (landedTech === 'MISSED_TECH_BOUNCE') {
+            addFx({ kind: 'burst', pos: [f.pos[0], f.pos[1] - 0.45, 0], color: '#cbd5e1', ttl: 280, count: 12, speed: 4.5, size: 0.14 })
+            runtime.shake = Math.max(runtime.shake, 0.22)
+            sfx('land', 0.9)
+          } else {
+            f.invulnMs = Math.max(f.invulnMs, techCtrl.intangibilityMs)
+            addFx({ kind: 'ring', pos: [f.pos[0], f.pos[1] - 0.45, 0], color: '#67e8f9', ttl: 300, radius: 1.6 })
+            addFx({ kind: 'burst', pos: [f.pos[0], f.pos[1] - 0.35, 0], color: '#e0f2fe', ttl: 260, count: 10, speed: 5, size: 0.12 })
+            sfx('dodge')
+          }
+          return
+        }
+      }
+      rb.setLinvel({ x: f.grounded ? lv.x * 0.78 : lv.x * 0.99, y: lv.y, z: 0 }, true)
+      return
+    }
+  }
 
   // 座村清市・飛宗「雀/鴉」覺醒飛行：長出烏鴉翅膀可在空中自由振翅飛翔與滑翔
   if (samuraFlight && !f.grounded && f.fsm !== 'HITSTUN' && !f.skill) {
@@ -2909,20 +4697,65 @@ function updateFighter(f: FighterState, dt: number) {
     }
   } else { pearRamp[f.id] = 0; pearVx[f.id] = 0 }
 
-  // 復活暫時懸浮小平台：開始移動／跳躍／出招就立刻消失，否則最多停留 3 秒（維持不穿模的安全高度 hoverY）
-  if ((f.revivalMs ?? 0) > 0) {
-    const moved = Math.abs(inp.moveX) > 0.25 || inp.moveY < -0.5 || inp.pressed.jump || inp.pressed.attack || inp.pressed.skill1 || inp.pressed.skill2 || inp.pressed.grab
-    if (moved) {
-      f.revivalMs = 0
-    } else {
-      f.revivalMs = Math.max(0, (f.revivalMs ?? 0) - dtMs)
-      const hoverY = t.y
-      rb.setTranslation({ x: t.x, y: hoverY, z: 0 }, true)
+  // 發光復活圓盤（Angel Platform）四階段狀態機：降落鎖定 36f -> 懸停最多 3.5s -> 任意操作離台並賦予 1.83s 殘留無敵 -> 14f 縮小消散
+  const rNumId = FIGHTER_NUM_ID[f.id] ?? 0
+  if (respawnPlatformSystem.isFighterOnPlatform(rNumId)) {
+    const rf = _respawnFighterPool[rNumId]
+    rf.position.set(t.x, t.y - HALF, 0)
+    rf.velocity.set(lv.x, lv.y)
+    rf.isGrounded = true
+    rf.isOnRespawnPlatform = true
+    rf.hasAnyActionInput =
+      Math.abs(inp.moveX) > 0.25 ||
+      inp.moveY < -0.5 ||
+      inp.pressed.jump ||
+      inp.pressed.attack ||
+      inp.pressed.skill1 ||
+      inp.pressed.skill2 ||
+      inp.pressed.shield ||
+      inp.pressed.grab
+    respawnPlatformSystem.updateFighterSlot(rNumId, dt, rf)
+    if (rf.isOnRespawnPlatform) {
+      const nextY = rf.position.y + HALF
+      rb.setGravityScale(0, true)
+      rb.setTranslation({ x: rf.position.x, y: nextY, z: 0 }, true)
       rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
-      f.pos = [t.x, hoverY, 0]
+      f.pos = [rf.position.x, nextY, 0]
       f.grounded = true
       f.jumpsLeft = maxJumps
+      f.revivalMs = Math.max(120, f.revivalMs ?? 120)
+      f.invulnMs = Math.max(f.invulnMs, 200)
       return
+    }
+    // 主動離台或 3.5s 超時：恢復重力並套用 110 幀（~1.83 秒）離台殘留無敵時間
+    rb.setGravityScale(1, true)
+    f.revivalMs = 0
+    f.grounded = false
+    f.invulnMs = Math.max(f.invulnMs, Math.round(rf.invincibleFramesRemaining * (1000 / 60)))
+  } else if ((f.revivalMs ?? 0) > 0) {
+    f.revivalMs = 0
+  }
+
+  if ((f.jadeShieldMs ?? 0) > 0) {
+    f.jadeShieldMs = Math.max(0, (f.jadeShieldMs ?? 0) - dtMs)
+    if (f.jadeShieldMs <= 0) {
+      f.jadeShieldMs = 0
+      f.jadeShieldHp = 0
+    }
+  }
+
+  // 7 元素附著倒數與元素光輝微粒子
+  if ((f.elementReactCdMs ?? 0) > 0) {
+    f.elementReactCdMs = Math.max(0, (f.elementReactCdMs ?? 0) - dtMs)
+  }
+  if (f.elementAura && (f.elementAuraMs ?? 0) > 0) {
+    f.elementAuraMs = Math.max(0, (f.elementAuraMs ?? 0) - dtMs)
+    if (Math.random() < dt * 2.5) {
+      addFx({ kind: 'burst', pos: [t.x, t.y + 0.15, 0], color: ELEMENT_INFO[f.elementAura].color, ttl: 260, count: 2, speed: 1.8, size: 0.09 }, false)
+    }
+    if (f.elementAuraMs <= 0) {
+      f.elementAura = null
+      f.elementAuraMaxMs = 0
     }
   }
 
@@ -2936,6 +4769,8 @@ function updateFighter(f: FighterState, dt: number) {
         addFx({ kind: 'burst', pos: [t.x, t.y, 0], color: STATUS_COLOR[f.statusKind], ttl: 240, count: 3, speed: 2.2, size: 0.1 })
       }
     } else if (f.statusKind === 'freeze') {
+      const wantG = heavy[f.id] ? HEAVY_GRAVITY : 1
+      if (Math.abs(rb.gravityScale() - wantG) > 0.01) rb.setGravityScale(wantG, true)
       rb.setLinvel({ x: lv.x * 0.86, y: Math.min(0, lv.y), z: 0 }, true)
       if (f.statusMs <= 0) f.statusKind = null
       return
@@ -2952,6 +4787,76 @@ function updateFighter(f: FighterState, dt: number) {
   // 跳躍輸入緩衝（150ms）：避免跑步換手、剛結束硬直或起跳前一刻按跳沒反應
   f.jumpBufferMs = Math.max(0, (f.jumpBufferMs ?? 0) - dtMs)
   if (inp.pressed.jump) f.jumpBufferMs = 150
+
+  // 指令投被抓取固定中：完全交給 CommandGrabResolver 控制座標，禁止掙脫
+  if (commandGrabResolver.isVictimCommandGrabbed(f.id)) {
+    rb.setGravityScale(0, true)
+    rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
+    return
+  }
+
+  // 彈刀硬直（Rebound Lag）與放盾硬直（Shield Drop Lag）
+  if ((reboundLagMs[f.id] ?? 0) > 0) {
+    reboundLagMs[f.id] = Math.max(0, reboundLagMs[f.id]! - dtMs)
+    rb.setLinvel({ x: lv.x * 0.78, y: lv.y, z: 0 }, true)
+    if (reboundLagMs[f.id]! <= 0) {
+      delete reboundLagMs[f.id]
+      setFsm(f, f.grounded ? 'IDLE' : 'JUMP')
+    }
+    return
+  }
+  if ((shieldDropLagMs[f.id] ?? 0) > 0) {
+    shieldDropLagMs[f.id] = Math.max(0, shieldDropLagMs[f.id]! - dtMs)
+    rb.setLinvel({ x: lv.x * 0.78, y: lv.y, z: 0 }, true)
+    if (shieldDropLagMs[f.id]! <= 0) {
+      delete shieldDropLagMs[f.id]
+    } else {
+      return
+    }
+  }
+
+  // 埋地／麻痺／睡眠異常控制鎖定 ＋ 連打／轉搖桿掙脫（Mashing）
+  const activeCc = buryAndStunController.getStatusType(f.id)
+  f.ccStatus = activeCc === 'NONE' ? null : activeCc
+  if (activeCc !== 'NONE') {
+    const wantG = heavy[f.id] ? HEAVY_GRAVITY : 1
+    if (Math.abs(rb.gravityScale() - wantG) > 0.01) rb.setGravityScale(wantG, true)
+    rb.setLinvel({ x: lv.x * 0.65, y: f.grounded ? 0 : Math.min(0, lv.y), z: 0 }, true)
+    const quad = (Math.abs(inp.moveX) > 0.35 || Math.abs(inp.moveY) > 0.35)
+      ? ((inp.moveX > 0.35 ? 1 : inp.moveX < -0.35 ? 2 : 0) + (inp.moveY > 0.35 ? 4 : inp.moveY < -0.35 ? 8 : 0))
+      : 0
+    const stickFlips = quad !== 0 && prevMashStickQuad[f.id] !== quad
+    prevMashStickQuad[f.id] = quad
+    const btnMash = inp.pressed.jump || inp.pressed.attack || inp.pressed.skill1 || inp.pressed.skill2 || inp.pressed.shield || inp.pressed.grab
+    if (btnMash || stickFlips) {
+      buryAndStunController.registerMashInput(f.id, 5.0)
+      addFx({
+        kind: 'burst',
+        pos: [t.x, t.y + 0.1, 0],
+        color: activeCc === 'BURY' ? '#d6d3d1' : activeCc === 'STUN_PARALYZE' ? '#fde047' : '#e9d5ff',
+        ttl: 180,
+        count: 4,
+        speed: 3.5,
+        size: 0.11,
+      })
+    }
+    return
+  }
+
+  // 大招揮空硬直懲罰（Whiff Recovery）：禁止舉盾、閃避、攻擊或跳躍，保留對手明確反擊窗口
+  if ((ultWhiffEndlagFrames[f.id] ?? 0) > 0) {
+    const curV = rb.linvel()
+    _whiffAdapter.whiffEndlagRemainingFrames = ultWhiffEndlagFrames[f.id]!
+    const stillLocked = ultimateWhiffHandler.stepWhiffEndlag(_whiffAdapter, dt)
+    ultWhiffEndlagFrames[f.id] = _whiffAdapter.whiffEndlagRemainingFrames
+    rb.setLinvel({ x: curV.x * 0.82, y: curV.y, z: 0 }, true)
+    if (stillLocked) {
+      setFsm(f, 'ATTACK_RECOVERY')
+      return
+    }
+    delete ultWhiffEndlagFrames[f.id]
+    setFsm(f, f.grounded ? 'IDLE' : 'JUMP')
+  }
 
   // 落地硬直（Landing Lag）：鎖定移動／防禦／出招直到落地緩衝結束（保留跳躍緩衝）
   if ((landingLagMs[f.id] ?? 0) > 0) {
@@ -2979,7 +4884,17 @@ function updateFighter(f: FighterState, dt: number) {
       delete pins[f.id]
       f.hitstunMs = 0
       f.caged = false
+      rb.setGravityScale(heavy[f.id] ? HEAVY_GRAVITY : 1, true)
       addFx({ kind: 'burst', pos: [pin.x, pin.y, 0], color: '#ffffff', ttl: 360, count: 14, speed: 6, size: 0.16 })
+    }
+    const isActivelyHeld =
+      (heldBySkillFrame[f.id] ?? -999) >= simTickFrame - 1 ||
+      commandGrabResolver.isVictimCommandGrabbed(f.id) ||
+      !!(ultFreeze && runtime.gameMs < ultFreeze.until && ultFreeze.lockedPos?.[f.id])
+    if (!isActivelyHeld) {
+      const wantG = heavy[f.id] ? HEAVY_GRAVITY : 1
+      if (Math.abs(rb.gravityScale() - wantG) > 0.01) rb.setGravityScale(wantG, true)
+      if (!f.grounded && rb.isSleeping()) rb.wakeUp()
     }
     f.hitstunMs -= dtMs
     if (f.caged) {
@@ -3006,22 +4921,78 @@ function updateFighter(f: FighterState, dt: number) {
       }
     }
     if (f.hitstunMs <= 0) {
+      tumbleActive[f.id] = false
+      if (!f.grounded) airDisadvWatchUntil[f.id] = runtime.gameMs + 350
       rb.setGravityScale(1, true)
       setFsm(f, f.grounded ? 'IDLE' : 'JUMP')
     }
     return
   }
   if (f.fsm === 'DODGE') { updateDodge(f, dt); return }
+  const tryExecuteGrab = () => {
+    if ((grabReadyAt[f.id] ?? 0) > runtime.gameMs) return false
+    if (runtime.gameMs <= (shieldEscWatchUntil[f.id] ?? 0)) {
+      shieldEscWatchUntil[f.id] = 0
+      getHabitTracker(f.id).shieldEscape.record('ATTACK_OOS')
+    }
+    grabReadyAt[f.id] = runtime.gameMs + GRAB_CD_MISS
+    const grabCenter: Vec3 = [t.x + f.facing[0] * 1.15, t.y + 0.1, 0]
+    addFx({ kind: 'ring', pos: grabCenter, color: PLAYER_COLORS[f.id], ttl: 180, radius: 0.95, plane: 'vertical' })
+    const hitIds = queryBall(grabCenter, 1.35).filter((id) => id !== f.id && store().fighters[id]?.alive)
+    if (hitIds.length === 0) return false
+    const tgt = store().fighters[hitIds[0]]
+    // 普通抓投一樣穿透當身反擊架勢
+    if (counters[tgt.id]) {
+      delete counters[tgt.id]
+      counterAndWitchTime.endStance(tgt.id)
+    }
+    if (tgt.skill) endSkill(tgt)
+    setFsm(tgt, 'HITSTUN')
+    tgt.hitstunMs = 1200
+    grabHold[f.id] = { target: tgt.id, ms: 1200, graceMs: 220 }
+    grabReadyAt[f.id] = runtime.gameMs + GRAB_CD_HIT
+    sfx('grab')
+    addFx({ kind: 'ring', pos: [tgt.pos[0], tgt.pos[1] + 0.2, 0], color: '#fde047', ttl: 260, radius: 1.3 })
+    return true
+  }
   if (f.fsm === 'SHIELD') {
+    if (!heavy[f.id] && rb.gravityScale() === 0) rb.setGravityScale(1, true)
     const stunned = (shieldStunUntil[f.id] ?? 0) > runtime.gameMs
-    if (!stunned && (inp.pressed.jump || (f.jumpBufferMs ?? 0) > 0) && f.jumpsLeft > 0) { // 防禦中按跳躍：直接跳出
-      f.jumpsLeft--
-      f.jumpBufferMs = 0
-      f.coyoteMs = 0
-      sfx('jump', 0)
-      rb.setLinvel({ x: lv.x, y: JUMP_VEL, z: 0 }, true)
-      setFsm(f, 'JUMP')
-      return
+    if (!stunned) {
+      const upSmashTriggered = ((inp.pressed.attack && inp.held.skill1) || (inp.pressed.skill1 && inp.held.attack)) && inp.moveY >= 0.55
+      const oosAction = oosAndGetupResolver.evaluateSpecialCancel({
+        isShielding: true,
+        shieldstunRemainingMs: 0,
+        isHangingOnLedge: false,
+        isProneOnFloor: false,
+        jumpJustPressed: (inp.pressed.jump || (f.jumpBufferMs ?? 0) > 0) && f.jumpsLeft > 0,
+        attackJustPressed: inp.pressed.attack,
+        specialJustPressed: inp.pressed.skill1,
+        grabJustPressed: inp.pressed.grab,
+        stickY: inp.moveY,
+        upSmashInputTriggered: upSmashTriggered,
+      })
+      if (oosAction === 'OOS_UP_SMASH') {
+        setFsm(f, 'IDLE')
+        if (tryStartSkill(f, 'smash', { ...inp, moveY: 1 })) return
+      } else if (oosAction === 'OOS_UP_SPECIAL') {
+        setFsm(f, 'IDLE')
+        if (tryStartSkill(f, 'skill1', { ...inp, moveY: 1 })) return
+      } else if (oosAction === 'OOS_JUMP_SQUAT') {
+        if (runtime.gameMs <= (shieldEscWatchUntil[f.id] ?? 0)) {
+          shieldEscWatchUntil[f.id] = 0
+          getHabitTracker(f.id).shieldEscape.record('JUMP_OOS')
+        }
+        f.jumpsLeft--
+        f.jumpBufferMs = 0
+        f.coyoteMs = 0
+        sfx('jump', 0)
+        rb.setLinvel({ x: lv.x, y: JUMP_VEL, z: 0 }, true)
+        setFsm(f, 'JUMP')
+        return
+      } else if (oosAction === 'OOS_SHIELD_GRAB') {
+        if (tryExecuteGrab()) return
+      }
     }
     if (f.grounded && !stunned) {
       if (Math.abs(inp.moveX) > 0.5) { startDodge(f, 'roll', Math.sign(inp.moveX), 0); return }
@@ -3029,9 +5000,13 @@ function updateFighter(f: FighterState, dt: number) {
     }
     f.shield -= 14 * dt
     rb.setLinvel({ x: lv.x * 0.7, y: lv.y, z: 0 }, true)
-    if (!stunned && (!inp.held.shield || !f.grounded)) setFsm(f, f.grounded ? 'IDLE' : 'JUMP')
-    else if (f.shield <= 0) {
-      f.shield = 0; f.hitstunMs = 1500; setFsm(f, 'HITSTUN'); sfx('shieldBreak')
+    if (!stunned && (!inp.held.shield || !f.grounded)) {
+      if (f.grounded) shieldDropLagMs[f.id] = 110
+      setFsm(f, f.grounded ? 'IDLE' : 'JUMP')
+    } else if (f.shield <= 0) {
+      f.shield = 0; f.hitstunMs = 1500
+      rb.setGravityScale(heavy[f.id] ? HEAVY_GRAVITY : 1, true)
+      setFsm(f, 'HITSTUN'); sfx('shieldBreak')
       triggerZoom('shieldBreak', f)
     }
     return
@@ -3045,6 +5020,7 @@ function updateFighter(f: FighterState, dt: number) {
         rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
         return
       }
+      rb.setGravityScale(1, true)
       delete grabHold[holderId as FighterId]
     }
   }
@@ -3086,10 +5062,45 @@ function updateFighter(f: FighterState, dt: number) {
     }
   }
   if (f.fsm === 'LEDGE') { updateLedge(f, dt, inp); return }
+  {
+    const h = s1Hold[f.id]
+    if (
+      h && !h.used && h.ms >= S1_HOLD_MS &&
+      f.skill && f.skill.slot === 'skill1' && !f.skill.def.requiresUlt && !f.skill.def.charge &&
+      canUseHoldSkill2(f)
+    ) {
+      h.used = true
+      endSkill(f)
+      if (tryStartSkill(f, 'skill2', inp)) return
+    }
+  }
   if (isAttackState(f.fsm)) { updateSkill(f, dt, inp); return }
 
   // ---- 自由狀態 IDLE / RUN / JUMP
+  if (!heavy[f.id] && rb.gravityScale() === 0) rb.setGravityScale(1, true)
   f.shield = Math.min(SHIELD_MAX, f.shield + 10 * dt)
+  const sfBuf = superFreezeBuf[f.id]
+  if (sfBuf) {
+    sfBuf.dodgeMs = Math.max(0, sfBuf.dodgeMs - dtMs)
+    sfBuf.jumpMs = Math.max(0, sfBuf.jumpMs - dtMs)
+    if (sfBuf.dodgeMs > 0) {
+      const mx = Math.abs(inp.moveX) > 0.3 ? inp.moveX : sfBuf.moveX
+      const my = Math.abs(inp.moveY) > 0.3 ? inp.moveY : sfBuf.moveY
+      sfBuf.dodgeMs = 0
+      if (f.grounded) {
+        if (Math.abs(mx) > 0.5) { startDodge(f, 'roll', Math.sign(mx), 0); return }
+        startDodge(f, 'spot', 0, 0); return
+      } else if (!f.airDodgeUsed && getLedgeMeta(f.id).trumpLockMs <= 0) {
+        const m = Math.hypot(mx, Math.abs(my) > 0.5 ? my : 0)
+        startDodge(f, 'air', m > 0.4 ? mx / Math.max(1, m) : 0, m > 0.4 ? (Math.abs(my) > 0.5 ? Math.sign(my) : 0) : 0)
+        return
+      }
+    }
+    if (sfBuf.jumpMs > 0) {
+      f.jumpBufferMs = Math.max(f.jumpBufferMs ?? 0, sfBuf.jumpMs)
+      sfBuf.jumpMs = 0
+    }
+  }
   if (f.grounded && inp.pressed.shield) {
     if (Math.abs(inp.moveX) > 0.5) { startDodge(f, 'roll', Math.sign(inp.moveX), 0); return }
     if (inp.moveY < -0.5) { startDodge(f, 'spot', 0, 0); return }
@@ -3100,39 +5111,36 @@ function updateFighter(f: FighterState, dt: number) {
     return
   }
   if (tryGrabLedge(f, inp)) return
-  if (!f.grounded && inp.pressed.shield && !f.airDodgeUsed) { // 空中閃避（落地前只能一次）
+  if (!f.grounded && inp.pressed.shield && !f.airDodgeUsed && getLedgeMeta(f.id).trumpLockMs <= 0) { // 空中閃避（落地前只能一次；搶崖硬直期間禁止）
     const m = Math.hypot(inp.moveX, inp.moveY > 0.5 ? inp.moveY : inp.moveY < -0.5 ? inp.moveY : 0)
     startDodge(f, 'air', m > 0.4 ? inp.moveX / Math.max(1, m) : 0, m > 0.4 ? (Math.abs(inp.moveY) > 0.5 ? Math.sign(inp.moveY) : 0) : 0)
     return
   }
   // 抓取與投擲（Grab 鍵，或防禦中按普攻：先抓住對手定身，過 220ms 寬限後推方向鍵投擲或按普攻膝擊！）
-  if ((inp.pressed.grab || (inp.held.shield && inp.pressed.attack)) && (grabReadyAt[f.id] ?? 0) <= runtime.gameMs) {
-    grabReadyAt[f.id] = runtime.gameMs + GRAB_CD_MISS // 先以「揮空」計，抓到再延長
-    const grabCenter: Vec3 = [t.x + f.facing[0] * 1.15, t.y + 0.1, 0]
-    addFx({ kind: 'ring', pos: grabCenter, color: PLAYER_COLORS[f.id], ttl: 180, radius: 0.95, plane: 'vertical' })
-    const hitIds = queryBall(grabCenter, 1.35).filter((id) => id !== f.id && store().fighters[id]?.alive)
-    if (hitIds.length > 0) {
-      const tgt = store().fighters[hitIds[0]]
-      if (tgt.skill) endSkill(tgt)
-      setFsm(tgt, 'HITSTUN')
-      tgt.hitstunMs = 1200
-      grabHold[f.id] = { target: tgt.id, ms: 1200, graceMs: 220 }
-      grabReadyAt[f.id] = runtime.gameMs + GRAB_CD_HIT
-      sfx('grab')
-      addFx({ kind: 'ring', pos: [tgt.pos[0], tgt.pos[1] + 0.2, 0], color: '#fde047', ttl: 260, radius: 1.3 })
-      return
-    }
+  if ((inp.pressed.grab || (inp.held.shield && inp.pressed.attack)) && tryExecuteGrab()) {
+    return
   }
   // 持有大招資格時，按「特招」且不推方向（Neutral B）直接開大招（同大亂鬥 Final Smash）
   const neutralDir = Math.abs(inp.moveX) < 0.35 && Math.abs(inp.moveY) < 0.35
   if (inp.pressed.skill1 && f.ultReady && neutralDir && tryStartSkill(f, 'ult', inp)) return
   // 普攻 + 特招 同按 = 蓄力重擊
   if (((inp.pressed.attack && inp.held.skill1) || (inp.pressed.skill1 && inp.held.attack)) && tryStartSkill(f, 'smash', inp)) return
-  // 小跳攻擊（同大亂鬥 跳躍 + 普攻 同時按）：立即以 72% 跳躍高度起跳並接空中普攻
+  // 小跳空中技巨集（3 幀視窗內按 跳躍 + 普攻）：立即以 72% 高度小跳並依搖桿方向自動揮出對應空攻
   const speedMult = CHARACTERS[f.character]?.speedMult ?? 1
   const jumpMult = 0.9 + 0.1 * speedMult
   const coyotePre = !f.grounded && (f.coyoteMs ?? 0) > 0
-  if ((f.grounded || coyotePre) && (inp.pressed.jump || (f.jumpBufferMs ?? 0) > 0) && inp.pressed.attack) {
+  const shMacro = getShortHopMacro(f.id)
+  const facingSignMacro: 1 | -1 = f.facing[0] >= 0 ? 1 : -1
+  const macroTriggered = shMacro.onInputUpdate(
+    simTickFrame,
+    f.grounded || coyotePre,
+    !!(inp.pressed.jump || (f.jumpBufferMs ?? 0) > 0),
+    !!inp.pressed.attack,
+    inp.moveX,
+    inp.moveY,
+    facingSignMacro,
+  )
+  if (macroTriggered || ((f.grounded || coyotePre) && (inp.pressed.jump || (f.jumpBufferMs ?? 0) > 0) && inp.pressed.attack)) {
     rb.setLinvel({ x: lv.x, y: JUMP_VEL * 0.72 * jumpMult, z: 0 }, true)
     f.grounded = false
     f.jumpsLeft = 1 + extraJumps
@@ -3140,13 +5148,17 @@ function updateFighter(f: FighterState, dt: number) {
     f.coyoteMs = 0
     sfx('jump', 0)
     addFx({ kind: 'ring', pos: [t.x, t.y - 0.45, 0], color: '#ffffff', ttl: 220, radius: 0.75 })
-    if (tryStartSkill(f, 'attack', inp)) return
+    const macroDir: AerialDirection | null = macroTriggered ? shMacro.consumeMacroAerialOnLiftoff() : null
+    if (macroDir) {
+      _macroInp.moveX = macroDir === 'FORWARD' ? facingSignMacro : macroDir === 'BACK' ? -facingSignMacro : 0
+      _macroInp.moveY = macroDir === 'UP' ? 1 : macroDir === 'DOWN' ? -1 : 0
+      if (tryStartSkill(f, 'attack', _macroInp)) return
+    } else if (tryStartSkill(f, 'attack', inp)) return
   }
   for (const slot of SLOTS) if (inp.pressed[slot] && tryStartSkill(f, slot, inp)) return
   {
     const h = s1Hold[f.id]
-    const s2Def = getSkill(CHARACTERS[f.character].loadout.skill2)
-    if (h && !h.used && h.ms >= S1_HOLD_MS && !f.skill && s2Def?.charge) {
+    if (h && !h.used && h.ms >= S1_HOLD_MS && !f.skill && canUseHoldSkill2(f)) {
       h.used = true
       if (tryStartSkill(f, 'skill2', inp)) return
     }
@@ -3160,8 +5172,15 @@ function updateFighter(f: FighterState, dt: number) {
   let vy = lv.y
   const wantJump = inp.pressed.jump || (f.jumpBufferMs ?? 0) > 0
   const coyote = !f.grounded && (f.coyoteMs ?? 0) > 0
-  if (wantJump && (f.jumpsLeft > 0 || coyote)) {
+  if (wantJump && (f.jumpsLeft > 0 || coyote) && (f.grounded || coyote || getLedgeMeta(f.id).trumpLockMs <= 0)) {
     const groundJump = f.grounded || coyote
+    if (!groundJump) {
+      footstoolSystem.onAirJumpConsumed(f.id)
+      if (runtime.gameMs <= (airDisadvWatchUntil[f.id] ?? 0)) {
+        airDisadvWatchUntil[f.id] = 0
+        getHabitTracker(f.id).airDisadvantage.record('DOUBLE_JUMP')
+      }
+    }
     vy = JUMP_VEL * jumpMult
     f.jumpsLeft = groundJump ? 1 + extraJumps : Math.max(0, f.jumpsLeft - 1)
     f.jumpBufferMs = 0
@@ -3197,9 +5216,21 @@ function explodeProjectile(p: import('./types').Projectile) {
   hitWheelsIfOverlap(att, p.source, p.pos, p.explodeRadius)
   addFx({ kind: 'ring', pos: [...p.pos], color: p.color, ttl: 380, radius: p.explodeRadius })
   addFx({ kind: 'burst', pos: [...p.pos], color: p.color, ttl: 500, count: 26, speed: 8, size: 0.22 })
+  if (p.source.def.id === 'zhongli.ult') {
+    sfx('clank', 0.95, p.pos[0])
+    addFx({ kind: 'pillar', pos: [p.pos[0], p.pos[1] - 0.3, 0], color: '#f59e0b', ttl: 760, radius: 3.8 })
+    addFx({ kind: 'ring', pos: [p.pos[0], p.pos[1], 0], color: '#fde047', ttl: 660, radius: 6.2 })
+    addFx({ kind: 'ring', pos: [p.pos[0], p.pos[1] + 0.2, 0], color: '#f97316', ttl: 540, radius: 4.5, plane: 'vertical' })
+    addFx({ kind: 'ring', pos: [p.pos[0], p.pos[1] + 0.2, 0], color: '#ffffff', ttl: 360, radius: 2.6, plane: 'vertical' })
+    addFx({ kind: 'burst', pos: [p.pos[0], p.pos[1] + 0.4, 0], color: '#fde047', ttl: 680, count: 34, speed: 13, size: 0.26 })
+    addFx({ kind: 'burst', pos: [p.pos[0], p.pos[1] + 0.4, 0], color: '#f97316', ttl: 620, count: 28, speed: 9.5, size: 0.24 })
+    addFx({ kind: 'burst', pos: [p.pos[0], p.pos[1] + 0.4, 0], color: '#451a03', ttl: 580, count: 18, speed: 11, size: 0.22 })
+    runtime.shake = Math.max(runtime.shake, 1.25)
+    if (ultFreeze && ultFreeze.caster === p.owner) releaseUltFreeze()
+  }
   if (p.landZone) {
-    let zy: number | null = p.pos[1]
-    if (p.landZone.peel) zy = peelSurfaceY(p.pos[0], p.pos[1]) // 香蕉皮落到下方最近的地面／層板；下面沒有東西（出界）就不留
+    const surf = peelSurfaceY(p.pos[0], p.pos[1]) // 落到下方最近地面／層板表面；香蕉皮在場外沒有表面時不留
+    const zy = p.landZone.peel ? surf : (surf ?? p.pos[1])
     if (zy !== null) { addZone(p.owner, [p.pos[0], zy, 0], p.landZone); sfx('zone') }
   }
   runtime.shake = Math.max(runtime.shake, 0.25)
@@ -3223,9 +5254,18 @@ function peelSurfaceY(x: number, y: number): number | null {
   return best
 }
 
-function updateProjectiles(dt: number) {
-  const dtMs = dt * 1000
+function updateProjectiles(rawDt: number) {
+  const nowClk = performance.now()
   for (const p of [...runtime.projectiles]) {
+    const pScale = ultTimelineClock.getFighterTimeScale(p.owner, nowClk, false)
+    if (pScale <= 0) continue
+    stepSingleProjectile(p, rawDt * pScale)
+  }
+}
+
+function stepSingleProjectile(p: import('./types').Projectile, dt: number) {
+  const dtMs = dt * 1000
+  {
     p.ttlMs -= dtMs
     if (p.steerable && p.steerable > 0) {
       const inp = latestInputs[p.owner]
@@ -3289,16 +5329,41 @@ function updateProjectiles(dt: number) {
       if (isAlly(p.owner, id) || p.source.hitSet.has(id)) continue
       const tgt = store().fighters[id]
       const att = store().fighters[p.owner]
-      if (tgt.alive && (tgt.reflectMs ?? 0) > 0) {
-        p.owner = tgt.id
-        p.vel[0] *= -1.4
-        p.vel[1] *= -1.1
-        p.source.hitSet.clear()
-        p.source.dmgMult *= 1.4
-        p.color = '#38bdf8'
-        sfx('perfect')
-        addFx({ kind: 'ring', pos: [...tgt.pos], color: '#38bdf8', ttl: 260, radius: 1.7, plane: 'vertical' })
-        break
+      if (tgt.alive && ((tgt.reflectMs ?? 0) > 0 || (tgt.absorbMs ?? 0) > 0)) {
+        const projDmg = p.source.def.damage * p.source.dmgMult * (CHARACTERS[att?.character ?? 'tetro']?.damageMult ?? 1)
+        const mode = (tgt.reflectMs ?? 0) > 0 ? 'REFLECT' : 'ABSORB'
+        const out = reflectorAndAbsorber.resolveHit(tgt.id, mode, {
+          ownerId: p.owner,
+          damage: projDmg,
+          isEnergyProjectile: p.isEnergyProjectile ?? (p.gravity === 0 && !p.timedBomb && p.explodeRadius === 0),
+          canBeReflected: p.canBeReflected ?? !p.source.def.requiresUlt,
+          velX: p.vel[0],
+          velY: p.vel[1],
+        })
+        if (out.action === 'SHATTER') {
+          tgt.reflectMs = 0
+          sfx('shieldBreak')
+          addFx({ kind: 'ring', pos: [...tgt.pos], color: '#ef4444', ttl: 340, radius: 2.0, plane: 'vertical' })
+          addFx({ kind: 'text', pos: [tgt.pos[0], tgt.pos[1] + 1.5, 0], color: '#fca5a5', ttl: 750, text: '反射碎裂' })
+        } else if (out.action === 'REFLECT') {
+          p.owner = out.newOwnerId
+          p.vel[0] = out.newVelX
+          p.vel[1] = out.newVelY
+          p.source.hitSet.clear()
+          p.source.dmgMult *= out.newDamageMult
+          p.color = '#38bdf8'
+          sfx('perfect')
+          addFx({ kind: 'ring', pos: [...tgt.pos], color: '#38bdf8', ttl: 260, radius: 1.7, plane: 'vertical' })
+          break
+        } else if (out.action === 'ABSORB') {
+          const minFloor = store().suddenDeath || store().timeoutSD ? 300 : 0
+          tgt.damage = Math.max(minFloor, tgt.damage - out.healAmount)
+          sfx('perfect')
+          addFx({ kind: 'ring', pos: [...tgt.pos], color: '#4ade80', ttl: 320, radius: 1.85, plane: 'vertical' })
+          addFx({ kind: 'burst', pos: [...p.pos], color: '#86efac', ttl: 280, count: 12, speed: 5, size: 0.14 })
+          consumed = true
+          break
+        }
       }
       if (!tgt.alive || tgt.invulnMs > 0) continue
       if (p.timedBomb) {
@@ -3321,22 +5386,34 @@ function updateProjectiles(dt: number) {
     // 碰撞場地主體、浮空層板與立體建築牆面（solids）
     const stage = getStage()
     if (p.timedBomb && !consumed) {
-      // 定時炸彈地形物理：在主地面、浮空層板、實心方塊與斜坡上彈跳並減速停駐，倒數歸零才爆炸
+      // 定時炸彈地形物理：在主地面、浮空層板、實心方塊與斜坡上彈跳（上下皆阻擋，不可穿越層板），減速停駐至引信歸零
       let surfY: number | null = null
       const takeSurf = (sy: number) => {
-        if (prevY - p.radius >= sy - 0.55 && p.pos[1] - p.radius <= sy + 0.06 && (surfY === null || sy > surfY)) surfY = sy
+        if (prevY - p.radius >= sy - 0.22 && p.pos[1] - p.radius <= sy + 0.06 && (surfY === null || sy > surfY)) surfY = sy
       }
       if (Math.abs(p.pos[0]) <= stage.half.x && hasGround(stage, p.pos[0])) takeSurf(0)
       const sl = slopeAt(stage.slopes, p.pos[0])
       if (sl) takeSurf(sl.y)
       for (const pl of stage.platforms) {
         const pos = getPlatformPos(pl, runtime.stageTime)
-        if (Math.abs(p.pos[0] - pos.x) <= pl.w / 2) takeSurf(platformSurfaceY(pl, pos, p.pos[0]))
+        if (Math.abs(p.pos[0] - pos.x) <= pl.w / 2 + p.radius * 0.25) {
+          const topY = platformSurfaceY(pl, pos, p.pos[0])
+          const botY = topY - PLATFORM_THICKNESS
+          takeSurf(topY)
+          if (p.vel[1] > 0 && prevY + p.radius <= botY + 0.2 && p.pos[1] + p.radius >= botY - 0.04) {
+            p.pos[1] = botY - p.radius
+            p.vel[1] = -Math.abs(p.vel[1]) * 0.45
+          }
+        }
       }
       for (const so of stage.solids ?? []) {
         const topY = so.y + so.h
         if (Math.abs(p.pos[0] - so.x) <= so.w / 2 + p.radius * 0.3) {
           takeSurf(topY)
+          if (p.vel[1] > 0 && prevY + p.radius <= so.y + 0.2 && p.pos[1] + p.radius >= so.y - 0.04) {
+            p.pos[1] = so.y - p.radius
+            p.vel[1] = -Math.abs(p.vel[1]) * 0.45
+          }
         }
         // 撞到實心方塊側牆時水平反彈
         if (p.pos[1] < topY - 0.1 && p.pos[1] > so.y && Math.abs(p.pos[0] - so.x) <= so.w / 2 + p.radius) {
@@ -3356,8 +5433,13 @@ function updateProjectiles(dt: number) {
         if (!p.pierce) hitWall = true
       }
       const pedBottom = stage.id === 'kaoruko' ? -16.5 : -3.6
-      for (let step = 1; step <= 3 && !hitWall; step++) {
-        const t = step / 3
+      const steps = Math.max(3, Math.ceil(Math.hypot(dx, dy) / 0.2))
+      const effR = p.gravity !== 0 ? p.radius * 0.55 : 0.04
+      for (let step = 1; step <= steps && !hitWall; step++) {
+        const t0 = (step - 1) / steps
+        const t = step / steps
+        const sx0 = prevX + dx * t0
+        const sy0 = prevY + dy * t0
         const cx = prevX + dx * t
         const cy = prevY + dy * t
         const sl = slopeAt(stage.slopes, cx)
@@ -3367,14 +5449,51 @@ function updateProjectiles(dt: number) {
         } else if (stage.solids?.some((s) => Math.abs(cx - s.x) <= s.w / 2 + p.radius * 0.55 && Math.abs(cy - (s.y + s.h / 2)) <= s.h / 2 + p.radius * 0.55)) {
           p.pos = [cx, cy, 0]
           hitWall = true
-        } else if (Math.abs(cx) <= stage.half.x + p.radius * 0.35 && hasGround(stage, cx) && cy <= 0.05 && cy >= pedBottom) {
-          p.pos = [cx, cy, 0]
-          hitWall = true
+        } else {
+          for (const pl of stage.platforms) {
+            const ppos = getPlatformPos(pl, runtime.stageTime)
+            if (Math.abs(cx - ppos.x) > pl.w / 2 + p.radius * 0.25) continue
+            const topY = platformSurfaceY(pl, ppos, cx)
+            const botY = topY - PLATFORM_THICKNESS
+            if (cy < sy0 && sy0 - effR >= topY - 0.14 && cy - effR <= topY + 0.04) {
+              p.pos = [cx, topY + 0.02, 0]
+              hitWall = true
+              break
+            }
+            if (cy > sy0 && sy0 + effR <= botY + 0.14 && cy + effR >= botY - 0.04) {
+              p.pos = [cx, botY - 0.02, 0]
+              hitWall = true
+              break
+            }
+            if (cy >= botY - 0.02 && cy <= topY + 0.02) {
+              p.pos = [cx, cy, 0]
+              hitWall = true
+              break
+            }
+          }
+          if (!hitWall && Math.abs(cx) <= stage.half.x + p.radius * 0.35 && hasGround(stage, cx) && cy <= 0.05 && cy >= pedBottom) {
+            p.pos = [cx, cy, 0]
+            hitWall = true
+          }
         }
       }
       if (hitWall) {
         consumed = true
         if (p.explodeRadius > 0) exploded = true
+      }
+    }
+    if (!consumed && p.source.def.id === 'zhongli.ult' && p.vel[1] < 0) {
+      const sl = slopeAt(stage.slopes, p.pos[0])
+      let surfY: number | null = sl ? sl.y : (Math.abs(p.pos[0]) <= stage.half.x + 1.5 && hasGround(stage, p.pos[0])) ? 0 : null
+      for (const so of stage.solids ?? []) {
+        if (Math.abs(p.pos[0] - so.x) <= so.w / 2 + p.radius * 0.4 && p.pos[1] >= so.y && (surfY === null || so.y + so.h > surfY)) {
+          surfY = so.y + so.h
+        }
+      }
+      if (surfY !== null && p.pos[1] <= surfY + p.radius * 0.55) {
+        p.pos = [p.pos[0], surfY + 0.25, 0]
+        consumed = true
+        exploded = true
       }
     }
     if (!consumed && !p.timedBomb && p.gravity !== 0 && p.vel[1] < 0 && p.pos[1] <= p.radius && Math.abs(p.pos[0]) <= stage.half.x && hasGround(stage, p.pos[0])) { consumed = true; exploded = true }
@@ -3453,10 +5572,14 @@ function koSummonOffstage(s: import('./types').Summon, blast: { x: number; minY:
   removeSummon(s.id)
 }
 
-function updateSummons(dt: number) {
+function updateSummons(rawDt: number) {
   const fs = store().fighters
-  const dtMs = dt * 1000
+  const nowClk = performance.now()
   for (const s of [...runtime.summons]) {
+    const sScale = ultTimelineClock.getFighterTimeScale(s.owner, nowClk, false)
+    if (sScale <= 0) continue
+    const dt = rawDt * sScale
+    const dtMs = dt * 1000
     const owner = fs[s.owner]
     if (s.durationMs < 1e6) s.ttlMs -= dtMs
     s.flashMs = Math.max(0, s.flashMs - dtMs)
@@ -3468,8 +5591,8 @@ function updateSummons(dt: number) {
 
     if (s.hitstunMs > 0) {
       s.hitstunMs = Math.max(0, s.hitstunMs - dtMs)
-      s.vel[1] -= 18 * dt
-      s.vel[0] *= Math.max(0, 1 - 1.1 * dt)
+      s.vel[1] -= 15 * dt
+      s.vel[0] *= Math.max(0, 1 - 0.55 * dt)
       s.pos[0] += s.vel[0] * dt
       s.pos[1] += s.vel[1] * dt
       const blast = getStage().blast ?? BLAST
@@ -3482,33 +5605,65 @@ function updateSummons(dt: number) {
     const target = nearestEnemyOf(s.owner)
     const stage = getStage()
 
-    // Ted Lutz 搭檔警犬 Dog：不可浮空！受重力影響、緊貼地面／層板奔跑與跳躍追咬，且與主人共用 % 損傷數值！
+    // Ted Lutz 搭檔警犬 Dog：受重力影響、地面追咬，具備 3 次空中二段跳（回場或追高處目標，落地重置）且與主人共用 % 損傷數值！
     if (s.label === 'Dog') {
       s.selfDamage = owner.damage // 時刻與 Ted Lutz 同步共用 %
+      s.airJumps ??= 3
+      s.jumpCdMs = Math.max(0, (s.jumpCdMs ?? 0) - dtMs)
       const prevY = s.pos[1]
       const footOff = 0.42
       s.vel[1] -= 30 * dt
-      const goalX = target ? target.pos[0] : owner.pos[0] - owner.facing[0] * 1.1
+      const onPlat = stage.platforms.some((pl) => {
+        const pp = getPlatformPos(pl, runtime.stageTime)
+        const sy = platformSurfaceY(pl, pp, s.pos[0])
+        return Math.abs(s.pos[0] - pp.x) <= pl.w / 2 && Math.abs(s.pos[1] - footOff - sy) < 0.45
+      })
+      const offStage = Math.abs(s.pos[0]) > stage.half.x - 0.3 || (!stage.walkOff && !hasGround(stage, s.pos[0]) && !onPlat)
+      const goalX = offStage ? clamp(s.pos[0], -stage.half.x + 1.8, stage.half.x - 1.8) : target ? target.pos[0] : owner.pos[0] - owner.facing[0] * 1.1
       const dxGoal = goalX - s.pos[0]
       let wantVx = Math.abs(dxGoal) > 0.35 ? Math.sign(dxGoal) * Math.min(s.speed, Math.abs(dxGoal) * 8) : 0
+      const targetFace = target && Math.abs(target.pos[0] - s.pos[0]) > 0.45 ? Math.sign(target.pos[0] - s.pos[0]) : 0
+      if (Math.abs(wantVx) > 0.45) s.dir = Math.sign(wantVx)
+      else if (targetFace) s.dir = targetFace
+      else s.dir = s.dir ?? owner.facing[0] ?? 1
       const aheadX = s.pos[0] + Math.sign(wantVx || 1) * 0.95
-      const atOuterEdge = Math.abs(aheadX) > stage.half.x - 0.7
-      const atGap = !stage.walkOff && Math.abs(aheadX) < stage.half.x && !hasGround(stage, aheadX)
+      const atOuterEdge = s.grounded && Math.abs(aheadX) > stage.half.x - 0.7
+      const atGap = !stage.walkOff && s.pos[1] < 1.0 && Math.abs(aheadX) < stage.half.x && !hasGround(stage, aheadX)
       if (atOuterEdge && Math.sign(wantVx) === Math.sign(s.pos[0])) {
         wantVx = 0
-      } else if (atGap && s.grounded) {
+      } else if (atGap && s.grounded && s.jumpCdMs <= 0) {
         if (target && Math.sign(target.pos[0] - s.pos[0]) === Math.sign(wantVx)) {
           s.vel[1] = 13.0
           s.grounded = false
+          s.jumpCdMs = 550
         } else {
           wantVx = 0
         }
       }
-      if (s.grounded && target && target.pos[1] - s.pos[1] > 1.3 && Math.abs(target.pos[0] - s.pos[0]) < 3.6) {
-        s.vel[1] = 13.4
+      if (s.grounded && s.jumpCdMs <= 0 && !!target?.grounded && target.pos[1] - s.pos[1] > 1.85 && Math.abs(target.pos[0] - s.pos[0]) < 3.6) {
+        s.vel[1] = 13.2
         s.grounded = false
+        s.jumpCdMs = 550
       }
-      s.vel[0] = wantVx
+      if (!s.grounded && s.airJumps > 0 && s.jumpCdMs <= 0 && s.vel[1] < -2.2) {
+        const needRecover = offStage && s.pos[1] < 0.8
+        const needClimb = !offStage && !!target?.grounded && target.pos[1] - s.pos[1] > 1.9 && Math.abs(target.pos[0] - s.pos[0]) < 3.5
+        if (needRecover || needClimb) {
+          s.airJumps--
+          s.jumpCdMs = 450
+          s.vel[1] = 12.6
+          s.vel[0] = wantVx
+          addFx({ kind: 'ring', pos: [s.pos[0], s.pos[1] - 0.32, 0], color: '#ffffff', ttl: 240, radius: 0.75 })
+          sfx('jump', 1, s.pos[0])
+        }
+      }
+      if (s.grounded) {
+        s.vel[0] = wantVx
+      } else {
+        // 在空中（例如被打飛到場外後）只能小幅調整空中慣性，或仰賴 3 次二段跳回場
+        const airAccel = Math.abs(s.pos[0]) > stage.half.x + 1.5 ? 6 : 16
+        s.vel[0] += clamp(wantVx - s.vel[0], -airAccel * dt, airAccel * dt)
+      }
       s.pos[0] += s.vel[0] * dt
       s.pos[1] += s.vel[1] * dt
 
@@ -3538,12 +5693,14 @@ function updateSummons(dt: number) {
         s.pos[1] = surfY + footOff
         s.vel[1] = 0
         s.grounded = true
+        s.airJumps = 3
       } else {
         s.grounded = false
       }
       // 撲咬近身敵人
       s.fireCdMs = Math.max(0, s.fireCdMs - dtMs)
       if (target && s.fireCdMs <= 0 && Math.hypot(target.pos[0] - s.pos[0], target.pos[1] - s.pos[1]) <= s.radius + 0.95) {
+        s.dir = Math.sign(target.pos[0] - s.pos[0]) || s.dir || 1
         s.fireCdMs = 680
         s.source.hitSet.clear()
         const biteDef: SkillDef = {
@@ -3557,35 +5714,41 @@ function updateSummons(dt: number) {
       }
       const blast = stage.blast ?? BLAST
       if (Math.abs(s.pos[0]) > blast.x || s.pos[1] < blast.minY || s.pos[1] > blast.maxY) {
-        addFx({ kind: 'burst', pos: [...s.pos], color: '#f5efe0', ttl: 260, count: 10, speed: 5, size: 0.14 })
-        removeSummon(s.id)
         koSummonOffstage(s, blast)
       }
       continue
     }
 
-    // 凜太郎與薰子的同學召喚物（classmate）：不會飛！必須站在地面／層板上奔跑與跳躍，且每位同學擁有各自專屬的攻擊方式！
+    // 凜太郎與薰子的同學召喚物（classmate）：不會飛！必須站在地面／層板上奔跑與跳躍，具備 2 次空中二段跳，且每位同學擁有各自專屬的攻擊方式！
     if (s.kind === 'classmate') {
       const prevY = s.pos[1]
       const footOff = s.radius * 0.98
+      s.airJumps ??= 2
       s.vel[1] -= 28 * dt // 同學受重力影響，在地面與層板之間走跳
 
       const style = s.style ?? 'shohei'
       // 遠距／中距型同學（夏澤朔、柚原圓、澤渡亞由美、源千紗）保持適當距離；近戰型（宇佐美翔平、依田絢斗、保科昴、淺倉鈴香）貼身追擊
       const idealDist = style === 'saku' ? 5.2 : style === 'madoka' ? 4.6 : style === 'chisa' ? 4.2 : style === 'ayu' ? 3.8 : 0.9
-      const goalX = target
-        ? (Math.abs(target.pos[0] - s.pos[0]) > idealDist + 0.6
-          ? target.pos[0] - Math.sign(target.pos[0] - s.pos[0]) * idealDist
-          : Math.abs(target.pos[0] - s.pos[0]) < idealDist - 1.2
-            ? s.pos[0] - Math.sign(target.pos[0] - s.pos[0]) * 2.0
-            : s.pos[0])
-        : owner.pos[0] - owner.facing[0] * 1.4
+      const offStage = Math.abs(s.pos[0]) > stage.half.x - 0.3 || (!stage.walkOff && !hasGround(stage, s.pos[0]))
+      const goalX = offStage
+        ? clamp(s.pos[0], -stage.half.x + 1.8, stage.half.x - 1.8)
+        : target
+          ? (Math.abs(target.pos[0] - s.pos[0]) > idealDist + 0.6
+            ? target.pos[0] - Math.sign(target.pos[0] - s.pos[0]) * idealDist
+            : Math.abs(target.pos[0] - s.pos[0]) < idealDist - 1.2
+              ? s.pos[0] - Math.sign(target.pos[0] - s.pos[0]) * 2.0
+              : s.pos[0])
+          : owner.pos[0] - owner.facing[0] * 1.4
       const dxGoal = goalX - s.pos[0]
       let wantVx = Math.abs(dxGoal) > 0.35 ? Math.sign(dxGoal) * Math.min(s.speed, Math.abs(dxGoal) * 7) : 0
+      const targetFace = target && Math.abs(target.pos[0] - s.pos[0]) > 0.45 ? Math.sign(target.pos[0] - s.pos[0]) : 0
+      if (Math.abs(wantVx) > 0.45) s.dir = Math.sign(wantVx)
+      else if (targetFace) s.dir = targetFace
+      else s.dir = s.dir ?? owner.facing[0] ?? 1
 
       // 防止自己走下深淵峽谷或舞台邊緣：遇到峽谷缺口時若目標在對面則起跳飛越，否則停在崖邊
       const aheadX = s.pos[0] + Math.sign(wantVx || 1) * 1.1
-      const atOuterEdge = Math.abs(aheadX) > stage.half.x - 0.8
+      const atOuterEdge = s.grounded && Math.abs(aheadX) > stage.half.x - 0.8
       const atGap = !stage.walkOff && Math.abs(aheadX) < stage.half.x && !hasGround(stage, aheadX)
       if (atOuterEdge && Math.sign(wantVx) === Math.sign(s.pos[0])) {
         wantVx = 0
@@ -3604,7 +5767,25 @@ function updateSummons(dt: number) {
         s.grounded = false
       }
 
-      s.vel[0] = wantVx
+      // 空中二段跳（最多 2 次）：場外下墜回場、跳過缺口、或追擊高層板目標時發動
+      if (!s.grounded && s.airJumps > 0 && s.vel[1] < 1.0) {
+        const needRecover = offStage && (s.pos[1] < 1.2 || s.vel[1] < -3.2)
+        const needClimb = !offStage && !!target && target.pos[1] - s.pos[1] > 1.6 && Math.abs(target.pos[0] - s.pos[0]) < 4.5
+        if (needRecover || needClimb) {
+          s.airJumps--
+          s.vel[1] = 12.4
+          s.vel[0] = wantVx
+          addFx({ kind: 'ring', pos: [s.pos[0], s.pos[1] - footOff * 0.8, 0], color: s.color, ttl: 240, radius: 0.78 })
+          sfx('jump', 1, s.pos[0])
+        }
+      }
+
+      if (s.grounded) {
+        s.vel[0] = wantVx
+      } else {
+        const airAccel = Math.abs(s.pos[0]) > stage.half.x + 1.5 ? 6 : 14
+        s.vel[0] += clamp(wantVx - s.vel[0], -airAccel * dt, airAccel * dt)
+      }
       s.pos[0] += s.vel[0] * dt
       s.pos[1] += s.vel[1] * dt
 
@@ -3663,6 +5844,7 @@ function updateSummons(dt: number) {
         s.pos[1] = surfY + footOff
         s.vel[1] = 0
         s.grounded = true
+        s.airJumps = 2
       } else {
         s.grounded = false
       }
@@ -3681,6 +5863,7 @@ function updateSummons(dt: number) {
       const ty = target.pos[1] - s.pos[1]
       const distTarget = Math.hypot(tx, ty)
       const dirX = Math.sign(tx) || owner.facing[0] || 1
+      s.dir = dirX
 
       // 8 位朋友依原作設定各自截然不同的招牌攻擊方式：
       if (style === 'saku') {
@@ -4038,9 +6221,12 @@ function stepSpirit(dt: number, fighters: Record<FighterId, FighterState>) {
           const eyeSrc: HitSource = { def, hitSet: new Set(), kbMult: 0.6, dmgMult: 0.7 }
           eyeHitSources.add(eyeSrc)
           queueHit(fr, best, eyeSrc, [best.pos[0], best.pos[1], 0])
-          addFx({ kind: 'ring', pos: [best.pos[0], best.pos[1], 0], color: '#a855f7', ttl: 320, radius: 1.8, plane: 'vertical' })
-          addFx({ kind: 'pillar', pos: [best.pos[0], best.pos[1], 0], color: '#e9d5ff', ttl: 300, radius: 0.8 })
-          addFx({ kind: 'burst', pos: [best.pos[0], best.pos[1], 0], color: '#a855f7', ttl: 360, count: 10, speed: 5, size: 0.14 })
+          sfx('hit', 0.55, best.pos[0])
+          addFx({ kind: 'ring', char: fr.character, pos: [best.pos[0], best.pos[1], 0], color: '#a855f7', ttl: 320, radius: 1.8, plane: 'vertical' })
+          addFx({ kind: 'pillar', char: fr.character, pos: [best.pos[0], best.pos[1], 0], color: '#e9d5ff', ttl: 320, radius: 0.95 })
+          addFx({ kind: 'slash', char: fr.character, pos: [best.pos[0], best.pos[1] + 0.5, 0], yaw: 0.35, plane: 'vertical', tilt: 0.4, color: '#ffffff', ttl: 220, radius: 2.3 })
+          addFx({ kind: 'burst', char: fr.character, pos: [best.pos[0], best.pos[1], 0], color: '#a855f7', ttl: 360, count: 12, speed: 5.5, size: 0.15 })
+          addFx({ kind: 'burst', char: fr.character, pos: [best.pos[0], best.pos[1] + 0.3, 0], color: '#fde68a', ttl: 300, count: 8, speed: 6.5, size: 0.14 })
         }
       }
     } else {
@@ -4206,6 +6392,7 @@ function stepTortles(dt: number) {
   for (let i = tortles.length - 1; i >= 0; i--) {
     const T = tortles[i]
     T.ttlMs -= dtMs
+    const prevY = T.pos[1]
     if (!T.caught) {
       T.vel[1] -= 30 * dt
       T.pos[0] += T.vel[0] * dt
@@ -4239,12 +6426,26 @@ function stepTortles(dt: number) {
         break
       }
     }
-    // 落到地面就停下、解除
-    if (!done && !T.caught && overGround && T.pos[1] <= 1.0 && T.vel[1] < 0) {
-      done = true
-      addFx({ kind: 'ring', pos: [T.pos[0], 0.3, 0], color: '#d6c9a3', ttl: 420, radius: 2.4 })
-      addFx({ kind: 'burst', pos: [T.pos[0], 0.4, 0], color: '#d6c9a3', ttl: 420, count: 18, speed: 7, size: 0.18 })
-      runtime.shake = Math.max(runtime.shake, 0.4)
+    // 落到地面或層板就停下、解除
+    if (!done && !T.caught && T.vel[1] < 0) {
+      let landY: number | null = overGround && prevY >= 0.4 && T.pos[1] <= 1.0 ? 0.3 : null
+      if (landY === null) {
+        for (const pl of st.platforms) {
+          const pp = getPlatformPos(pl, runtime.stageTime)
+          const px = Array.isArray(pp) ? pp[0] : (pp as { x: number }).x
+          const sy = platformSurfaceY(pl, pp, T.pos[0])
+          if (Math.abs(T.pos[0] - px) <= pl.w / 2 + 0.3 && prevY >= sy - 0.1 && T.pos[1] <= sy + 0.65) {
+            landY = sy + 0.3
+            break
+          }
+        }
+      }
+      if (landY !== null) {
+        done = true
+        addFx({ kind: 'ring', pos: [T.pos[0], landY, 0], color: '#d6c9a3', ttl: 420, radius: 2.4 })
+        addFx({ kind: 'burst', pos: [T.pos[0], landY + 0.1, 0], color: '#d6c9a3', ttl: 420, count: 18, speed: 7, size: 0.18 })
+        runtime.shake = Math.max(runtime.shake, 0.4)
+      }
     }
     if (done) {
       removeFx(T.fx.id)
@@ -4282,6 +6483,28 @@ function publishUi(dt: number, force = false) {
       const ps = prev.slots[i]
       return !ps || ps.name !== s.name || ps.locked !== s.locked || Math.abs(ps.cd - s.cd) > 0.02
     })
+    const jsActive = (f.jadeShieldMs ?? 0) > 0 && (f.jadeShieldHp ?? 0) > 0
+    const jadeShield = jsActive
+      ? {
+        hp: Math.ceil(f.jadeShieldHp!),
+        maxHp: Math.round(f.jadeShieldMaxHp ?? 45),
+        ms: Math.ceil((f.jadeShieldMs ?? 0) / 100) * 100,
+        maxMs: Math.round(f.jadeShieldMaxMs ?? 10000),
+      }
+      : null
+    const jsChanged =
+      Boolean(prev?.jadeShield) !== Boolean(jadeShield) ||
+      (!!prev?.jadeShield && !!jadeShield && (prev.jadeShield.hp !== jadeShield.hp || prev.jadeShield.ms !== jadeShield.ms))
+    const elementAura = f.elementAura && (f.elementAuraMs ?? 0) > 0
+      ? { kind: f.elementAura, ms: Math.ceil((f.elementAuraMs ?? 0) / 100) * 100, maxMs: Math.round(f.elementAuraMaxMs ?? 4800) }
+      : null
+    const eaChanged =
+      Boolean(prev?.elementAura) !== Boolean(elementAura) ||
+      (!!prev?.elementAura && !!elementAura && (prev.elementAura.kind !== elementAura.kind || prev.elementAura.ms !== elementAura.ms || prev.elementAura.maxMs !== elementAura.maxMs))
+    const bestCombo = comboTracker.getBestActiveComboForAttacker(id)
+    const comboHits = bestCombo ? bestCombo.hitCount : f.comboCount
+    const comboDamage = bestCombo ? Math.round(bestCombo.totalDamage) : 0
+    const comboTrue = bestCombo ? bestCombo.isTrueCombo : false
     if (
       prev &&
       prev.name === c.name &&
@@ -4292,12 +6515,16 @@ function publishUi(dt: number, force = false) {
       prev.fsm === f.fsm &&
       Math.abs(prev.charge - chg) <= 0.02 &&
       prev.ultReady === f.ultReady &&
-      prev.combo === f.comboCount &&
+      prev.combo === comboHits &&
+      (prev.comboDamage ?? 0) === comboDamage &&
+      Boolean(prev.comboTrue) === comboTrue &&
       prev.stats.kos === f.stats.kos &&
       prev.stats.maxCombo === f.stats.maxCombo &&
       prev.stats.perfectShields === f.stats.perfectShields &&
       prev.stats.damageDealt === dmgDealt &&
       prev.stats.damageTaken === dmgTaken &&
+      !jsChanged &&
+      !eaChanged &&
       !slotsChanged
     ) continue
 
@@ -4306,12 +6533,36 @@ function publishUi(dt: number, force = false) {
       name: c.name, color: c.color, damage: dmg, stocks: f.stocks,
       energy: nrg, shield: shd, fsm: f.fsm,
       charge: chg, ultReady: f.ultReady,
-      combo: f.comboCount, stats: { ...f.stats, damageDealt: dmgDealt, damageTaken: dmgTaken },
+      combo: comboHits, comboDamage, comboTrue, jadeShield, elementAura, stats: { ...f.stats, damageDealt: dmgDealt, damageTaken: dmgTaken },
       slots,
     }
   }
   if (dirty) store().publishUi(next)
 }
+
+const _sdBombDef: SkillDef = {
+  id: 'sd.bombRain',
+  name: 'Sudden Death 炸彈雨',
+  energyCost: 0,
+  startupMs: 0,
+  activeMs: 0,
+  recoveryMs: 0,
+  damage: 24,
+  knockback: { dir: [0, 0.7, 0.7], base: 20, scaling: 22, radial: true, hitstunMs: 500 },
+}
+let sdElapsedSec = 0
+let sdBombTimerSec = 1.0
+const _ballCandPool: AISmashBallCandidate[] = ALL_FIGHTER_IDS.map((fid) => ({
+  fighterId: fid,
+  teamId: 0,
+  isCpu: false,
+  cpuLevel: 5,
+  posX: 0,
+  posY: 0,
+  isDead: true,
+  isRecoveringOffstage: false,
+  hitstunFrames: 0,
+}))
 
 // 計時賽：倒數、時間到判勝負；平手 → Sudden Death（只留平手的人，全員 300%、1 命）
 let timeLocal: number | null = null
@@ -4378,10 +6629,52 @@ export function stepSimulation(rawDt: number) {
     if (s.gameFinish) useGameStore.setState({ gameFinish: { ...s.gameFinish, until: s.gameFinish.until + rawDt * 1000 } })
     return
   }
-  if (s.ultCutin && performance.now() < s.ultCutin.until) return // 大招特寫動畫期間凍結全場動作
-  const frameDt = Math.min(rawDt, 1 / 30)
   const isGuest = useNetStore.getState().role === 'guest'
-  const fatalActive = !!(s.fatalFlash && performance.now() < s.fatalFlash.until)
+  const frameDt = Math.min(rawDt, 1 / 30)
+  if (s.ultCutin && performance.now() < s.ultCutin.until) {
+    // 大招暗轉特寫期間（SUPER_FREEZE）：持續推進凍結計時並收集人類玩家的閃避／跳躍輸入緩衝，結束第 1 幀立刻生效
+    ultimateArbiter.updateRawTime(frameDt)
+    if (!isGuest && s.phase === 'playing') {
+      for (const id of getActiveFighterIds()) {
+        if (s.cpu[id] > 0) continue
+        const inp = readInput(id)
+        latestInputs[id] = inp
+        const buf = (superFreezeBuf[id] ??= { dodgeMs: 0, jumpMs: 0, moveX: 0, moveY: 0 })
+        if (Math.hypot(inp.moveX, inp.moveY) > 0.25) {
+          buf.moveX = inp.moveX
+          buf.moveY = inp.moveY
+        }
+        if (inp.pressed.shield) {
+          buf.dodgeMs = 220
+          buf.moveX = inp.moveX
+          buf.moveY = inp.moveY
+        }
+        if (inp.pressed.jump) buf.jumpMs = 180
+      }
+    }
+    return
+  }
+  if (ultCinematicStage.isDualTrackStudioActive()) {
+    // 獨立攝影棚大招演出期間（僅施放者＋被捕獲對象）：暫停主場地模擬與旁觀者，待攝影棚分鏡演完後無縫返回主場地結算擊飛
+    ultimateArbiter.updateRawTime(frameDt)
+    return
+  }
+  if (ultimateArbiter.state.phase === 'SUPER_FREEZE') {
+    const cid = ultimateArbiter.state.casterId
+    if (cid && ultFreeze && runtime.gameMs < ultFreeze.until && ultFreeze.caster === cid) {
+      ultimateArbiter.enterCinematicCapture(cid)
+    } else if (cid && s.fighters[cid]?.skill?.def.requiresUlt) {
+      ultimateArbiter.enterActiveRealtime(cid)
+    } else {
+      ultimateFlow.terminateUltimate(false)
+    }
+  } else if (ultimateArbiter.state.phase !== 'NONE') {
+    const cid = ultimateArbiter.state.casterId
+    if (!cid || (!s.fighters[cid]?.skill?.def.requiresUlt && !(ultFreeze && ultFreeze.caster === cid && runtime.gameMs < ultFreeze.until))) {
+      ultimateFlow.terminateUltimate(false)
+    }
+  }
+  const fatalActive = !!(s.fatalFlash && s.fatalFlash.kind !== 'heavy' && performance.now() < s.fatalFlash.until)
   // 第一階段：終結／高威力／破盾特寫「完全時間暫停」（定格期間持續讀取人類玩家的延遲 DI 搖桿輸入）
   if (!s.gameFinish && fatalActive && runtime.hitstopMs > 0) {
     if (s.slowMo !== 0) useGameStore.setState({ slowMo: 0 })
@@ -4399,11 +6692,12 @@ export function stepSimulation(rawDt: number) {
         const tf = s.fighters[fid]
         const trb = runtime.bodies[fid]
         if (pl && tf?.alive && trb) {
+          trb.setGravityScale(heavy[fid] ? HEAVY_GRAVITY : 1, true)
           const lateDir = applyDI(fid, pl.baseDir)
           trb.setLinvel({ x: lateDir[0] * pl.speed, y: lateDir[1] * pl.speed, z: 0 }, true)
         }
       }
-      killSlowMoMs = s.fatalFlash?.slowMs ?? 0
+      killSlowMoMs = s.fatalFlash?.kind === 'kill' ? (s.fatalFlash.slowMs ?? 0) : 0
     }
     return
   }
@@ -4443,9 +6737,16 @@ export function stepSimulation(rawDt: number) {
     killSlowMoMs = Math.max(0, killSlowMoMs - frameDt * 1000)
     slow = 0.22
   }
+  const capScale = captureSlowMoBridge.getWorldTimeScale()
+  if (captureSlowMoBridge.isActive) {
+    if (s.slowMo !== capScale) useGameStore.setState({ slowMo: capScale })
+    return
+  }
+  slow *= capScale
   dt *= slow
   // 物理引擎（Rapier）預設用真實時間推進，只縮 dt 的話角色實際飛行速度不會變慢：把倍率交給 SimLoop，讓物理也用縮小的時間步長
   if (s.slowMo !== slow) useGameStore.setState({ slowMo: slow })
+  simTickFrame += 1
   runtime.gameMs += dt * 1000
   const hadHitstop = runtime.hitstopMs > 0
   runtime.hitstopMs = Math.max(0, runtime.hitstopMs - frameDt * 1000)
@@ -4456,25 +6757,24 @@ export function stepSimulation(rawDt: number) {
       const tf = s.fighters[fid]
       const trb = runtime.bodies[fid]
       if (pl && tf?.alive && trb) {
+        trb.setGravityScale(heavy[fid] ? HEAVY_GRAVITY : 1, true)
         const lateDir = applyDI(fid, pl.baseDir)
         trb.setLinvel({ x: lateDir[0] * pl.speed, y: lateDir[1] * pl.speed, z: 0 }, true)
       }
     }
   }
-  if (ultFreeze && runtime.gameMs >= ultFreeze.until) {
-    ultFreeze = null
-    for (const fid of getActiveFighterIds()) {
-      const rb = runtime.bodies[fid]
-      if (rb && !pins[fid]) rb.setGravityScale(1, true)
-    }
-  }
-  stepPlatforms(dt)
+  if (ultFreeze && runtime.gameMs >= ultFreeze.until) releaseUltFreeze()
+  const nowClk = performance.now()
+  if (s.phase === 'playing') ultTimelineClock.update(nowClk, false)
+  else ultTimelineClock.reset()
+  const worldScale = s.phase === 'playing' ? ultTimelineClock.getWorldTimeScale(nowClk, false) : 1
+  stepPlatforms(dt * worldScale)
   if (debugKeys.toggle) { debugKeys.toggle = false; store().toggleDebug() }
   if (debugKeys.giveUlt) { debugKeys.giveUlt = false; for (const id of getActiveFighterIds()) s.fighters[id].ultReady = true }
   for (const d of runtime.debugSpheres) d.ttl -= dt * 1000
   runtime.debugSpheres = runtime.debugSpheres.filter((d) => d.ttl > 0)
   runtime.shake *= Math.pow(0.001, dt) // 指數衰減
-  if (s.phase !== 'playing') { ballTimer = 0; ballCooldown = 0; pending = []; ledgeOwner['-1'] = null; ledgeOwner['1'] = null; publishUi(dt); return }
+  if (s.phase !== 'playing') { ultTimelineClock.reset(); clearClassmateUltAssists(); ballTimer = 0; ballCooldown = 0; pending = []; ledgeOwner['-1'] = null; ledgeOwner['1'] = null; publishUi(dt); return }
   if (s.countdown === 'VS' || s.countdown === '3' || s.countdown === '2' || s.countdown === '1') {
     for (const id of getActiveFighterIds()) {
       const f = s.fighters[id]
@@ -4494,15 +6794,139 @@ export function stepSimulation(rawDt: number) {
     return
   }
   stepMatchTimer(dt)
-  for (const id of getActiveFighterIds()) updateFighter(s.fighters[id], dt)
+  if ((s.suddenDeath || s.timeoutSD) && !s.countdown && !s.gameFinish) {
+    sdElapsedSec += dt
+    if (sdElapsedSec >= 20) {
+      sdBombTimerSec -= dt
+      if (sdBombTimerSec <= 0) {
+        sdBombTimerSec = 0.85 + Math.random() * 0.4
+        const stNow = getStage()
+        const bx = (Math.random() * 2 - 1) * Math.max(2, stNow.half.x - 0.6)
+        addProjectile({
+          owner: 'p1',
+          pos: [bx, 11.5, 0],
+          vel: [(Math.random() - 0.5) * 1.4, -4.5, 0],
+          radius: 0.45,
+          ttlMs: 1650,
+          pierce: false,
+          color: '#ef4444',
+          gravity: -18,
+          explodeRadius: 2.5,
+          timedBomb: true,
+          maxTtlMs: 1650,
+          source: { def: _sdBombDef, hitSet: new Set(), kbMult: 1, dmgMult: 1 },
+        })
+      }
+    }
+  }
+  const activeSnapIds = getActiveFighterIds()
+  const stgBall = getStage()
+  const ballObj = runtime.ball
+  const ballHpRatio = ballObj ? Math.max(0, ballObj.hp / Math.max(1, ballObj.maxHp)) : 1
+  for (let i = 0; i < activeSnapIds.length; i++) {
+    const fid = activeSnapIds[i]
+    const fs = s.fighters[fid]
+    recordFighterSnapshot(fid, fs)
+    const bc = _ballCandPool[i]
+    bc.fighterId = fid
+    bc.teamId = s.teamMode ? (s.teams[fid] ?? 0) : i
+    bc.isCpu = (s.cpu[fid] ?? 0) > 0
+    bc.cpuLevel = s.cpu[fid] ?? 0
+    bc.posX = fs.pos[0]
+    bc.posY = fs.pos[1]
+    bc.isDead = !fs.alive
+    bc.isRecoveringOffstage = !fs.grounded && (Math.abs(fs.pos[0]) > stgBall.half.x - 0.3 || fs.pos[1] < -0.3)
+    bc.hitstunFrames = Math.ceil(fs.hitstunMs / 16.67)
+  }
+  smashBallArbiter.updateAssignments(
+    !!ballObj,
+    ballObj?.pos[0] ?? 0,
+    ballObj?.pos[1] ?? 0,
+    ballHpRatio,
+    _ballCandPool,
+    s.teamMode,
+    activeSnapIds.length,
+  )
+  for (const id of activeSnapIds) updateFighter(s.fighters[id], dt)
+  respawnPlatformSystem.updateDissolvingSlots(dt)
+  counterAndWitchTime.update(dt)
+  commandGrabResolver.update(
+    dt,
+    (id) => s.fighters[id],
+    (att, vic, holdX, holdY) => {
+      const trb = runtime.bodies[vic.id]
+      if (!trb) return
+      const px = att.pos[0] + att.facing[0] * holdX
+      const py = liftOutOfTerrain(px, att.pos[1] + holdY)
+      trb.setGravityScale(0, true)
+      trb.setTranslation({ x: px, y: py, z: 0 }, true)
+      trb.setLinvel({ x: 0, y: 0, z: 0 }, true)
+      vic.pos = [px, py, 0]
+      vic.vel = [0, 0, 0]
+    },
+    (attId, vicId, spec) => {
+      const att = s.fighters[attId]
+      const vic = s.fighters[vicId]
+      const skDef = getSkill(spec.moveId)
+      if (!att || !vic || !att.alive || !vic.alive || !skDef) return
+      runtime.bodies[vicId]?.setGravityScale(1, true)
+      vic.invulnMs = 0
+      try {
+        _isCmdGrabRelease = true
+        applyHit(
+          att,
+          vic,
+          { def: { ...skDef, damage: spec.damagePercent, knockback: spec.knockback }, hitSet: new Set(), kbMult: 1, dmgMult: 1 },
+          [att.pos[0], att.pos[1], 0],
+          'grab',
+        )
+      } finally {
+        _isCmdGrabRelease = false
+      }
+      sfx('throw')
+    },
+  )
+  buryAndStunController.update(dt, _freedCcEvents)
+  for (let i = 0; i < _freedCcEvents.length; i++) {
+    const ev = _freedCcEvents[i]
+    const ef = s.fighters[ev.fighterId]
+    const erb = runtime.bodies[ev.fighterId]
+    if (!ef) continue
+    ef.ccStatus = null
+    if (erb && ev.type === 'BURY' && ev.popOutVy > 0 && ef.alive) {
+      const curV = erb.linvel()
+      erb.setLinvel({ x: curV.x * 0.4, y: ev.popOutVy, z: 0 }, true)
+      setFsm(ef, 'JUMP')
+      addFx({ kind: 'burst', pos: [ef.pos[0], ef.pos[1] - 0.3, 0], color: '#d6d3d1', ttl: 260, count: 10, speed: 5, size: 0.14 })
+    }
+  }
+  stepFootstools(dt)
   updateProjectiles(dt)
   resolveHits()
+  comboTracker.update(dt, (vid) => {
+    const vf = s.fighters[vid as FighterId]
+    return !!(vf && vf.alive && vf.fsm === 'HITSTUN' && vf.hitstunMs > 0)
+  })
   separateFighters(dt)
   updateBall(dt)
-  updateZones(dt)
+  if (!(ultFreeze && runtime.gameMs < ultFreeze.until)) {
+    smashBallDropManager.update(dt, _expiredStandbyIds)
+    for (let i = 0; i < _expiredStandbyIds.length; i++) {
+      const ef = s.fighters[_expiredStandbyIds[i]]
+      if (ef && ef.ultReady) {
+        ef.ultReady = false
+        ef.ultHoldDmg = 0
+        ef.ultHoldMs = 0
+        addFx({ kind: 'ring', pos: [ef.pos[0], ef.pos[1] + 0.5, 0], color: '#94a3b8', ttl: 420, radius: 1.9, plane: 'vertical' })
+        addFx({ kind: 'burst', pos: [ef.pos[0], ef.pos[1] + 0.5, 0], color: '#cbd5e1', ttl: 400, count: 14, speed: 4.5, size: 0.14 })
+        addFx({ kind: 'text', pos: [ef.pos[0], ef.pos[1] + 1.45, 0], color: '#cbd5e1', ttl: 850, text: '大招過期' })
+      }
+    }
+  }
+  updateZones(dt * worldScale)
   updateSummons(dt)
   stepClassmateUltAssists(dt)
-  stepGimmicks(dt)
+  stepGimmicks(dt * worldScale)
   stepSteveBlocks(dt)
   stepMechanics(dt, s.fighters)
   stepAmmo(dt)

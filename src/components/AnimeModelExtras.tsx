@@ -2,7 +2,7 @@ import type { CharacterId } from '../game/types'
 
 /** 由 AnimeHandExtras 接手右手專屬 3D 武器，RetroAvatar 不再繪製通用道具 */
 export const CUSTOM_HAND_IDS = new Set<string>([
-  'nona', 'stelle', 'hibari', 'maomao', 'jinshi', 'raiden', 'acheron', 'teto', 'klee', 'zhongli', 'taiki', 'chinatsu', 'hina', 'march7th',
+  'nona', 'stelle', 'hibari', 'maomao', 'jinshi', 'raiden', 'lumine', 'acheron', 'teto', 'klee', 'zhongli', 'taiki', 'chinatsu', 'hina', 'march7th',
   'siren', 'guardian', 'hkKnight', 'hornet', 'penitent', 'joseph', 'spongebob', 'tedlutz', 'stsRegent', 'donquixote', 'glimmer',
 ])
 
@@ -33,11 +33,38 @@ export function AnimeHeadExtras({ charId }: { charId: CharacterId }) {
       )}
 
       {charId === 'raiden' && (
-        /* 雷電將軍：背後深紫麻花辮＋右側粉金花飾 */
+        /* 雷電將軍：多節深紫麻花辮（漸層亮紫髮尾＋金髮束）＋右側稻妻櫻花折扇髮飾 */
         <>
-          <mesh position={[0, 0.08, -0.24]} rotation={[0.18, 0, 0]}><coneGeometry args={[0.11, 0.62, 8]} /><meshStandardMaterial color="#3b0764" /></mesh>
-          <mesh position={[-0.17, 0.44, 0.08]}><sphereGeometry args={[0.065, 8, 8]} /><meshStandardMaterial color="#f472b6" emissive="#a855f7" emissiveIntensity={0.45} /></mesh>
-          <mesh position={[-0.17, 0.44, 0.1]}><sphereGeometry args={[0.025, 6, 6]} /><meshStandardMaterial color="#fde047" /></mesh>
+          <group position={[0, 0.14, -0.22]} rotation={[0.16, 0, 0]}>
+            <mesh position={[0, 0.14, 0]}><torusGeometry args={[0.068, 0.014, 6, 12]} /><meshStandardMaterial color="#facc15" metalness={0.7} roughness={0.25} /></mesh>
+            {[
+              { y: 0.05, r: 0.088, col: '#3b0764', em: 0 },
+              { y: -0.07, r: 0.08, col: '#4c1d95', em: 0.1 },
+              { y: -0.19, r: 0.072, col: '#581c87', em: 0.2 },
+              { y: -0.31, r: 0.062, col: '#6b21a8', em: 0.32 },
+            ].map((b, i) => (
+              <mesh key={i} position={[i % 2 === 0 ? -0.012 : 0.012, b.y, 0]} scale={[1.1, 1.15, 0.85]}>
+                <sphereGeometry args={[b.r, 10, 8]} />
+                <meshStandardMaterial color={b.col} emissive="#7e22ce" emissiveIntensity={b.em} roughness={0.45} />
+              </mesh>
+            ))}
+            <mesh position={[0, -0.45, 0]} rotation={[Math.PI, 0, 0]}><coneGeometry args={[0.056, 0.2, 8]} /><meshStandardMaterial color="#9333ea" emissive="#a855f7" emissiveIntensity={0.45} /></mesh>
+          </group>
+          {/* 右側櫻花折扇髮飾＋紫色流蘇 */}
+          <group position={[-0.175, 0.44, 0.07]} rotation={[0.12, -0.25, 0.2]}>
+            {[0, 1, 2, 3, 4].map((p) => {
+              const a = (p / 5) * Math.PI * 2
+              return (
+                <mesh key={p} position={[Math.cos(a) * 0.042, Math.sin(a) * 0.042, 0]}>
+                  <sphereGeometry args={[0.026, 6, 6]} />
+                  <meshStandardMaterial color="#f472b6" emissive="#e879f9" emissiveIntensity={0.4} />
+                </mesh>
+              )
+            })}
+            <mesh position={[0, 0, 0.015]}><sphereGeometry args={[0.022, 6, 6]} /><meshStandardMaterial color="#fde047" emissive="#facc15" emissiveIntensity={0.5} /></mesh>
+            <mesh position={[0.045, 0.04, -0.015]} rotation={[0, 0, -0.55]} scale={[1.2, 0.7, 0.25]}><cylinderGeometry args={[0.06, 0.01, 0.02, 6, 1, false, 0, Math.PI]} /><meshStandardMaterial color="#facc15" metalness={0.65} roughness={0.25} /></mesh>
+            <mesh position={[0, -0.085, -0.01]}><coneGeometry args={[0.022, 0.11, 6]} /><meshStandardMaterial color="#9333ea" emissive="#7e22ce" emissiveIntensity={0.35} /></mesh>
+          </group>
         </>
       )}
 
@@ -221,11 +248,46 @@ export function AnimeHeadExtras({ charId }: { charId: CharacterId }) {
       )}
 
       {charId === 'lumine' && (
-        /* 熒：因提瓦特花飾與白色長翎 */
-        <group position={[0.17, 0.46, 0.08]}>
-          <mesh><sphereGeometry args={[0.045, 8, 8]} /><meshStandardMaterial color="#ffffff" emissive="#5eead4" emissiveIntensity={0.4} /></mesh>
-          <mesh position={[0.05, -0.04, -0.03]} rotation={[0.3, 0, -0.4]}><coneGeometry args={[0.02, 0.16, 4]} /><meshStandardMaterial color="#f8fafc" /></mesh>
-        </group>
+        /* 熒：雙朵因提瓦特花飾（藍白花瓣＋螢光青花蕊）、兩根白色長翎、金髮扣＋貼頰金髮鬢角 */
+        <>
+          <group position={[0.175, 0.45, 0.08]} rotation={[0.1, 0.25, -0.2]}>
+            {/* 主朵因提瓦特花 */}
+            {[0, 1, 2, 3, 4].map((p) => {
+              const a = (p / 5) * Math.PI * 2
+              return (
+                <mesh key={p} position={[Math.cos(a) * 0.036, Math.sin(a) * 0.036, 0]}>
+                  <sphereGeometry args={[0.024, 6, 6]} />
+                  <meshStandardMaterial color="#f8fafc" emissive="#e0f2fe" emissiveIntensity={0.35} />
+                </mesh>
+              )
+            })}
+            <mesh position={[0, 0, 0.012]}><sphereGeometry args={[0.02, 6, 6]} /><meshStandardMaterial color="#5eead4" emissive="#2dd4bf" emissiveIntensity={0.85} /></mesh>
+            {/* 小朵因提瓦特花 */}
+            <group position={[-0.048, 0.05, 0.01]} scale={0.68}>
+              {[0, 1, 2, 3, 4].map((p) => {
+                const a = (p / 5) * Math.PI * 2
+                return (
+                  <mesh key={p} position={[Math.cos(a) * 0.035, Math.sin(a) * 0.035, 0]}>
+                    <sphereGeometry args={[0.022, 6, 6]} />
+                    <meshStandardMaterial color="#f8fafc" emissive="#bae6fd" emissiveIntensity={0.3} />
+                  </mesh>
+                )
+              })}
+              <mesh position={[0, 0, 0.01]}><sphereGeometry args={[0.02, 6, 6]} /><meshStandardMaterial color="#5eead4" emissive="#2dd4bf" emissiveIntensity={0.85} /></mesh>
+            </group>
+            {/* 兩根修長白色長翎與金扣 */}
+            <mesh position={[0.015, 0.01, -0.01]}><boxGeometry args={[0.028, 0.028, 0.02]} /><meshStandardMaterial color="#facc15" metalness={0.7} roughness={0.25} /></mesh>
+            <mesh position={[0.055, -0.065, -0.03]} rotation={[0.25, 0, -0.42]}><coneGeometry args={[0.02, 0.19, 4]} /><meshStandardMaterial color="#f8fafc" emissive="#e0f2fe" emissiveIntensity={0.2} /></mesh>
+            <mesh position={[0.075, -0.02, -0.045]} rotation={[0.2, 0, -0.68]}><coneGeometry args={[0.016, 0.15, 4]} /><meshStandardMaterial color="#e0f2fe" /></mesh>
+          </group>
+          {/* 貼頰金髮長鬢角 */}
+          {[-1, 1].map((sx) => (
+            <mesh key={sx} position={[sx * 0.175, 0.21, 0.095]} rotation={[0.08, 0, sx * -0.1]}>
+              <coneGeometry args={[0.042, 0.24, 6]} />
+              <meshStandardMaterial color="#fde047" roughness={0.45} />
+            </mesh>
+          ))}
+        </>
       )}
 
       {charId === 'chisato' && (
@@ -299,31 +361,54 @@ export function AnimeHeadExtras({ charId }: { charId: CharacterId }) {
       )}
 
       {charId === 'klee' && (
-        /* 可莉：西風火花騎士紅貝雷帽＋白色四葉草羽毛＋尖精靈耳 */
+        /* 可莉：西風火花騎士蓬鬆紅貝雷帽（金四葉草徽章＋雙白羽）、尖精靈耳與雙側麻花小辮子 */
         <>
           <group position={[0, 0.54, 0.01]} rotation={[-0.08, 0, 0.12]}>
-            <mesh><cylinderGeometry args={[0.22, 0.23, 0.11, 16]} /><meshStandardMaterial color="#dc2626" roughness={0.45} /></mesh>
-            <mesh position={[0, 0.04, 0]}><sphereGeometry args={[0.21, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5]} /><meshStandardMaterial color="#ef4444" roughness={0.5} /></mesh>
-            <mesh position={[0, -0.05, 0.18]} rotation={[0.2, 0, 0]}><boxGeometry args={[0.24, 0.025, 0.12]} /><meshStandardMaterial color="#991b1b" /></mesh>
-            <mesh position={[-0.18, 0.05, 0.06]} rotation={[0, 0, 0.45]}><coneGeometry args={[0.04, 0.16, 6]} /><meshStandardMaterial color="#fef3c7" emissive="#fde047" emissiveIntensity={0.35} /></mesh>
+            <mesh><cylinderGeometry args={[0.22, 0.235, 0.1, 14]} /><meshStandardMaterial color="#dc2626" roughness={0.45} /></mesh>
+            <mesh position={[0, 0.045, 0]}><sphereGeometry args={[0.215, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5]} /><meshStandardMaterial color="#ef4444" roughness={0.5} /></mesh>
+            {/* 深棕帽簷與金色四葉草徽章 */}
+            <mesh position={[0, -0.048, 0.18]} rotation={[0.22, 0, 0]}><boxGeometry args={[0.24, 0.026, 0.12]} /><meshStandardMaterial color="#451a03" /></mesh>
+            <group position={[0.04, 0.02, 0.215]}>
+              <mesh><octahedronGeometry args={[0.028, 0]} /><meshStandardMaterial color="#facc15" metalness={0.7} roughness={0.25} /></mesh>
+              <mesh position={[0, 0.028, 0]}><sphereGeometry args={[0.016, 6, 6]} /><meshStandardMaterial color="#fef08a" metalness={0.6} /></mesh>
+              <mesh position={[0, -0.028, 0]}><sphereGeometry args={[0.016, 6, 6]} /><meshStandardMaterial color="#fef08a" metalness={0.6} /></mesh>
+              <mesh position={[-0.028, 0, 0]}><sphereGeometry args={[0.016, 6, 6]} /><meshStandardMaterial color="#fef08a" metalness={0.6} /></mesh>
+              <mesh position={[0.028, 0, 0]}><sphereGeometry args={[0.016, 6, 6]} /><meshStandardMaterial color="#fef08a" metalness={0.6} /></mesh>
+            </group>
+            {/* 雙根白色絨羽 */}
+            <mesh position={[-0.18, 0.055, 0.06]} rotation={[0.1, 0, 0.45]}><coneGeometry args={[0.036, 0.17, 6]} /><meshStandardMaterial color="#fef3c7" emissive="#fde047" emissiveIntensity={0.25} /></mesh>
+            <mesh position={[-0.16, 0.09, 0.03]} rotation={[-0.1, 0, 0.65]}><coneGeometry args={[0.026, 0.13, 6]} /><meshStandardMaterial color="#ffffff" /></mesh>
           </group>
+          {/* 精靈尖耳＋低雙辮子與紅髮圈 */}
           {[-1, 1].map((sx) => (
-            <mesh key={sx} position={[sx * 0.24, 0.35, 0.02]} rotation={[0, 0, sx * -1.15]}>
-              <coneGeometry args={[0.036, 0.14, 5]} />
-              <meshStandardMaterial color="#fde8d8" />
-            </mesh>
+            <group key={sx}>
+              <mesh position={[sx * 0.24, 0.35, 0.02]} rotation={[0, 0, sx * -1.15]}>
+                <coneGeometry args={[0.036, 0.14, 5]} />
+                <meshStandardMaterial color="#fde8d8" />
+              </mesh>
+              <group position={[sx * 0.205, 0.24, 0.04]} rotation={[0.1, 0, sx * -0.16]}>
+                <mesh position={[0, 0.02, 0]}><torusGeometry args={[0.032, 0.01, 6, 10]} /><meshStandardMaterial color="#dc2626" /></mesh>
+                <mesh position={[0, -0.05, 0]}><sphereGeometry args={[0.042, 8, 8]} /><meshStandardMaterial color="#fde68a" /></mesh>
+                <mesh position={[0, -0.12, 0]} rotation={[Math.PI, 0, 0]}><coneGeometry args={[0.036, 0.11, 6]} /><meshStandardMaterial color="#facc15" /></mesh>
+              </group>
+            </group>
           ))}
         </>
       )}
 
       {charId === 'zhongli' && (
-        /* 鍾離：岩王帝君漸層琥珀長馬尾＋左側岩珀耳墜 */
+        /* 鍾離：玄黑漸層琥珀岩神長馬尾（金髮扣）＋左側琥珀菱形耳墜 */
         <>
-          <group position={[0, 0.12, -0.23]} rotation={[0.16, 0, 0]}>
-            <mesh position={[0, 0.06, 0]}><cylinderGeometry args={[0.055, 0.04, 0.36, 8]} /><meshStandardMaterial color="#27272a" /></mesh>
-            <mesh position={[0, -0.2, 0]}><coneGeometry args={[0.042, 0.32, 8]} /><meshStandardMaterial color="#f59e0b" emissive="#d97706" emissiveIntensity={0.6} /></mesh>
+          <group position={[0, 0.14, -0.22]} rotation={[0.16, 0, 0]}>
+            <mesh position={[0, 0.18, 0]}><torusGeometry args={[0.058, 0.012, 6, 10]} /><meshStandardMaterial color="#facc15" metalness={0.75} roughness={0.22} /></mesh>
+            <mesh position={[0, 0.04, 0]}><cylinderGeometry args={[0.058, 0.046, 0.32, 8]} /><meshStandardMaterial color="#27272a" /></mesh>
+            <mesh position={[0, -0.12, 0]}><cylinderGeometry args={[0.046, 0.038, 0.12, 8]} /><meshStandardMaterial color="#92400e" /></mesh>
+            <mesh position={[0, -0.26, 0]} rotation={[Math.PI, 0, 0]}><coneGeometry args={[0.044, 0.24, 8]} /><meshStandardMaterial color="#f59e0b" emissive="#d97706" emissiveIntensity={0.7} /></mesh>
           </group>
-          <mesh position={[0.2, 0.26, 0.05]}><octahedronGeometry args={[0.032, 0]} /><meshStandardMaterial color="#fbbf24" emissive="#f59e0b" emissiveIntensity={0.8} /></mesh>
+          <group position={[0.205, 0.26, 0.05]}>
+            <mesh><octahedronGeometry args={[0.032, 0]} /><meshStandardMaterial color="#fbbf24" emissive="#f59e0b" emissiveIntensity={0.85} /></mesh>
+            <mesh position={[0, -0.042, 0]}><sphereGeometry args={[0.014, 6, 6]} /><meshStandardMaterial color="#facc15" metalness={0.8} /></mesh>
+          </group>
         </>
       )}
 
@@ -538,21 +623,55 @@ export function AnimeBodyExtras({ charId }: { charId: CharacterId }) {
         </>
       )}
       {charId === 'klee' && (
-        /* 可莉：棕色小書包＋毛絨嘟嘟可吊飾 */
-        <group position={[0, 0.02, -0.22]}>
-          <mesh><boxGeometry args={[0.28, 0.3, 0.15]} /><meshStandardMaterial color="#78350f" roughness={0.6} /></mesh>
-          <mesh position={[0, 0.05, -0.08]}><boxGeometry args={[0.24, 0.14, 0.04]} /><meshStandardMaterial color="#92400e" /></mesh>
-          <mesh position={[0.15, -0.02, -0.06]}><sphereGeometry args={[0.075, 10, 10]} /><meshStandardMaterial color="#fef3c7" /></mesh>
-          <mesh position={[0.15, 0.06, -0.06]}><coneGeometry args={[0.045, 0.09, 6]} /><meshStandardMaterial color="#fef3c7" /></mesh>
-        </group>
+        /* 可莉：紅白條紋針織圍巾＋白色毛絨衣擺／金扣＋棕色皮革書包（金釦＋火神之眼＋毛絨嘟嘟可吊飾） */
+        <>
+          {/* 紅白格條紋圍巾＋金色四葉草胸扣 */}
+          <mesh position={[0, 0.14, 0.02]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.165, 0.046, 8, 14]} /><meshStandardMaterial color="#b91c1c" roughness={0.55} /></mesh>
+          <mesh position={[0.06, 0.04, 0.165]} rotation={[0, 0, -0.15]}><boxGeometry args={[0.075, 0.18, 0.035]} /><meshStandardMaterial color="#dc2626" /></mesh>
+          <mesh position={[0.06, -0.02, 0.172]} rotation={[0, 0, -0.15]}><boxGeometry args={[0.078, 0.04, 0.036]} /><meshStandardMaterial color="#fef3c7" /></mesh>
+          <mesh position={[-0.04, 0.08, 0.175]}><octahedronGeometry args={[0.028, 0]} /><meshStandardMaterial color="#facc15" metalness={0.7} /></mesh>
+          <mesh position={[0, -0.34, 0]}><cylinderGeometry args={[0.285, 0.295, 0.055, 12]} /><meshStandardMaterial color="#f8fafc" roughness={0.7} /></mesh>
+          {/* 背後棕色書包＋雙金扣＋火神之眼＋嘟嘟可 */}
+          <group position={[0, 0.01, -0.22]}>
+            <mesh><boxGeometry args={[0.29, 0.31, 0.15]} /><meshStandardMaterial color="#78350f" roughness={0.6} /></mesh>
+            <mesh position={[0, 0.06, -0.078]}><boxGeometry args={[0.26, 0.14, 0.04]} /><meshStandardMaterial color="#92400e" /></mesh>
+            <mesh position={[-0.08, -0.01, -0.095]}><boxGeometry args={[0.032, 0.045, 0.02]} /><meshStandardMaterial color="#facc15" metalness={0.75} /></mesh>
+            <mesh position={[0.08, -0.01, -0.095]}><boxGeometry args={[0.032, 0.045, 0.02]} /><meshStandardMaterial color="#facc15" metalness={0.75} /></mesh>
+            {/* 火神之眼 */}
+            <mesh position={[-0.14, 0.08, -0.06]}><torusGeometry args={[0.036, 0.009, 6, 10]} /><meshStandardMaterial color="#facc15" metalness={0.75} /></mesh>
+            <mesh position={[-0.14, 0.08, -0.06]}><sphereGeometry args={[0.026, 8, 8]} /><meshStandardMaterial color="#ef4444" emissive="#f97316" emissiveIntensity={0.85} /></mesh>
+            {/* 嘟嘟可吊飾 */}
+            <group position={[0.16, -0.03, -0.06]}>
+              <mesh><sphereGeometry args={[0.072, 10, 10]} /><meshStandardMaterial color="#fef3c7" /></mesh>
+              <mesh position={[-0.032, 0.078, 0]} rotation={[0, 0, 0.25]}><coneGeometry args={[0.026, 0.085, 6]} /><meshStandardMaterial color="#fef3c7" /></mesh>
+              <mesh position={[0.032, 0.078, 0]} rotation={[0, 0, -0.25]}><coneGeometry args={[0.026, 0.085, 6]} /><meshStandardMaterial color="#fef3c7" /></mesh>
+              <mesh position={[0, -0.045, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.048, 0.012, 6, 10]} /><meshStandardMaterial color="#dc2626" /></mesh>
+              <mesh position={[-0.024, 0.01, -0.065]}><sphereGeometry args={[0.011, 6, 6]} /><meshBasicMaterial color="#18181b" /></mesh>
+              <mesh position={[0.024, 0.01, -0.065]}><sphereGeometry args={[0.011, 6, 6]} /><meshBasicMaterial color="#18181b" /></mesh>
+            </group>
+          </group>
+        </>
       )}
 
       {charId === 'zhongli' && (
-        /* 鍾離：玄岩鎏金燕尾禮服下擺＋背後岩神之眼金紋 */
-        <group position={[0, -0.14, -0.21]} rotation={[0.18, 0, 0]}>
-          <mesh><boxGeometry args={[0.34, 0.44, 0.04]} /><meshStandardMaterial color="#27170a" /></mesh>
-          <mesh position={[0, 0.12, -0.025]}><octahedronGeometry args={[0.06, 0]} /><meshStandardMaterial color="#fbbf24" emissive="#f59e0b" emissiveIntensity={0.85} /></mesh>
-        </group>
+        /* 鍾離：玄岩鎏金雙襟燕尾禮服（高領金邊、白襯衫琥珀領帶、岩菱胸針、雙肩金肩章）＋背後燕尾＋岩神之眼 */
+        <>
+          <mesh position={[0, 0.16, 0.02]}><cylinderGeometry args={[0.16, 0.18, 0.08, 12]} /><meshStandardMaterial color="#1c1917" /></mesh>
+          <mesh position={[0, 0.02, 0.14]}><boxGeometry args={[0.16, 0.26, 0.06]} /><meshStandardMaterial color="#f8fafc" /></mesh>
+          <mesh position={[0, 0.01, 0.175]}><boxGeometry args={[0.045, 0.22, 0.02]} /><meshStandardMaterial color="#d97706" /></mesh>
+          <mesh position={[0, 0.11, 0.185]}><octahedronGeometry args={[0.032, 0]} /><meshStandardMaterial color="#facc15" emissive="#f59e0b" emissiveIntensity={0.6} metalness={0.75} /></mesh>
+          {[-1, 1].map((sx) => (
+            <group key={sx}>
+              <mesh position={[sx * 0.22, 0.145, 0]}><boxGeometry args={[0.11, 0.036, 0.14]} /><meshStandardMaterial color="#facc15" metalness={0.75} roughness={0.25} /></mesh>
+              <mesh position={[sx * 0.11, -0.18, -0.21]} rotation={[0.18, 0, sx * -0.08]}><boxGeometry args={[0.14, 0.46, 0.035]} /><meshStandardMaterial color="#27170a" /></mesh>
+              <mesh position={[sx * 0.11, -0.35, -0.24]} rotation={[0.18, 0, sx * -0.08]}><octahedronGeometry args={[0.038, 0]} /><meshStandardMaterial color="#fbbf24" emissive="#d97706" emissiveIntensity={0.5} /></mesh>
+            </group>
+          ))}
+          <group position={[0, -0.04, -0.215]}>
+            <mesh><torusGeometry args={[0.062, 0.012, 6, 12]} /><meshStandardMaterial color="#facc15" metalness={0.8} /></mesh>
+            <mesh><octahedronGeometry args={[0.048, 0]} /><meshStandardMaterial color="#fbbf24" emissive="#f59e0b" emissiveIntensity={0.9} /></mesh>
+          </group>
+        </>
       )}
       {AVE_MUJICA_COLORS[charId] && (
         /* Ave Mujica：哥德深色披肩 */
@@ -593,8 +712,27 @@ export function AnimeBodyExtras({ charId }: { charId: CharacterId }) {
       )}
 
       {charId === 'raiden' && (
-        /* 雷電將軍：背後和風大蝴蝶結 */
-        <mesh position={[0, -0.02, -0.21]} rotation={[0.1, 0, 0]}><boxGeometry args={[0.32, 0.18, 0.08]} /><meshStandardMaterial color="#a855f7" emissive="#7e22ce" emissiveIntensity={0.3} /></mesh>
+        /* 雷電將軍：斜襟和服領緣＋左側巴紋鎧甲肩當＋朱紅腰繩配雷神巴紋＋背後和風大蝴蝶結與垂帶 */
+        <>
+          {/* 左側甲冑肩當 */}
+          <group position={[0.22, 0.14, 0]} rotation={[0, 0, -0.18]}>
+            <mesh><boxGeometry args={[0.12, 0.08, 0.15]} /><meshStandardMaterial color="#312e81" metalness={0.5} roughness={0.3} /></mesh>
+            <mesh position={[0.04, 0.01, 0]}><octahedronGeometry args={[0.028, 0]} /><meshStandardMaterial color="#facc15" emissive="#eab308" emissiveIntensity={0.4} /></mesh>
+          </group>
+          {/* 前襟白紫和服交領＋朱紅組紐腰繩與雷紋佩飾 */}
+          <mesh position={[0, 0.05, 0.155]} rotation={[0, 0, 0.35]}><boxGeometry args={[0.22, 0.036, 0.04]} /><meshStandardMaterial color="#e9d5ff" /></mesh>
+          <mesh position={[0, -0.1, 0.185]}><boxGeometry args={[0.24, 0.04, 0.05]} /><meshStandardMaterial color="#dc2626" /></mesh>
+          <mesh position={[0, -0.1, 0.21]}><octahedronGeometry args={[0.036, 0]} /><meshStandardMaterial color="#facc15" emissive="#a855f7" emissiveIntensity={0.55} /></mesh>
+          {/* 背後和風多層大蝴蝶結＋金邊雙垂帶 */}
+          <group position={[0, -0.02, -0.21]} rotation={[0.1, 0, 0]}>
+            <mesh><boxGeometry args={[0.34, 0.16, 0.08]} /><meshStandardMaterial color="#7e22ce" emissive="#6b21a8" emissiveIntensity={0.35} /></mesh>
+            <mesh position={[-0.11, 0.02, -0.02]} rotation={[0, 0, 0.25]}><boxGeometry args={[0.16, 0.12, 0.06]} /><meshStandardMaterial color="#a855f7" /></mesh>
+            <mesh position={[0.11, 0.02, -0.02]} rotation={[0, 0, -0.25]}><boxGeometry args={[0.16, 0.12, 0.06]} /><meshStandardMaterial color="#a855f7" /></mesh>
+            <mesh><boxGeometry args={[0.08, 0.1, 0.09]} /><meshStandardMaterial color="#facc15" metalness={0.65} /></mesh>
+            <mesh position={[-0.07, -0.18, -0.01]} rotation={[0.12, 0, 0.12]}><boxGeometry args={[0.06, 0.26, 0.03]} /><meshStandardMaterial color="#581c87" /></mesh>
+            <mesh position={[0.07, -0.18, -0.01]} rotation={[0.12, 0, -0.12]}><boxGeometry args={[0.06, 0.26, 0.03]} /><meshStandardMaterial color="#581c87" /></mesh>
+          </group>
+        </>
       )}
 
       {charId === 'rana' && (
@@ -607,9 +745,26 @@ export function AnimeBodyExtras({ charId }: { charId: CharacterId }) {
         <mesh position={[0, -0.14, -0.3]} rotation={[-0.7, 0, 0]}><coneGeometry args={[0.07, 0.46, 8]} /><meshStandardMaterial color={charId === 'spe' ? '#78350f' : '#f97316'} /></mesh>
       )}
 
-      {(charId === 'lumine' || charId === 'rover') && (
+      {charId === 'lumine' && (
+        /* 熒：白金雙分岔星光披肩、青藍光芒菱形胸飾、藍金裙擺飄帶 */
+        <>
+          <mesh position={[0, 0.13, 0.13]}><boxGeometry args={[0.24, 0.06, 0.1]} /><meshStandardMaterial color="#facc15" metalness={0.7} roughness={0.25} /></mesh>
+          <mesh position={[0, 0.06, 0.175]}><octahedronGeometry args={[0.042, 0]} /><meshStandardMaterial color="#5eead4" emissive="#38bdf8" emissiveIntensity={0.85} /></mesh>
+          <mesh position={[-0.12, -0.28, 0.14]} rotation={[0, 0, 0.08]}><boxGeometry args={[0.07, 0.2, 0.04]} /><meshStandardMaterial color="#1e3a8a" /></mesh>
+          <mesh position={[0.12, -0.28, 0.14]} rotation={[0, 0, -0.08]}><boxGeometry args={[0.07, 0.2, 0.04]} /><meshStandardMaterial color="#1e3a8a" /></mesh>
+          {[-1, 1].map((sx) => (
+            <group key={sx} position={[sx * 0.11, -0.06, -0.21]} rotation={[0.22, 0, sx * -0.14]}>
+              <mesh><boxGeometry args={[0.13, 0.52, 0.032]} /><meshStandardMaterial color="#f8fafc" roughness={0.4} /></mesh>
+              <mesh position={[sx * 0.055, 0, -0.005]}><boxGeometry args={[0.02, 0.52, 0.036]} /><meshStandardMaterial color="#facc15" metalness={0.7} /></mesh>
+              <mesh position={[0, -0.08, -0.015]}><boxGeometry args={[0.05, 0.34, 0.014]} /><meshStandardMaterial color="#38bdf8" emissive="#0ea5e9" emissiveIntensity={0.65} /></mesh>
+            </group>
+          ))}
+        </>
+      )}
+
+      {charId === 'rover' && (
         /* 背後披巾 */
-        <mesh position={[0, -0.04, -0.21]} rotation={[0.2, 0, 0]}><boxGeometry args={[0.32, 0.48, 0.04]} /><meshStandardMaterial color={charId === 'lumine' ? '#e2e8f0' : '#1e293b'} /></mesh>
+        <mesh position={[0, -0.04, -0.21]} rotation={[0.2, 0, 0]}><boxGeometry args={[0.32, 0.48, 0.04]} /><meshStandardMaterial color="#1e293b" /></mesh>
       )}
 
       {(charId === 'hkKnight' || charId === 'hornet') && (
@@ -637,14 +792,6 @@ export function AnimeBodyExtras({ charId }: { charId: CharacterId }) {
       {charId === 'patrick' && (
         /* 派大星：螢光綠紫花沙灘褲 */
         <mesh position={[0, -0.22, 0]}><cylinderGeometry args={[0.26, 0.28, 0.22, 12]} /><meshStandardMaterial color="#a3e635" /></mesh>
-      )}
-
-      {charId === 'jake' && (
-        /* Subway Surfers Jake：腳邊懸浮滑板（Hoverboard） */
-        <mesh position={[0, -0.44, 0.05]} rotation={[0, 0, 0.05]}>
-          <boxGeometry args={[0.26, 0.045, 0.68]} />
-          <meshStandardMaterial color="#38bdf8" emissive="#0ea5e9" emissiveIntensity={0.6} />
-        </mesh>
       )}
 
       {charId === 'tedlutz' && (
@@ -733,11 +880,27 @@ export function AnimeHandExtras({ charId }: { charId: CharacterId }) {
     )
   }
   if (charId === 'raiden') {
+    /* 薙草之稻光（Engulfing Lightning）：深紫金桿、金色新月鍔與紫色電光薙刀刃 */
     return (
       <group position={[0, -0.26, 0.08]} rotation={[1.05, 0, 0]}>
-        <mesh><cylinderGeometry args={[0.024, 0.024, 1.15, 8]} /><meshStandardMaterial color="#3b0764" /></mesh>
-        <mesh position={[0, 0.65, 0]}><coneGeometry args={[0.07, 0.34, 4]} /><meshStandardMaterial color="#e9d5ff" emissive="#a855f7" emissiveIntensity={1.0} /></mesh>
-        <mesh position={[0, 0.46, 0]}><torusGeometry args={[0.07, 0.016, 6, 12]} /><meshStandardMaterial color="#fbbf24" /></mesh>
+        <mesh><cylinderGeometry args={[0.022, 0.022, 1.18, 8]} /><meshStandardMaterial color="#3b0764" /></mesh>
+        <mesh position={[0, -0.58, 0]}><octahedronGeometry args={[0.042, 0]} /><meshStandardMaterial color="#facc15" metalness={0.75} /></mesh>
+        <mesh position={[0, 0.45, 0]}><torusGeometry args={[0.075, 0.016, 6, 12]} /><meshStandardMaterial color="#facc15" metalness={0.75} /></mesh>
+        <mesh position={[0, 0.48, 0]}><octahedronGeometry args={[0.045, 0]} /><meshStandardMaterial color="#c084fc" emissive="#a855f7" emissiveIntensity={0.95} /></mesh>
+        <mesh position={[0, 0.67, 0.025]} rotation={[0.18, 0, 0]} scale={[0.4, 1.4, 0.9]}><coneGeometry args={[0.09, 0.3, 4]} /><meshStandardMaterial color="#e9d5ff" emissive="#a855f7" emissiveIntensity={1.0} metalness={0.5} /></mesh>
+      </group>
+    )
+  }
+  if (charId === 'lumine') {
+    /* 旅行者銀白金飾長劍（無鋒／原初之劍風格） */
+    return (
+      <group position={[0, -0.26, 0.08]} rotation={[1.05, 0, 0]}>
+        <mesh position={[0, -0.02, 0]}><cylinderGeometry args={[0.024, 0.02, 0.2, 8]} /><meshStandardMaterial color="#1e3a8a" /></mesh>
+        <mesh position={[0, -0.13, 0]}><octahedronGeometry args={[0.036, 0]} /><meshStandardMaterial color="#facc15" metalness={0.8} /></mesh>
+        <mesh position={[0, 0.08, 0]}><boxGeometry args={[0.18, 0.04, 0.06]} /><meshStandardMaterial color="#facc15" metalness={0.8} roughness={0.2} /></mesh>
+        <mesh position={[0, 0.085, 0.02]}><octahedronGeometry args={[0.032, 0]} /><meshStandardMaterial color="#5eead4" emissive="#2dd4bf" emissiveIntensity={0.95} /></mesh>
+        <mesh position={[0, 0.44, 0]} scale={[0.45, 1, 1]}><boxGeometry args={[0.07, 0.66, 0.085]} /><meshStandardMaterial color="#e2e8f0" emissive="#bae6fd" emissiveIntensity={0.18} metalness={0.85} roughness={0.18} /></mesh>
+        <mesh position={[0, 0.82, 0]} scale={[0.45, 1, 1]}><coneGeometry args={[0.052, 0.14, 4]} /><meshStandardMaterial color="#f8fafc" metalness={0.85} roughness={0.18} /></mesh>
       </group>
     )
   }
@@ -759,21 +922,35 @@ export function AnimeHandExtras({ charId }: { charId: CharacterId }) {
     )
   }
   if (charId === 'klee') {
+    /* 蹦蹦炸彈（Jumpy Dumpty）：圓滾奶白兔耳炸彈＋紅白小帽＋招牌豆豆眼與笑臉 */
     return (
       <group position={[0, -0.24, 0.12]}>
-        <mesh><sphereGeometry args={[0.13, 12, 12]} /><meshStandardMaterial color="#fef3c7" roughness={0.45} /></mesh>
-        <mesh position={[0, 0.1, 0]}><cylinderGeometry args={[0.11, 0.12, 0.08, 12]} /><meshStandardMaterial color="#dc2626" /></mesh>
-        <mesh position={[-0.07, 0.17, 0]} rotation={[0, 0, 0.35]}><coneGeometry args={[0.035, 0.1, 6]} /><meshStandardMaterial color="#fef3c7" /></mesh>
-        <mesh position={[0.07, 0.17, 0]} rotation={[0, 0, -0.35]}><coneGeometry args={[0.035, 0.1, 6]} /><meshStandardMaterial color="#fef3c7" /></mesh>
+        <mesh><sphereGeometry args={[0.132, 12, 12]} /><meshStandardMaterial color="#fef3c7" roughness={0.45} /></mesh>
+        <mesh position={[0, 0.095, 0]}><cylinderGeometry args={[0.11, 0.125, 0.075, 12]} /><meshStandardMaterial color="#dc2626" /></mesh>
+        <mesh position={[0, 0.095, 0.118]}><octahedronGeometry args={[0.024, 0]} /><meshStandardMaterial color="#facc15" metalness={0.7} /></mesh>
+        {[-1, 1].map((sx) => (
+          <group key={sx} position={[sx * 0.072, 0.17, 0]} rotation={[0, 0, sx * -0.35]}>
+            <mesh><coneGeometry args={[0.036, 0.11, 6]} /><meshStandardMaterial color="#fef3c7" /></mesh>
+            <mesh position={[0, -0.005, 0.014]}><coneGeometry args={[0.02, 0.075, 5]} /><meshStandardMaterial color="#f472b6" /></mesh>
+          </group>
+        ))}
+        <mesh position={[-0.042, 0.01, 0.124]}><sphereGeometry args={[0.014, 6, 6]} /><meshBasicMaterial color="#dc2626" /></mesh>
+        <mesh position={[0.042, 0.01, 0.124]}><sphereGeometry args={[0.014, 6, 6]} /><meshBasicMaterial color="#dc2626" /></mesh>
+        <mesh position={[0, -0.025, 0.124]}><boxGeometry args={[0.04, 0.012, 0.012]} /><meshBasicMaterial color="#991b1b" /></mesh>
       </group>
     )
   }
   if (charId === 'zhongli') {
+    /* 貫虹之槊（Vortex Vanquisher）：玄金長桿＋對稱金色雙翼尖刺＋岩晶核心與琥珀槍尖 */
     return (
       <group position={[0, -0.26, 0.08]} rotation={[1.05, 0, 0]}>
-        <mesh><cylinderGeometry args={[0.025, 0.025, 1.22, 8]} /><meshStandardMaterial color="#27170a" metalness={0.5} /></mesh>
-        <mesh position={[0, 0.68, 0]}><coneGeometry args={[0.075, 0.38, 4]} /><meshStandardMaterial color="#fde047" emissive="#f59e0b" emissiveIntensity={1.0} metalness={0.7} /></mesh>
-        <mesh position={[0, 0.48, 0]}><octahedronGeometry args={[0.075, 0]} /><meshStandardMaterial color="#d97706" emissive="#fbbf24" emissiveIntensity={0.65} /></mesh>
+        <mesh><cylinderGeometry args={[0.024, 0.024, 1.24, 8]} /><meshStandardMaterial color="#27170a" metalness={0.5} /></mesh>
+        <mesh position={[0, -0.62, 0]}><octahedronGeometry args={[0.042, 0]} /><meshStandardMaterial color="#facc15" metalness={0.75} /></mesh>
+        <mesh position={[0, 0.46, 0]}><boxGeometry args={[0.16, 0.045, 0.06]} /><meshStandardMaterial color="#d97706" metalness={0.75} /></mesh>
+        <mesh position={[-0.075, 0.56, 0]} rotation={[0, 0, 0.16]}><coneGeometry args={[0.022, 0.2, 4]} /><meshStandardMaterial color="#facc15" metalness={0.8} /></mesh>
+        <mesh position={[0.075, 0.56, 0]} rotation={[0, 0, -0.16]}><coneGeometry args={[0.022, 0.2, 4]} /><meshStandardMaterial color="#facc15" metalness={0.8} /></mesh>
+        <mesh position={[0, 0.52, 0]}><octahedronGeometry args={[0.062, 0]} /><meshStandardMaterial color="#f59e0b" emissive="#fbbf24" emissiveIntensity={0.85} /></mesh>
+        <mesh position={[0, 0.72, 0]}><coneGeometry args={[0.065, 0.4, 4]} /><meshStandardMaterial color="#fde047" emissive="#f59e0b" emissiveIntensity={0.95} metalness={0.75} /></mesh>
       </group>
     )
   }

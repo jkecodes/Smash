@@ -20,6 +20,11 @@ export const UI_EXTRA_TSV = `
 按下 L3/R3（或持有大招球時按特招） ||| L3/R3 押下（またはスマッシュボール所持時に特招） ||| Press L3/R3 (or Special with Smash Ball)
 長按特招 ||| 特招長押し ||| Hold Special
 長按特 ||| 長押特 ||| Hold Sp
+蓄力特 ||| 溜め特 ||| Chg Sp
+彈幕熱度 ||| 弾幕ヒート ||| Barrage Heat
+過熱！ ||| オーバーヒート！ ||| Overheat!
+站在原地連發投射物會累積熱度，過熱時暫時無法發射；移動中冷卻較快 ||| その場で飛び道具を連射するとヒートが溜まり、オーバーヒート中は撃てない。移動中は早く冷える ||| Spamming projectiles in place builds heat; overheating locks them briefly. Heat cools faster while moving
+蓄力特招（原地長按特招） ||| チャージ必殺技（その場で特招長押し） ||| Charge Special (Hold Special in place)
 A隊 ||| Aチーム ||| Team A
 B隊 ||| Bチーム ||| Team B
 C隊 ||| Cチーム ||| Team C
@@ -178,7 +183,7 @@ SR 防禦 ||| SR ガード ||| SR Shield
 單支 Joy-Con 支援 2+ 支同機對戰 · 大招就緒時按「下鍵」直接放大招 ||| Joy-Con おすそ分け対応 · 必殺待機中に「下ボタン」で発動 ||| Single Joy-Con supports 2+ local players · Press Down when Ult is ready
 橫握配置： ||| 横持ち操作： ||| Horizontal Layout:
 方向招式： ||| 方向入力ワザ： ||| Directional Specials:
-按住方向（左右／上／下）再按特招，各方向是不同招式（左右＋特招皆為移動突進技）；長按特招＝蓄力特招（僅限具蓄力招式的角色） ||| 方向（左右／上／下）を入れながら特招で技が変化（左右＋特招は突進技）。特招長押し＝チャージ（対応キャラのみ） ||| Hold direction + Special for different moves (Left/Right+Special dashes). Hold Special to charge (chargeable chars)
+按住方向（左右／上／下）再按特招，各方向是不同招式（左右＋特招皆為移動突進技）；原地長按特招＝蓄力特招 ||| 方向（左右／上／下）を入れながら特招で技が変化（左右＋特招は突進技）。その場で特招長押し＝チャージ必殺技 ||| Hold direction + Special for different moves (Left/Right+Special dashes). Hold Special in place = Charge Special
 蓄力重擊： ||| スマッシュ攻撃： ||| Smash Attack:
 僅限地面 ||| 地上限定 ||| Ground only
 ，普攻＋特招同按，蓄滿可按住待機、放開出招 ||| 、通常＋特招同時押し、溜めて離すと発動 ||| , press Attack + Special together; hold to charge & release
@@ -400,6 +405,7 @@ SL 抓取 · SR 防禦/閃避（可至「手把配對」按 L+R 自由分配席�
 完成後請按 ||| 完了後に押す： ||| When finished, press
 攻擊命中或被打中時累積；集滿 100% 就會自動從亞空間抽出一件東西出來使用：平常抽到炸彈、刀劍、煙幕、飛刀，約 40% 機率中大獎——抽到妖刀（淵天／刳雲／勾罪／飛宗／酌搖的能力），威力 ×1.35！ ||| 攻撃命中または被弾で蓄積。100%で亜空間から自動抽選し、通常品や約40%の大当たりで妖刀（威力×1.35）を引き出す！ ||| Builds on hit/hurt; at 100%, auto-draws from Storehouse (bombs/blades/smoke, or ~40% jackpot Enchanted Blade at 1.35x power)!
 {name}（左鍵指派給 {p}／右鍵直選 P2） ||| {name}（左クリックで {p}／右クリックで P2） ||| {name} (L-Click: {p} / R-Click: P2)
+{name}（左鍵指派給 {p}／右鍵直選 P2／點兩下開教學） ||| {name}（左クリックで {p}／右クリックで P2／ダブルクリックで解説） ||| {name} (L-Click: {p} / R-Click: P2 / Double-click: Guide)
 延遲 {ms}ms · 收包 {hz}/s · ||| 遅延 {ms}ms · 受信 {hz}/s · ||| Ping {ms}ms · In {hz}/s ·
 送包 {hz}/s · ||| 送信 {hz}/s · ||| Out {hz}/s ·
  (Tab 關閉) |||  (Tab で閉じる) |||  (Tab to close)

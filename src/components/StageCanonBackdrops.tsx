@@ -2,7 +2,11 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import * as THREE from 'three'
 import { groundSegments, type StageDef, type StageId, type StageTheme } from '../game/stages'
+import { DEVICE } from '../game/quality'
 import { ultScene } from '../game/ultScene'
+
+const _bgObj = new THREE.Object3D()
+const _bgCol = new THREE.Color()
 
 /** 依 groundSegments(stage) 為每座獨立島嶼繪製底部底座，絕不跨過任何缺口／峽谷 */
 export function StageBasePedestal({
@@ -177,46 +181,111 @@ export function makeCanonSkyTex(stageId: StageId, theme: StageTheme): THREE.Canv
 function Peaks({ y = -16, z = -56, color, ridgeColor, count = 11, inv = false, segs = 5 }: {
   y?: number; z?: number; color: string; ridgeColor?: string; count?: number; inv?: boolean; segs?: number
 }) {
-  const xs = Array.from({ length: count }, (_, i) => -112 + (224 / (count - 1)) * i)
+  const total = count * (ridgeColor ? 2 : 1)
+  const meshRef = useRef<THREE.InstancedMesh>(null)
+  useEffect(() => {
+    const m = meshRef.current
+    if (!m) return
+    let idx = 0
+    const baseC = new THREE.Color(color)
+    const ridgeC = ridgeColor ? new THREE.Color(ridgeColor) : null
+    for (let i = 0; i < count; i++) {
+      const x = -112 + (224 / (count - 1)) * i
+      const h = 44 + ((i * 7) % 4) * 7
+      const r = 16 + (i % 3) * 3.5
+      const py = y + (inv ? 34 : 0) + (i % 3) * 1.8
+      const pz = z - (i % 2) * 5
+      _bgObj.position.set(x, py, pz)
+      _bgObj.rotation.set(inv ? Math.PI : 0, i * 0.4, 0)
+      _bgObj.scale.set(r, h, r)
+      _bgObj.updateMatrix()
+      m.setMatrixAt(idx, _bgObj.matrix)
+      m.setColorAt(idx, baseC)
+      idx++
+      if (ridgeC) {
+        _bgObj.position.set(x, py + h * 0.22, pz + 0.2)
+        _bgObj.scale.set(r * 0.55, h * 0.56, r * 0.55)
+        _bgObj.updateMatrix()
+        m.setMatrixAt(idx, _bgObj.matrix)
+        m.setColorAt(idx, ridgeC)
+        idx++
+      }
+    }
+    m.instanceMatrix.needsUpdate = true
+    if (m.instanceColor) m.instanceColor.needsUpdate = true
+  }, [y, z, color, ridgeColor, count, inv])
   return (
-    <group>
-      {xs.map((x, i) => {
-        const h = 44 + ((i * 7) % 4) * 7
-        const r = 16 + (i % 3) * 3.5
-        return (
-          <group key={i} position={[x, y + (inv ? 34 : 0) + (i % 3) * 1.8, z - (i % 2) * 5]} rotation={[inv ? Math.PI : 0, i * 0.4, 0]}>
-            <mesh><coneGeometry args={[r, h, segs]} /><meshBasicMaterial color={color} /></mesh>
-            {ridgeColor && (
-              <mesh position={[0, h * 0.22, 0.2]}><coneGeometry args={[r * 0.55, h * 0.56, segs]} /><meshBasicMaterial color={ridgeColor} /></mesh>
-            )}
-          </group>
-        )
-      })}
-    </group>
+    <instancedMesh ref={meshRef} args={[undefined, undefined, total]}>
+      <coneGeometry args={[1, 1, segs]} />
+      <meshBasicMaterial color="#ffffff" />
+    </instancedMesh>
   )
 }
 
 function Skyline({ color, altColor, winColor, z = -50, count = 22, lit = true }: {
   color: string; altColor: string; winColor: string; z?: number; count?: number; lit?: boolean
 }) {
+  const bCount = DEVICE.touch ? Math.min(count, 16) : count
+  const bMesh = useRef<THREE.InstancedMesh>(null)
+  const wMesh = useRef<THREE.InstancedMesh>(null)
+  useEffect(() => {
+    const bm = bMesh.current
+    const wm = wMesh.current
+    const cMain = new THREE.Color(color)
+    const cAlt = new THREE.Color(altColor)
+    const cWin = new THREE.Color(winColor)
+    const winRows = [0.54, 0.66, 0.78, 0.9]
+    let wi = 0
+    for (let i = 0; i < bCount; i++) {
+      const x = -108 + i * (216 / Math.max(1, bCount - 1))
+      const bh = 38 + ((i * 5 + 3) % 6) * 5.2
+      const bw = 5.4 + (i % 3) * 1.4
+      const bz = z - (i % 3) * 4
+      const by = bh / 2 - 44
+      if (bm) {
+        _bgObj.position.set(x, by, bz)
+        _bgObj.rotation.set(0, 0, 0)
+        _bgObj.scale.set(bw, bh, 3.4)
+        _bgObj.updateMatrix()
+        bm.setMatrixAt(i, _bgObj.matrix)
+        bm.setColorAt(i, i % 2 === 0 ? cMain : cAlt)
+      }
+      if (lit && wm) {
+        const bTone = i % 2 === 0 ? cMain : cAlt
+        for (let j = 0; j < winRows.length; j++) {
+          const alpha = 0.35 + ((i + j) % 3) * 0.14
+          _bgObj.position.set(x, by - bh * 0.5 + winRows[j] * bh, bz + 1.8)
+          _bgObj.rotation.set(0, 0, 0)
+          _bgObj.scale.set(bw * 0.7, 0.48, 0.1)
+          _bgObj.updateMatrix()
+          wm.setMatrixAt(wi, _bgObj.matrix)
+          _bgCol.copy(bTone).lerp(cWin, alpha)
+          wm.setColorAt(wi, _bgCol)
+          wi++
+        }
+      }
+    }
+    if (bm) {
+      bm.instanceMatrix.needsUpdate = true
+      if (bm.instanceColor) bm.instanceColor.needsUpdate = true
+    }
+    if (wm) {
+      wm.instanceMatrix.needsUpdate = true
+      if (wm.instanceColor) wm.instanceColor.needsUpdate = true
+    }
+  }, [color, altColor, winColor, z, bCount, lit])
   return (
     <group>
-      {Array.from({ length: count }, (_, i) => {
-        const x = -108 + i * (216 / (count - 1))
-        const bh = 38 + ((i * 5 + 3) % 6) * 5.2
-        const bw = 5.4 + (i % 3) * 1.4
-        return (
-          <group key={i} position={[x, bh / 2 - 44, z - (i % 3) * 4]}>
-            <mesh><boxGeometry args={[bw, bh, 3.4]} /><meshBasicMaterial color={i % 2 === 0 ? color : altColor} /></mesh>
-            {lit && [0.54, 0.66, 0.78, 0.9].map((r, j) => (
-              <mesh key={j} position={[0, -bh * 0.5 + r * bh, 1.8]}>
-                <boxGeometry args={[bw * 0.7, 0.48, 0.1]} />
-                <meshBasicMaterial color={winColor} transparent opacity={0.35 + ((i + j) % 3) * 0.14} />
-              </mesh>
-            ))}
-          </group>
-        )
-      })}
+      <instancedMesh ref={bMesh} args={[undefined, undefined, bCount]}>
+        <boxGeometry args={[1, 1, 1]} />
+        <meshBasicMaterial color="#ffffff" />
+      </instancedMesh>
+      {lit && (
+        <instancedMesh ref={wMesh} args={[undefined, undefined, bCount * 4]}>
+          <boxGeometry args={[1, 1, 1]} />
+          <meshBasicMaterial color="#ffffff" />
+        </instancedMesh>
+      )}
     </group>
   )
 }
@@ -224,25 +293,38 @@ function Skyline({ color, altColor, winColor, z = -50, count = 22, lit = true }:
 function Clouds({ y = 14, z = -42, col = '#ffffff', opacity = 0.22, blocky = false }: {
   y?: number; z?: number; col?: string; opacity?: number; blocky?: boolean
 }) {
+  const xs = DEVICE.touch ? [-84, -38, 4, 44, 86] : [-92, -64, -36, -12, 14, 40, 68, 96]
+  const puffsPerCloud = blocky ? 2 : 3
+  const meshRef = useRef<THREE.InstancedMesh>(null)
+  useEffect(() => {
+    const m = meshRef.current
+    if (!m) return
+    let idx = 0
+    for (let i = 0; i < xs.length; i++) {
+      const cx = xs[i]
+      const cy = y + (i % 3) * 2.5
+      const cz = z - (i % 2) * 5
+      if (blocky) {
+        _bgObj.position.set(cx, cy, cz); _bgObj.rotation.set(0, 0, 0); _bgObj.scale.set(6.4, 1.3, 2.6); _bgObj.updateMatrix()
+        m.setMatrixAt(idx++, _bgObj.matrix)
+        _bgObj.position.set(cx + 0.6, cy + 0.9, cz); _bgObj.scale.set(3.4, 1.0, 2.4); _bgObj.updateMatrix()
+        m.setMatrixAt(idx++, _bgObj.matrix)
+      } else {
+        _bgObj.position.set(cx, cy, cz); _bgObj.rotation.set(0, 0, 0); _bgObj.scale.setScalar(2.8); _bgObj.updateMatrix()
+        m.setMatrixAt(idx++, _bgObj.matrix)
+        _bgObj.position.set(cx - 2.2, cy - 0.4, cz); _bgObj.scale.setScalar(2.1); _bgObj.updateMatrix()
+        m.setMatrixAt(idx++, _bgObj.matrix)
+        _bgObj.position.set(cx + 2.2, cy - 0.4, cz); _bgObj.scale.setScalar(2.0); _bgObj.updateMatrix()
+        m.setMatrixAt(idx++, _bgObj.matrix)
+      }
+    }
+    m.instanceMatrix.needsUpdate = true
+  }, [y, z, blocky, xs.length])
   return (
-    <group>
-      {[-92, -64, -36, -12, 14, 40, 68, 96].map((x, i) => (
-        <group key={i} position={[x, y + (i % 3) * 2.5, z - (i % 2) * 5]}>
-          {blocky ? (
-            <>
-              <mesh><boxGeometry args={[6.4, 1.3, 2.6]} /><meshBasicMaterial color={col} transparent opacity={opacity + 0.18} depthWrite={false} /></mesh>
-              <mesh position={[0.6, 0.9, 0]}><boxGeometry args={[3.4, 1.0, 2.4]} /><meshBasicMaterial color={col} transparent opacity={opacity + 0.14} depthWrite={false} /></mesh>
-            </>
-          ) : (
-            <>
-              <mesh><sphereGeometry args={[2.8, 12, 10]} /><meshBasicMaterial color={col} transparent opacity={opacity} depthWrite={false} /></mesh>
-              <mesh position={[-2.2, -0.4, 0]}><sphereGeometry args={[2.1, 10, 8]} /><meshBasicMaterial color={col} transparent opacity={opacity * 0.85} depthWrite={false} /></mesh>
-              <mesh position={[2.2, -0.4, 0]}><sphereGeometry args={[2.0, 10, 8]} /><meshBasicMaterial color={col} transparent opacity={opacity * 0.85} depthWrite={false} /></mesh>
-            </>
-          )}
-        </group>
-      ))}
-    </group>
+    <instancedMesh ref={meshRef} args={[undefined, undefined, xs.length * puffsPerCloud]}>
+      {blocky ? <boxGeometry args={[1, 1, 1]} /> : <sphereGeometry args={[1, 8, 6]} />}
+      <meshBasicMaterial color={col} transparent opacity={blocky ? opacity + 0.16 : opacity * 0.9} depthWrite={false} />
+    </instancedMesh>
   )
 }
 
@@ -957,7 +1039,7 @@ function canonLayers(
             ))}
             <group ref={driftRef}>
               {[-34, -18, 0, 18, 34].map((x, i) => (
-                <mesh key={i} position={[x, 4, -48]}><coneGeometry args={[4.4, 32, 12, 1, true]} /><meshBasicMaterial color={i % 2 === 0 ? '#f43f5e' : '#fde047'} transparent opacity={0.14} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} depthWrite={false} fog={false} /></mesh>
+                <mesh key={i} position={[x, 4, -48]}><coneGeometry args={[4.4, 32, 8, 1, true]} /><meshBasicMaterial color={i % 2 === 0 ? '#f43f5e' : '#fde047'} transparent opacity={0.14} blending={THREE.AdditiveBlending} depthWrite={false} fog={false} /></mesh>
               ))}
             </group>
           </group>
@@ -981,7 +1063,7 @@ function canonLayers(
             <Skyline color="#2b1905" altColor="#422006" winColor="#fde047" z={-54} />
             <group ref={driftRef}>
               {[-28, -10, 10, 28].map((x, i) => (
-                <mesh key={i} position={[x, 5, -48]}><coneGeometry args={[3.8, 30, 12, 1, true]} /><meshBasicMaterial color="#facc15" transparent opacity={0.15} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} depthWrite={false} fog={false} /></mesh>
+                <mesh key={i} position={[x, 5, -48]}><coneGeometry args={[3.8, 30, 8, 1, true]} /><meshBasicMaterial color="#facc15" transparent opacity={0.15} blending={THREE.AdditiveBlending} depthWrite={false} fog={false} /></mesh>
               ))}
             </group>
           </group>
@@ -1502,7 +1584,7 @@ export function StageBackdrop({ stage }: { stage: StageDef }) {
   return (
     <group ref={rootRef}>
       <mesh ref={domeRef} renderOrder={-10} frustumCulled={false}>
-        <sphereGeometry args={[260, 32, 24]} />
+        <sphereGeometry args={[260, DEVICE.touch ? 16 : 32, DEVICE.touch ? 12 : 24]} />
         <meshBasicMaterial map={skyTex} side={THREE.BackSide} fog={false} depthWrite={false} />
       </mesh>
       <group ref={farRef}>{layers.far}</group>

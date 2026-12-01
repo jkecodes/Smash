@@ -1,7 +1,8 @@
-import { useQualityStore } from '../game/quality'
+import { DEVICE, useQualityStore } from '../game/quality'
 import { useRumbleStore, rumbleTest } from '../game/input'
 import { LANGS, useLangStore, useT, type I18nKey } from '../game/i18n'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { isolatedStageManager } from '../game/ai/IsolatedCinematicStageManager'
 import { VirtualCursors, cursorClick, cursorHovering } from './VirtualCursors'
 import { KEY_ACTIONS, getKeyBinds, keyLabel, resetKeyBinds, setKeyBind, type KeyAction, debugKeys, pollPause, captureAxis, captureBase, captureButton, clearMap, connectedPadCount, describePad, getManualAssign, getPad, loadMap, padSlotOf, padSlotOffset, readMenuPad, readPadStick, setDraftAssign, setManualAssign, saveMap, type PadMap } from '../game/input'
 import { CHARACTERS, CHARACTER_IDS } from '../game/characters'
@@ -14,7 +15,9 @@ import { getSkill } from '../game/skills'
 import { TETROMINOES, getReadyLines, getTetroBoard } from '../game/skills/tetroSkills'
 import { TIER_COLORS, getSteveInv } from '../game/skills/steveBlocks'
 import { getMagic, magicPicked } from '../game/magicHp'
+import { getProjHeat } from '../game/projHeat'
 import { MECHANIC_GUIDE, getMechanic, getMechanicDef } from '../game/mechanics'
+import { ALL_ELEMENTS, ELEMENT_INFO, ELEMENT_REACTIONS_LIST, REACTION_CATEGORY_INFO, findSelfReactionCombos, getCharacterMoveElements, resolveSkillElement, type Element } from '../game/elements'
 import { nextBenPotion } from '../game/benPotion'
 import { STAGES, STAGE_IDS, resolveStage, type StageForm, type StageId } from '../game/stages'
 import { getActiveFighterIds, useGameStore } from '../game/store'
@@ -23,6 +26,7 @@ import { ALL_FIGHTER_IDS, PLAYER_COLORS, type Btn, type CharacterId, type Fighte
 import { sfx, useAudioStore } from '../game/audio'
 import { auraRageOf } from '../game/constants'
 import { CharacterPortrait, SHORT_NAMES } from './CharacterPortrait'
+import { FormPortrait } from './FormPortrait'
 import { ClappingPodium3D } from './VictoryPodium3D'
 import { SmashSpecials, describeSkill, extractSkillTags, getActionKeyLabel } from './SmashSpecials'
 import { FormGuide, hasFormGuide } from './FormGuide'
@@ -35,12 +39,12 @@ import { StagePreview } from './StagePreview'
 import { DefaultAvatar } from './DefaultAvatar'
 import { Icon } from './Icon'
 import { TouchControls, useTouchEdit } from './TouchControls'
-import { broadcastLobby, broadcastStart, hostRoom, joinRoom, leaveRoom, netRuntime, sendPick, sendReady, syncLocalPadCount, useNetStore } from '../game/net'
+import { broadcastLobby, broadcastStart, hostRoom, joinRoom, leaveRoom, netRuntime, requestSetPaused, sendPick, sendReady, syncLocalPadCount, useNetStore } from '../game/net'
 /** 多人連線時只有房主能暫停／重來／回主畫面／選地圖 */
 const isGuestNow = () => useNetStore.getState().role === 'guest'
-import { resizeAvatarFile, useProfileStore } from '../game/profile'
+import { resizeAvatarFile, useProfileStore, validatePasswordStrength } from '../game/profile'
 import { EdgeMarksOverlay } from './EdgeMarks'
-import { FriendsModal, RoomInviteToast, useFriendsPresenceSync } from './FriendsModal'
+import { FriendsModal, LeaderboardModal, RoomInviteToast, useFriendsPresenceSync } from './FriendsModal'
 import { useFriendsStore } from '../game/friends'
 import { useTrainingStore } from '../game/training'
 import { AMMO, ammoStates, hasAmmo } from '../game/ammo'
@@ -92,8 +96,8 @@ const SLOT_KEYS: Partial<Record<FighterId, Record<string, string>>> = {
 function PadSlotIcon({ kind, slot }: { kind: 'xbox' | 'ps' | 'nintendo' | 'generic'; slot: string }) {
   if (slot === 'skill2') {
     return (
-      <span className="inline-flex items-center gap-0.5 rounded-full bg-blue-500/25 border border-blue-400/70 px-1.5 py-0 text-[9px] font-black text-blue-200" title={tc('長按特招')}>
-        {tc('長按特')}
+      <span className="inline-flex items-center gap-0.5 rounded-full bg-blue-500/25 border border-blue-400/70 px-1.5 py-0 text-[9px] font-black text-blue-200" title={tc('蓄力特招（原地長按特招）')}>
+        {tc('蓄力特')}
       </span>
     )
   }
@@ -187,10 +191,11 @@ function TeamStocksBar({ ui, touchUi = false }: { ui: Record<FighterId, UiFighte
   }
   const groups = new Map<number, FighterId[]>()
   for (const id of ids) { const t = (teams[id] ?? 0) % TEAM_META.length; groups.set(t, [...(groups.get(t) ?? []), id]) }
-  const compact = groups.size >= 5
+  const sortedGroups = [...groups.entries()].sort((a, b) => a[0] - b[0])
+  const compact = sortedGroups.length >= 5
   return (
     <div className={`pointer-events-none absolute left-1/2 z-[45] flex max-w-[96vw] -translate-x-1/2 flex-nowrap items-stretch justify-center ${compact ? 'gap-1 [@media(pointer:fine)]:gap-2' : 'gap-2 [@media(pointer:fine)]:gap-3'} ${posY}`}>
-      {[...groups.entries()].map(([t, members]) => {
+      {sortedGroups.map(([t, members]) => {
         const total = killMode ? members.reduce((n, id) => n + (ui[id]?.stats.kos ?? 0), 0) : members.reduce((n, id) => n + Math.max(0, ui[id]?.stocks ?? 0), 0)
         const meta = TEAM_META[t]
         return (
@@ -295,6 +300,8 @@ function Card({ id, u, compact = false }: { id: FighterId; u: UiFighter; compact
   const mech = getMechanic(id)
   const weapon = weaponOf(id, charId)
   const magics = getMagic(id)
+  const heat = getProjHeat(id)
+  const showHeat = !!heat && (heat.overheatMs > 0 || heat.heat > 3)
   const pickedKey = magics?.some((x) => x.def.summon) ? magicPicked(id)?.def.key : undefined
   const readyLines = isTetro ? getReadyLines(id) : 0
   const clearBanner = tb?.lastClear && performance.now() < tb.lastClear.until ? tb.lastClear : null
@@ -349,7 +356,7 @@ function Card({ id, u, compact = false }: { id: FighterId; u: UiFighter; compact
         <div className="flex items-end gap-2">
           <div className="relative shrink-0 p-[3px]">
             <div className={`${compact ? 'h-[clamp(2rem,28cqw,3rem)] w-[clamp(2rem,28cqw,3rem)]' : 'h-12 w-12'} overflow-hidden rounded-xl border border-white/25 bg-black shadow-md`}>
-              <CharacterPortrait id={charId} className="h-full w-full" />
+              <FormPortrait id={id} charId={charId} className="h-full w-full" />
             </div>
             {ring && (
               <svg viewBox="0 0 100 100" preserveAspectRatio="none" className={`pointer-events-none absolute inset-0 h-full w-full ${ring.gauge >= 100 || ring.activeMs > 0 ? 'animate-pulse' : ''}`} aria-hidden>
@@ -357,6 +364,54 @@ function Card({ id, u, compact = false }: { id: FighterId; u: UiFighter; compact
                 <path d="M50 3H75A22 22 0 0 1 97 25V75A22 22 0 0 1 75 97H25A22 22 0 0 1 3 75V25A22 22 0 0 1 25 3Z" pathLength={100} fill="none" stroke={ring.color} strokeWidth="5" strokeLinecap="round" strokeDasharray={`${Math.max(0, Math.min(100, ring.gauge))} 100`} style={{ transition: 'stroke-dasharray 100ms linear', filter: ring.gauge >= 100 || ring.activeMs > 0 ? `drop-shadow(0 0 3px ${ring.color})` : undefined }} />
               </svg>
             )}
+            {showHeat && heat && !eliminated && (() => {
+              const over = heat.overheatMs > 0
+              const hv = over ? 100 : Math.max(0, Math.min(100, heat.heat))
+              const col = over ? '#ef4444' : hv >= 70 ? '#f97316' : hv >= 45 ? '#facc15' : '#94a3b8'
+              return (
+                <>
+                  <svg viewBox="0 0 100 100" preserveAspectRatio="none" className={`pointer-events-none absolute -inset-[4px] h-[calc(100%+8px)] w-[calc(100%+8px)] ${over ? 'animate-pulse' : ''}`} aria-hidden>
+                    <title>{tc('站在原地連發投射物會累積熱度，過熱時暫時無法發射；移動中冷卻較快')}</title>
+                    <path d="M50 2H76A22 22 0 0 1 98 24V76A22 22 0 0 1 76 98H24A22 22 0 0 1 2 76V24A22 22 0 0 1 24 2Z" pathLength={100} fill="none" stroke="rgba(0,0,0,0.55)" strokeWidth="4" />
+                    <path d="M50 2H76A22 22 0 0 1 98 24V76A22 22 0 0 1 76 98H24A22 22 0 0 1 2 76V24A22 22 0 0 1 24 2Z" pathLength={100} fill="none" stroke={col} strokeWidth="4" strokeLinecap="round" strokeDasharray={`${hv} 100`} style={{ transition: 'stroke-dasharray 100ms linear', filter: hv >= 70 ? `drop-shadow(0 0 3px ${col})` : undefined }} />
+                  </svg>
+                  {over && (
+                    <span className="pointer-events-none absolute inset-x-0 bottom-0 mx-[3px] mb-[3px] rounded-b-lg bg-red-600/85 text-center font-mono text-[9px] font-black leading-tight text-white animate-pulse">
+                      🔥{(heat.overheatMs / 1000).toFixed(1)}
+                    </span>
+                  )}
+                </>
+              )
+            })()}
+            {!eliminated && u.elementAura && (() => {
+              const ei = ELEMENT_INFO[u.elementAura.kind]
+              const maxMs = Math.max(1, u.elementAura.maxMs || 4800)
+              const eaPct = Math.max(0, Math.min(100, (u.elementAura.ms / maxMs) * 100))
+              const ringCls = showHeat ? '-inset-[6px] h-[calc(100%+12px)] w-[calc(100%+12px)]' : '-inset-[4px] h-[calc(100%+8px)] w-[calc(100%+8px)]'
+              return (
+                <>
+                  <svg viewBox="0 0 100 100" preserveAspectRatio="none" className={`pointer-events-none absolute ${ringCls}`} aria-hidden>
+                    <path d="M50 2H76A22 22 0 0 1 98 24V76A22 22 0 0 1 76 98H24A22 22 0 0 1 2 76V24A22 22 0 0 1 24 2Z" pathLength={100} fill="none" stroke="rgba(0,0,0,0.5)" strokeWidth="4.5" />
+                    <path
+                      d="M50 2H76A22 22 0 0 1 98 24V76A22 22 0 0 1 76 98H24A22 22 0 0 1 2 76V24A22 22 0 0 1 24 2Z"
+                      pathLength={100}
+                      fill="none"
+                      stroke={ei.color}
+                      strokeWidth="4.5"
+                      strokeLinecap="round"
+                      strokeDasharray={`${eaPct} 100`}
+                      style={{ transition: 'stroke-dasharray 100ms linear', filter: `drop-shadow(0 0 3.5px ${ei.color})` }}
+                    />
+                  </svg>
+                  <span
+                    className="pointer-events-none absolute -bottom-1.5 -right-1.5 z-10 rounded-full border px-1 py-0 text-[9px] font-black leading-tight shadow"
+                    style={{ color: ei.color, borderColor: `${ei.color}99`, backgroundColor: `${ei.bg}f2` }}
+                  >
+                    {ei.icon}
+                  </span>
+                </>
+              )
+            })()}
           </div>
           {shatter && <ShatterNumber key={shatter.key} value={shatter.val} color={shatter.color} size={compact ? '2.25rem' : '3rem'} />}
           <span className={`${compact ? 'min-w-0 text-[clamp(1.25rem,24cqw,2.25rem)]' : 'text-5xl'} font-black italic tracking-tight leading-none tabular-nums`} style={{ color: eliminated ? '#94a3b8' : damageColor(u.damage), textShadow: '0 2px 0 #000', ...(u.damage >= 60 && !eliminated ? ({ animation: `dmgFlicker ${Math.max(0.1, 0.8 - Math.min(u.damage, 300) / 300 * 0.7).toFixed(2)}s steps(2, end) infinite`, ['--amp' as string]: `${Math.min(4, 0.6 + u.damage / 80).toFixed(1)}px` } as React.CSSProperties) : null) }} data-dmg-flicker>
@@ -365,13 +420,33 @@ function Card({ id, u, compact = false }: { id: FighterId; u: UiFighter; compact
         </div>
         {killMode ? null : <span className="flex flex-wrap gap-1">
           {Array.from({ length: Math.max(0, u.stocks) }, (_, i) => (
-            <span key={i} className={`inline-block overflow-hidden rounded-full border bg-black/50 ${compact ? 'h-4 w-4' : 'h-5 w-5'}`} style={{ borderColor: pColor }}>
+            <span key={i} className={`inline-block overflow-hidden rounded-full border-2 bg-black/50 ${compact ? 'h-6 w-6' : 'h-8 w-8'}`} style={{ borderColor: pColor }}>
               <CharacterPortrait id={charId} className="h-full w-full" />
             </span>
           ))}
         </span>}
       </div>
       {hasAmmo(charId) && <AmmoBar id={id} charId={charId} compact={compact} />}
+      {!eliminated && u.jadeShield && (() => {
+        const js = u.jadeShield
+        const hpPct = Math.max(0, Math.min(100, (js.hp / Math.max(1, js.maxHp)) * 100))
+        const msPct = Math.max(0, Math.min(100, (js.ms / Math.max(1, js.maxMs)) * 100))
+        const low = js.ms <= 2000 || hpPct <= 25
+        return (
+          <div className={`mt-1 space-y-0.5 rounded-lg border border-orange-400/50 bg-orange-950/70 px-2 py-1 ${compact ? 'text-[10px]' : 'text-xs'}`}>
+            <div className="flex items-center justify-between gap-1.5">
+              <span className={`truncate font-black text-orange-300 ${low ? 'animate-pulse' : ''}`}>🛡 {tc('玉璋護盾')}</span>
+              <span className="shrink-0 font-mono font-black text-amber-200">{js.hp}% · {(js.ms / 1000).toFixed(1)}s</span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/60">
+              <div className="h-full bg-gradient-to-r from-orange-500 to-amber-300 transition-all" style={{ width: `${hpPct}%` }} />
+            </div>
+            <div className="h-0.5 w-full overflow-hidden rounded-full bg-black/50">
+              <div className="h-full bg-orange-300/80 transition-all" style={{ width: `${msPct}%` }} />
+            </div>
+          </div>
+        )
+      })()}
       {!eliminated && (() => {
         const ar = auraRageOf(charId, u.damage)
         if (!ar) return null
@@ -511,11 +586,11 @@ const MENU_KEYS: Partial<Record<FighterId, Record<string, [number, number]>>> = 
 /** 手把／鍵盤操作選單：上下左右移動、A/B/Start 確認；結算畫面按確認再來一場 */
 function usePadMenu(
   active: boolean,
-  onConfirm: () => void,
+  onConfirm: (id?: FighterId) => void,
   onMove?: (id: FighterId, dx: number, dy: number) => void,
   onBack?: (id: FighterId) => void,
   legacyConfirm = false,
-  onAB?: (which: 'a' | 'b') => void,
+  onAB?: (which: 'a' | 'b', id?: FighterId) => void,
 ) {
   useEffect(() => {
     if (!active) return
@@ -524,13 +599,13 @@ function usePadMenu(
       const count = useGameStore.getState().playerCount
       for (const id of ALL_FIGHTER_IDS.slice(0, count)) {
         const { dx, dy, confirm, back, a, b } = readMenuPad(id, legacyConfirm, !!onAB)
-        if (onAB && (a || b)) { onAB(a ? 'a' : 'b'); sfx('ui') }
+        if (onAB && (a || b)) { onAB(a ? 'a' : 'b', id); sfx('ui') }
         if (back && onBack) { onBack(id); sfx('ui') }
         if ((dx || dy) && onMove) {
           onMove(id, dx, dy)
           sfx('ui')
         }
-        if (confirm) { onConfirm(); break }
+        if (confirm) { onConfirm(id); break }
       }
       raf = requestAnimationFrame(loop)
     }
@@ -624,6 +699,12 @@ function PadAssignScreen({ onClose }: { onClose: () => void }) {
   useEffect(() => () => setDraftAssign(null), [])
   const [names, setNames] = useState<Record<number, string>>({})
   const [activePads, setActivePads] = useState<Record<number, boolean>>({})
+  const [rumbleHint, setRumbleHint] = useState(false)
+  useEffect(() => {
+    if (!rumbleHint) return
+    const tm = setTimeout(() => setRumbleHint(false), 2200)
+    return () => clearTimeout(tm)
+  }, [rumbleHint])
   const perPadRumble = useRumbleStore((s) => s.perPad)
   const globalRumble = useRumbleStore((s) => s.on)
   const setPadRumble = useRumbleStore((s) => s.setPadOn)
@@ -631,26 +712,65 @@ function PadAssignScreen({ onClose }: { onClose: () => void }) {
   closeRef.current = onClose
 
   const confirm = () => {
-    const m = assignRef.current
-    const slots = Object.keys(m).map(Number)
-    setManualAssign(slots.length ? m : null)
+    const m = { ...assignRef.current }
+    const slots = Object.keys(m).map(Number).sort((a, b) => a - b)
     const st = useGameStore.getState()
-    if (slots.length) {
-      const need = Math.max(2, Math.min(8, Math.max(...slots) + 1))
-      if (st.playerCount !== need) st.setPlayerCount(need)
-      for (let i = 0; i < need; i++) {
-        const id = ALL_FIGHTER_IDS[i]
-        if (!id) continue
-        if (m[i] !== undefined) {
-          if (st.cpu[id] > 0) st.setCpu(id, 0)
-        } else if (i > 0 && st.cpu[id] === 0) {
-          st.setCpu(id, st.cpuDefault)
+    const ns = useNetStore.getState()
+    const inMenu = st.phase === 'menu'
+    if (inMenu && ns.role !== 'guest' && slots.length === 1 && slots[0] >= 2) {
+      const onlyGi = m[slots[0]]
+      delete m[slots[0]]
+      m[st.cpu.p1 > 0 && st.cpu.p2 === 0 ? 1 : st.cpu.p1 > 0 ? 0 : 1] = onlyGi
+    }
+    const cleanSlots = Object.keys(m).map(Number)
+    setManualAssign(cleanSlots.length ? m : null)
+    if (inMenu) {
+      if (ns.role === 'host') {
+        const guestSet = new Set(ns.guests)
+        const minOnlineCount = Math.max(2, ...ns.guests.map((g) => ALL_FIGHTER_IDS.indexOf(g) + 1))
+        if (cleanSlots.length) {
+          const need = Math.max(minOnlineCount, Math.min(8, Math.max(...cleanSlots) + 1))
+          if (st.playerCount < need) st.setPlayerCount(need)
+          for (let i = 0; i < ALL_FIGHTER_IDS.length; i++) {
+            const id = ALL_FIGHTER_IDS[i]
+            if (!id || guestSet.has(id)) continue
+            if (m[i] !== undefined) {
+              if (st.cpu[id] > 0) st.setCpu(id, 0, true)
+            } else if (i > 0 && st.cpu[id] === 0) {
+              st.setCpu(id, st.cpuDefault)
+            }
+          }
+        } else {
+          if (st.cpu.p1 > 0) st.setCpu('p1', 0, true)
+          for (let i = 1; i < ALL_FIGHTER_IDS.length; i++) {
+            const id = ALL_FIGHTER_IDS[i]
+            if (guestSet.has(id)) continue
+            if (st.cpu[id] === 0) st.setCpu(id, st.cpuDefault)
+          }
+        }
+        setTimeout(broadcastLobby, 0)
+      } else if (ns.role === 'offline') {
+        if (cleanSlots.length) {
+          const need = Math.max(2, Math.min(8, Math.max(...cleanSlots) + 1))
+          if (st.playerCount !== need) st.setPlayerCount(need)
+          for (let i = 0; i < ALL_FIGHTER_IDS.length; i++) {
+            const id = ALL_FIGHTER_IDS[i]
+            if (!id) continue
+            if (m[i] !== undefined) {
+              if (st.cpu[id] > 0) st.setCpu(id, 0, true)
+            } else if (i > 0 && st.cpu[id] === 0) {
+              st.setCpu(id, st.cpuDefault)
+            }
+          }
+        } else {
+          if (st.playerCount !== 2) st.setPlayerCount(2)
+          if (st.cpu.p1 > 0) st.setCpu('p1', 0, true)
+          for (let i = 1; i < ALL_FIGHTER_IDS.length; i++) {
+            const id = ALL_FIGHTER_IDS[i]
+            if (st.cpu[id] === 0) st.setCpu(id, st.cpuDefault)
+          }
         }
       }
-    } else {
-      if (st.playerCount !== 2) st.setPlayerCount(2)
-      if (st.cpu.p1 > 0) st.setCpu('p1', 0)
-      if (st.cpu.p2 === 0) st.setCpu('p2', st.cpuDefault)
     }
     saveActiveControls()
     sfx('select')
@@ -661,6 +781,7 @@ function PadAssignScreen({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     let raf = 0
+    let lastLrAt = 0
     const prev: Record<number, { lr: boolean; a: boolean; b: boolean }> = {}
     for (const p of navigator.getGamepads?.() ?? []) if (p) prev[p.index] = { lr: !!(p.buttons[4]?.pressed && p.buttons[5]?.pressed), a: !!p.buttons[0]?.pressed, b: !!p.buttons[1]?.pressed }
     const loop = () => {
@@ -683,7 +804,8 @@ function PadAssignScreen({ onClose }: { onClose: () => void }) {
         const a = !!p.buttons[0]?.pressed
         const b = !!p.buttons[1]?.pressed
         const pv = prev[p.index] ?? { lr: false, a: false, b: false }
-        if (lr && !pv.lr) {
+        if (lr && !pv.lr && performance.now() - lastLrAt >= 150) {
+          lastLrAt = performance.now()
           const cur = assignRef.current
           const had = Object.entries(cur).find(([, gi]) => gi === p.index)
           if (had) { const n2 = { ...cur }; delete n2[Number(had[0])]; setAssign(n2); sfx('ui') }
@@ -704,8 +826,8 @@ function PadAssignScreen({ onClose }: { onClose: () => void }) {
     }
     raf = requestAnimationFrame(loop)
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'Enter') { e.preventDefault(); confirmRef.current() }
-      else if (e.code === 'Escape' || e.code === 'Backspace') { e.preventDefault(); closeRef.current() }
+      if (e.code === 'Enter') { e.preventDefault(); e.stopPropagation(); confirmRef.current() }
+      else if (e.code === 'Escape' || e.code === 'Backspace') { e.preventDefault(); e.stopPropagation(); closeRef.current() }
     }
     window.addEventListener('keydown', onKey)
     return () => { cancelAnimationFrame(raf); window.removeEventListener('keydown', onKey) }
@@ -714,13 +836,10 @@ function PadAssignScreen({ onClose }: { onClose: () => void }) {
   const nConn = Object.keys(names).length
   const Key = ({ k }: { k: string }) => <span className="inline-flex h-8 w-9 items-center justify-center rounded-lg bg-yellow-300 text-lg font-black text-black shadow">{k}</span>
   return (
-    <div data-cursor-ui data-pad-assign className="ui-fade pointer-events-auto absolute inset-0 z-[70] flex flex-col bg-black/85 backdrop-blur-md text-white select-none">
+    <div data-cursor-ui data-pad-assign className="ui-fade pointer-events-auto fixed inset-0 z-[90] flex flex-col bg-black/85 backdrop-blur-md text-white select-none">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/15 bg-black/75 px-6 py-4">
         <div className="flex items-center gap-3">
           <span className="text-lg font-black tracking-wide">{tc('手把多人配對')}</span>
-        </div>
-        <div className="rounded-xl border border-white/15 bg-white/5 px-4 py-1.5 text-xs sm:text-sm text-white/80">
-          {tc('每人一支手把。同時按 L + R 就會加入，下一位玩家依序遞補。鍵盤不須配對。')}
         </div>
       </div>
       <div className="flex flex-1 flex-col items-center justify-center gap-6 px-4">
@@ -776,7 +895,7 @@ function PadAssignScreen({ onClose }: { onClose: () => void }) {
                       </button>
                       <button
                         type="button"
-                        onClick={() => { sfx('ui'); const n = rumbleTest(gi); if (n === 0) window.alert(tc('此手把目前不支援瀏覽器震動')) }}
+                        onClick={() => { sfx('ui'); const n = rumbleTest(gi); if (n === 0) setRumbleHint(true) }}
                         className="rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-bold text-white/80 hover:bg-white/25 transition"
                       >
                         {tc('測試')}
@@ -788,6 +907,11 @@ function PadAssignScreen({ onClose }: { onClose: () => void }) {
             )
           })}
         </div>
+        {rumbleHint && (
+          <div className="rounded-lg border border-amber-400/40 bg-amber-500/15 px-3 py-1 text-xs font-bold text-amber-300">
+            {tc('此手把目前不支援瀏覽器震動')}
+          </div>
+        )}
         <div className="flex items-center gap-2 text-base font-bold text-white/85">
           {tc('完成後請按')} <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-yellow-300 text-sm font-black text-black">A</span>
         </div>
@@ -830,6 +954,12 @@ const STEPS: Step[] = [
 function PadWizard({ id, onClose }: { id: FighterId; onClose: () => void }) {
   const [step, setStep] = useState(0)
   const [padFound, setPadFound] = useState(() => !!getPad(id))
+  const [rumbleHint, setRumbleHint] = useState(false)
+  useEffect(() => {
+    if (!rumbleHint) return
+    const tm = setTimeout(() => setRumbleHint(false), 2200)
+    return () => clearTimeout(tm)
+  }, [rumbleHint])
   const perPadRumble = useRumbleStore((s) => s.perPad)
   const globalRumble = useRumbleStore((s) => s.on)
   const setPadRumble = useRumbleStore((s) => s.setPadOn)
@@ -872,10 +1002,14 @@ function PadWizard({ id, onClose }: { id: FighterId; onClose: () => void }) {
       raf = requestAnimationFrame(loop)
     }
     raf = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(raf)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); closeRef.current() }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('keydown', onKey, true) }
   }, [id])
   return (
-    <div className="ui-fade pointer-events-auto absolute inset-0 z-40 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 text-white">
+    <div data-no-cursor className="ui-fade pointer-events-auto fixed inset-0 z-[95] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 text-white">
       <div className="ui-pop w-full max-w-md rounded-2xl border-2 border-yellow-300/70 bg-black/80 p-6 backdrop-blur-md text-center shadow-2xl space-y-4">
         <div className="text-lg font-black">{tc('{pad} 手把按鍵綁定', { pad: id.toUpperCase() })} {padFound ? '' : tc('（找不到手把，請先接上並按任一鍵）')}</div>
         <div className="rounded-xl border border-white/15 bg-white/5 px-4 py-4 text-2xl sm:text-3xl font-black text-yellow-300">{tc(STEPS[step].label)}</div>
@@ -898,13 +1032,18 @@ function PadWizard({ id, onClose }: { id: FighterId; onClose: () => void }) {
             ))}
             <button
               type="button"
-              onClick={() => { sfx('ui'); const n = rumbleTest(id); if (n === 0) window.alert(tc('此手把目前不支援瀏覽器震動')) }}
+              onClick={() => { sfx('ui'); const n = rumbleTest(id); if (n === 0) setRumbleHint(true) }}
               className="rounded-full bg-white/15 px-3 py-0.5 text-xs font-black text-white/80 hover:bg-white/25 transition"
             >
               {tc('測試震動')}
             </button>
           </div>
         </div>
+        {rumbleHint && (
+          <div className="rounded-lg border border-amber-400/40 bg-amber-500/15 px-3 py-1 text-xs font-bold text-amber-300">
+            {tc('此手把目前不支援瀏覽器震動')}
+          </div>
+        )}
         <div className="flex justify-center gap-3 pt-1">
           <button className="rounded-xl border border-white/20 bg-white/10 px-5 py-2 text-sm font-bold text-white hover:bg-white/20 transition" onClick={onClose}>{tc('取消')}</button>
           <button className="rounded-xl border border-rose-400/50 bg-rose-500/25 px-5 py-2 text-sm font-black text-rose-200 hover:bg-rose-500/40 transition" onClick={() => { const p = getPad(id); if (p) clearMap(p); saveActiveControls(); onClose() }}>{tc('還原預設配置')}</button>
@@ -951,8 +1090,9 @@ function CpuPicker({ id, inline = false }: { id: FighterId; inline?: boolean }) 
   const netRole = useNetStore((s) => s.role)
   const guests = useNetStore((s) => s.guests)
   const mySlot = useNetStore((s) => s.mySlot)
+  const mySlots = useNetStore((s) => s.mySlots)
   // 連線房間內：房客佔用的位置鎖定為「連線玩家」，不可誤切換成電腦導致卡在等房客選角！
-  const isOnlineGuestSlot = (netRole === 'host' && guests.includes(id)) || (netRole === 'guest' && (id === 'p1' || id === mySlot || guests.includes(id)))
+  const isOnlineGuestSlot = (netRole === 'host' && guests.includes(id)) || (netRole === 'guest' && (id === 'p1' || id === mySlot || mySlots.includes(id) || guests.includes(id)))
   if (isOnlineGuestSlot) {
     return (
       <div className="flex items-center gap-1 min-w-0" onClick={(e) => e.stopPropagation()}>
@@ -963,7 +1103,7 @@ function CpuPicker({ id, inline = false }: { id: FighterId; inline?: boolean }) 
     )
   }
   const applyCpu = (nextLv: number) => {
-    setCpu(id, nextLv)
+    setCpu(id, nextLv, true)
     if (netRole === 'host') setTimeout(broadcastLobby, 0)
   }
   const lvColor = cpuLvColor(lv)
@@ -980,9 +1120,9 @@ function CpuPicker({ id, inline = false }: { id: FighterId; inline?: boolean }) 
           {isCpu ? <><Icon n="bot" /> {t('roster.cpu')}</> : <><Icon n="user" /> {t('roster.player')}</>}
         </button>
         {isCpu && (
-          <div className="flex items-center gap-0.5 rounded bg-black/50 px-1 py-0.5 border border-white/15">
+          <div className="flex items-center gap-0.5 rounded bg-black/50 px-1 py-0.5 border border-white/15" title={`Lv.${lv}`}>
             <button type="button" disabled={lv <= 1} onClick={() => applyCpu(lv - 1)} className="h-4 w-4 rounded bg-white/15 text-[10px] font-black leading-none hover:bg-white/25 disabled:opacity-30">－</button>
-            <span className={`min-w-[2rem] text-center text-[10px] font-black font-mono leading-none ${lvColor}`}>Lv.{lv}</span>
+            <span className={`min-w-[1.9rem] text-center text-[10px] font-black font-mono leading-none whitespace-nowrap ${lvColor}`}>Lv.{lv}</span>
             <button type="button" disabled={lv >= 9} onClick={() => applyCpu(lv + 1)} className="h-4 w-4 rounded bg-white/15 text-[10px] font-black leading-none hover:bg-white/25 disabled:opacity-30">＋</button>
           </div>
         )}
@@ -993,14 +1133,14 @@ function CpuPicker({ id, inline = false }: { id: FighterId; inline?: boolean }) 
     <div className="mt-1.5 flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
       <button
         type="button"
-        onClick={() => setCpu(id, 0)}
+        onClick={() => applyCpu(0)}
         className={`rounded px-2 py-1 text-[12px] font-bold transition ${lv === 0 ? 'bg-yellow-300 text-black' : 'bg-white/15 text-white/70 hover:bg-white/25'}`}
       >
         {t('roster.player')}
       </button>
       <button
         type="button"
-        onClick={() => setCpu(id, lv > 0 ? lv : useGameStore.getState().cpuDefault)}
+        onClick={() => applyCpu(lv > 0 ? lv : useGameStore.getState().cpuDefault)}
         className={`rounded px-2 py-1 text-[12px] font-bold transition ${lv > 0 ? 'bg-cyan-400 text-black' : 'bg-white/15 text-white/70 hover:bg-white/25'}`}
       >
         {t('roster.cpu')}
@@ -1010,18 +1150,18 @@ function CpuPicker({ id, inline = false }: { id: FighterId; inline?: boolean }) 
           <button
             type="button"
             disabled={lv <= 1}
-            onClick={() => setCpu(id, lv - 1)}
+            onClick={() => applyCpu(lv - 1)}
             className="h-5 w-5 rounded bg-white/15 text-[13px] font-black hover:bg-white/25 disabled:opacity-30"
           >
             －
           </button>
-          <span className={`min-w-[2.4rem] text-center text-[12px] font-black font-mono ${lvColor}`}>
+          <span className={`min-w-[2.4rem] text-center text-[12px] font-black font-mono whitespace-nowrap ${lvColor}`}>
             Lv.{lv}
           </span>
           <button
             type="button"
             disabled={lv >= 9}
-            onClick={() => setCpu(id, lv + 1)}
+            onClick={() => applyCpu(lv + 1)}
             className="h-5 w-5 rounded bg-white/15 text-[13px] font-black hover:bg-white/25 disabled:opacity-30"
           >
             ＋
@@ -1379,7 +1519,7 @@ function HelpModal({ onClose }: { onClose: () => void }) {
                 <div className="text-sm [@media(pointer:fine)]:text-2xl font-bold text-amber-300 flex items-center gap-1.5">
                   {tc('進階戰鬥機制')}
                 </div>
-                <div>• <strong className="text-white">{tc('方向招式：')}</strong>{tc('按住方向（左右／上／下）再按特招，各方向是不同招式（左右＋特招皆為移動突進技）；長按特招＝蓄力特招（僅限具蓄力招式的角色）')}</div>
+                <div>• <strong className="text-white">{tc('方向招式：')}</strong>{tc('按住方向（左右／上／下）再按特招，各方向是不同招式（左右＋特招皆為移動突進技）；原地長按特招＝蓄力特招')}</div>
                 <div>• <strong className="text-white">{tc('蓄力重擊：')}</strong><span className="text-yellow-300">{tc('僅限地面')}</span>{tc('，普攻＋特招同按，蓄滿可按住待機、放開出招')}</div>
                 <div>• <strong className="text-white">{tc('大招：')}</strong>{tc('擊破大招球或集滿後，特招鍵會變成大招鍵（鍵盤↓、手機特招鍵會發光），按下即發動')}</div>
                 <div>• <strong className="text-white">{tc('防禦與閃避：')}</strong>{tc('地面防禦＋左右＝翻滾；防禦＋下＝閃避；空中防禦限 1 次')}</div>
@@ -1389,6 +1529,15 @@ function HelpModal({ onClose }: { onClose: () => void }) {
                 <div className="pt-1.5 border-t border-white/10 text-white/80">
                   <strong className="text-yellow-300">{tc('手機操作技巧：')}</strong>{tc('左拇指推到搖桿外緣亮黃標再點特招即可精準打出方向技，右上「全螢幕」鈕可隱藏網址列。')}
                 </div>
+              </div>
+              <div className="rounded-xl bg-white/5 p-3 [@media(pointer:fine)]:p-5 space-y-1.5 border border-cyan-400/20 text-white/85">
+                <div className="text-sm [@media(pointer:fine)]:text-2xl font-bold text-cyan-300 flex items-center gap-1.5">
+                  {tc('七大元素與 21 種元素反應')}
+                </div>
+                <div>• <strong className="text-white">{tc('招式附著：')}</strong>{tc('角色不受單一屬性限制！帶「風／水／雷／光／暗／炎／地」的招式命中後，對手身上會飄起對應元素粒子，頭像旁亦會顯示倒數進度環。')}</div>
+                <div>• <strong className="text-white">{tc('引爆反應：')}</strong>{tc('對已附著元素的目標使用「不同元素」招式命中，立即引爆 21 種元素反應（同角色擁有不同元素招式時也可自己連段觸發！）。')}</div>
+                <div>• <strong className="text-white">{tc('六大反應流派：')}</strong>{tc('增幅爆發（水+炎＝蒸發、光+暗＝湮滅）、範圍爆破（炎+雷＝超載）、擴散連鎖（風+他元素、水+雷＝感電）、結晶護盾（地+他元素替攻方加盾）、控制壓制（地+暗＝石化重墜）、回復續航（水+光＝聖泉補血）。')}</div>
+                <div className="text-white/70 text-[11px] sm:text-xs">{tc('完整配方與角色自觸發連段推薦請至「角色圖鑑 → 4. 元素與反應」查看。')}</div>
               </div>
             </div>
           )}
@@ -1454,7 +1603,7 @@ function getMoveSections(): { title: string; badge: string; color: string; items
         { kind: 'skill', key: 'skill1:side', code: tc('橫B 橫必殺'), input: tc('左/右 + 特招 ({k})', { k: sk }) },
         { kind: 'skill', key: 'skill1:up', code: tc('上B 回場必殺'), input: tc('上 + 特招 ({k})', { k: sk }) },
         { kind: 'skill', key: 'skill1:down', code: tc('下B 下必殺'), input: tc('下 + 特招 ({k})', { k: sk }) },
-        { kind: 'skill', key: 'skill2', code: tc('特招2'), input: tc('原地長按特招 ({k}，約0.45秒)', { k: sk }) },
+        { kind: 'skill', key: 'skill2', code: tc('蓄力特招'), input: tc('原地長按特招 ({k}，約0.45秒)', { k: sk }) },
       ],
     },
     {
@@ -1551,15 +1700,17 @@ function MoveDiagram({ kind, color, accent = '#38bdf8', small = false }: { kind:
   )
 }
 
-function CharGuideModal({ initialChar, onClose }: { initialChar: CharacterId; onClose: () => void }) {
+function CharGuideModal({ initialChar, direct = false, onClose }: { initialChar: CharacterId; direct?: boolean; onClose: () => void }) {
   const t = useT()
-  const [selectedCid, setSelectedCid] = useState<CharacterId | null>(null)
+  const [selectedCid, setSelectedCid] = useState<CharacterId | null>(direct ? initialChar : null)
+  const [showAllList, setShowAllList] = useState(!direct)
   const [page, setPage] = useState(0)
+  const [elemFilter, setElemFilter] = useState<'all' | 'self' | Element>('all')
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState<'all' | 'match' | 'duel' | 'group' | 'balance'>('all')
-  const GUIDE_PAGES = [t('guide.tab0'), t('guide.tab1'), t('guide.tab2')]
+  const GUIDE_PAGES = [t('guide.tab0'), t('guide.tab1'), t('guide.tab2'), t('guide.tab3')]
   const goPage = (n: number) => { setPage(Math.max(0, Math.min(GUIDE_PAGES.length - 1, n))); sfx('ui') }
-  useEffect(() => { setPage(0) }, [selectedCid])
+  useEffect(() => { setPage(0); setElemFilter('all') }, [selectedCid])
   const stepChar = (delta: number) => {
     setSelectedCid((cur) => {
       const base = cur ?? initialChar
@@ -1568,7 +1719,7 @@ function CharGuideModal({ initialChar, onClose }: { initialChar: CharacterId; on
     })
     sfx('ui')
   }
-  const goBack = () => { if (selectedCid) setSelectedCid(null); else onClose() }
+  const goBack = () => { if (selectedCid && showAllList) setSelectedCid(null); else onClose() }
   // 搖桿／鍵盤：左右換角色、上下換頁、A（或 Start）返回
   const padReady = useButtonsReleased(true)
   // 這場遊戲的角色（P1、P2…），以及各玩家游標目前指著哪個角色
@@ -1597,7 +1748,7 @@ function CharGuideModal({ initialChar, onClose }: { initialChar: CharacterId; on
       if (e.code === 'Escape') {
         e.preventDefault()
         if (typing) { (t as HTMLInputElement).blur(); return }
-        if (selectedCid) setSelectedCid(null)
+        if (selectedCid && showAllList) setSelectedCid(null)
         else onClose()
         return
       }
@@ -1614,7 +1765,7 @@ function CharGuideModal({ initialChar, onClose }: { initialChar: CharacterId; on
     }
     window.addEventListener('keydown', handleKey)
     return () => window.removeEventListener('keydown', handleKey)
-  }, [onClose, selectedCid, page])
+  }, [onClose, selectedCid, showAllList, page])
 
   const q = search.trim().toLowerCase()
   const visibleIds = CHARACTER_IDS.filter((id) => {
@@ -1639,148 +1790,89 @@ function CharGuideModal({ initialChar, onClose }: { initialChar: CharacterId; on
     { label: t('guide.statWgt'), raw: c.weightMult ?? 1, fmt: `${Math.round((c.weightMult ?? 1) * 100)}%`, pct: Math.min(100, Math.round(((c.weightMult ?? 1) / 1.5) * 100)), color: '#fbbf24' },
     { label: t('guide.statJmp'), raw: c.extraJumps ?? 0, fmt: t('guide.jumpsN', { n: 2 + (c.extraJumps ?? 0) }), pct: Math.min(100, Math.round(((2 + (c.extraJumps ?? 0)) / 7) * 100)), color: '#4ade80' },
   ]
+  const moveElements = getCharacterMoveElements(c.loadout, getSkill)
+  const selfCombos = findSelfReactionCombos(c.loadout, getSkill)
+  const moveNamesByElement = (() => {
+    const map = Object.fromEntries(ALL_ELEMENTS.map((el) => [el, [] as string[]])) as Record<Element, string[]>
+    let physCount = 0
+    for (const skId of Object.values(c.loadout)) {
+      const sk = getSkill(skId)
+      if (!sk) continue
+      const el = resolveSkillElement(sk)
+      const shortTitle = tc(sk.name).replace(/[（(].+[）)]\s*$/, '')
+      if (el) {
+        if (!map[el].includes(shortTitle)) map[el].push(shortTitle)
+      } else {
+        physCount++
+      }
+    }
+    return { map, physCount }
+  })()
 
-  return (
+  const renderDetailCard = () => (
     <div
-      className="ui-fade pointer-events-auto absolute inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4"
-      onClick={onClose}
+      className="ui-pop relative max-w-6xl w-full max-h-[88vh] flex flex-col rounded-2xl bg-[#0e1525] border-2 border-yellow-300/40 p-5 sm:p-6 text-white shadow-2xl gap-4"
+      onClick={(e) => e.stopPropagation()}
     >
-      <div
-        className="ui-pop relative max-w-5xl w-full max-h-[90vh] flex flex-col rounded-2xl bg-black/80 backdrop-blur-md border-2 border-white/20 p-5 text-white shadow-2xl gap-3"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
-          <div className="text-base font-black tracking-wider flex items-center gap-2.5">
-            <span>{t('guide.title')}</span>
-            <span className="rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[11px] font-bold text-white/70">
-              {visibleIds.length} / {CHARACTER_IDS.length}
-            </span>
-          </div>
-          <button onClick={onClose} className="rounded-xl border border-white/20 bg-white/10 px-3 py-1 text-xs font-bold hover:bg-white/20">
-            {t('guide.close')}
-          </button>
-        </div>
-
-        {/* 搜尋與定位篩選列 */}
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t('guide.search')}
-            className="min-w-[12rem] flex-1 rounded-xl border border-white/20 bg-black/60 px-3 py-1.5 text-xs font-bold text-white placeholder-white/40 focus:border-yellow-300 focus:outline-none"
-          />
-          {([
-            ['all', t('guide.filter.all')],
-            ['match', t('guide.filter.match')],
-            ['duel', t('guide.filter.duel')],
-            ['group', t('guide.filter.group')],
-            ['balance', t('guide.filter.balance')],
-          ] as const).map(([k, lbl]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => { sfx('ui'); setRoleFilter(k) }}
-              className={`rounded-lg border px-2.5 py-1 text-xs font-black transition ${roleFilter === k ? 'border-yellow-300 bg-yellow-300 text-black' : 'border-white/15 bg-white/5 text-white/75 hover:bg-white/15'}`}
-            >
-              {lbl}
-            </button>
-          ))}
-        </div>
-
-        {/* 選角頁面同款大亂鬥方格頭像清單 */}
-        <div className="overflow-y-auto pr-1 flex-1">
-          <div className="grid grid-cols-5 sm:grid-cols-8 md:grid-cols-10 gap-1 rounded-xl border-2 border-white/15 bg-black p-1.5">
-            {visibleIds.map((id) => {
-              const ch = CHARACTERS[id]
-              const active = id === selectedCid
-              const hoverers = Object.entries(hoverBy).filter(([, v]) => v === id).map(([k]) => k)
-              const hov = hoverers.length > 0
-              const hovColor = hov ? (PLAYER_COLORS[hoverers[0] as FighterId] ?? '#fde047') : undefined
-              const mine = inMatch[id]
-              const mineColor = mine ? (PLAYER_COLORS[ALL_FIGHTER_IDS[mine[0] - 1]] ?? '#34d399') : undefined
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  data-pick={id}
-                  onClick={() => { setSelectedCid(id); sfx('ui') }}
-                  style={hov ? { borderColor: hovColor, boxShadow: `0 0 0 3px ${hovColor}, 0 0 14px 4px ${hovColor}` } : mineColor ? { borderColor: mineColor } : undefined}
-                  className={`group relative aspect-square overflow-hidden border transition-all ${active ? 'border-yellow-300 ring-2 ring-yellow-300/70 scale-[1.03] z-10' : hov ? 'scale-[1.08] z-10' : 'border-white/15 hover:border-yellow-200 hover:scale-[1.04] hover:z-10'}`}
-                  title={charFullName(id)}
-                >
-                  <CharacterPortrait id={id} className="h-full w-full" />
-                  {mine && (
-                    <div className="absolute left-0 top-0 flex">
-                      {mine.map((n) => (
-                        <span key={n} className="rounded-br px-1 text-[10px] font-black leading-tight text-black" style={{ backgroundColor: PLAYER_COLORS[ALL_FIGHTER_IDS[n - 1]] ?? '#34d399' }}>{'P' + n}</span>
-                      ))}
-                    </div>
-                  )}
-                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-1 pt-2 pb-0.5 text-center">
-                    <span className="block truncate text-[11px] font-black tracking-tight text-white drop-shadow">{charDisplayName(id)}</span>
-                  </div>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-
-        {/* 點擊角色後跳出的獨立解說視窗 */}
-        {selectedCid && (
-          <div
-            className="ui-fade absolute inset-0 z-20 flex items-center justify-center rounded-2xl bg-black/80 backdrop-blur-sm p-3 sm:p-5"
-            onClick={() => setSelectedCid(null)}
+      <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => stepChar(-1)}
+            className="rounded-lg border border-white/15 bg-white/10 px-3.5 py-1.5 text-sm font-black hover:bg-white/20 transition"
+            title={tc('切換至上一位角色（← / A）')}
           >
-            <div
-              className="ui-pop relative max-w-6xl w-full max-h-[88vh] flex flex-col rounded-2xl bg-[#0e1525] border-2 border-yellow-300/40 p-5 sm:p-6 text-white shadow-2xl gap-4"
-              onClick={(e) => e.stopPropagation()}
+            {t('guide.prevChar')}
+          </button>
+          <button
+            type="button"
+            onClick={() => stepChar(1)}
+            className="rounded-lg border border-white/15 bg-white/10 px-3.5 py-1.5 text-sm font-black hover:bg-white/20 transition"
+            title={tc('切換至下一位角色（→ / D）')}
+          >
+            {t('guide.nextChar')}
+          </button>
+          <span className="hidden sm:inline text-sm text-white/55 ml-1">{t('guide.switchHint')}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (showAllList) setSelectedCid(null)
+              else { sfx('ui'); setShowAllList(true); setSelectedCid(null) }
+            }}
+            className="rounded-lg bg-white/10 px-4 py-1.5 text-sm font-bold hover:bg-white/20"
+          >
+            {t('guide.backList')}
+          </button>
+          {!showAllList && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-white/20 bg-white/10 px-4 py-1.5 text-sm font-bold hover:bg-white/20"
             >
-              <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => stepChar(-1)}
-                    className="rounded-lg border border-white/15 bg-white/10 px-3.5 py-1.5 text-sm font-black hover:bg-white/20 transition"
-                    title={tc('切換至上一位角色（← / A）')}
-                  >
-                    {t('guide.prevChar')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => stepChar(1)}
-                    className="rounded-lg border border-white/15 bg-white/10 px-3.5 py-1.5 text-sm font-black hover:bg-white/20 transition"
-                    title={tc('切換至下一位角色（→ / D）')}
-                  >
-                    {t('guide.nextChar')}
-                  </button>
-                  <span className="hidden sm:inline text-sm text-white/55 ml-1">{t('guide.switchHint')}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedCid(null)}
-                  className="rounded-lg bg-white/10 px-4 py-1.5 text-sm font-bold hover:bg-white/20"
-                >
-                  {t('guide.backList')}
-                </button>
-              </div>
+              {t('guide.close')}
+            </button>
+          )}
+        </div>
+      </div>
 
-              <div className="flex items-center gap-2">
-                {GUIDE_PAGES.map((pt, i) => (
-                  <button
-                    key={pt}
-                    type="button"
-                    onClick={() => goPage(i)}
-                    className={`rounded-lg px-4 py-1.5 text-sm font-black transition ${page === i ? 'bg-yellow-300 text-black' : 'bg-white/10 text-white/75 hover:bg-white/20'}`}
-                  >
-                    {i + 1}. {pt}
-                  </button>
-                ))}
-                <span className="ml-auto hidden text-sm text-white/60 sm:inline">{t('guide.pageHint')}</span>
-              </div>
-              <div className="flex-1 space-y-3 overflow-y-auto pr-1">
-                {/* 角色概述與數值體質＋必學技巧 */}
-                {page === 0 && <div className="rounded-xl border border-white/15 bg-black/60 p-4 sm:p-5 flex flex-col sm:flex-row gap-5 items-start">
+      <div className="flex items-center gap-2">
+        {GUIDE_PAGES.map((pt, i) => (
+          <button
+            key={pt}
+            type="button"
+            onClick={() => goPage(i)}
+            className={`rounded-lg px-4 py-1.5 text-sm font-black transition ${page === i ? 'bg-yellow-300 text-black' : 'bg-white/10 text-white/75 hover:bg-white/20'}`}
+          >
+            {i + 1}. {pt}
+          </button>
+        ))}
+        <span className="ml-auto hidden text-sm text-white/60 sm:inline">{t('guide.pageHint')}</span>
+      </div>
+      <div className="flex-1 space-y-3 overflow-y-auto pr-1">
+        {/* 角色概述與數值體質＋必學技巧 */}
+        {page === 0 && <div className="rounded-xl border border-white/15 bg-black/60 p-4 sm:p-5 flex flex-col sm:flex-row gap-5 items-start">
                   <div className="h-28 w-28 shrink-0 overflow-hidden rounded-2xl border-2 border-white/25 bg-black shadow-xl">
                     <CharacterPortrait id={cid} className="h-full w-full" />
                   </div>
@@ -1823,6 +1915,35 @@ function CharGuideModal({ initialChar, onClose }: { initialChar: CharacterId; on
                         </div>
                       ))}
                     </div>
+                    {/* 招式元素構成（角色不綁死單一屬性，各招式可帶不同元素或純物理） */}
+                    <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-white/10 bg-black/50 px-3 py-2 text-xs">
+                      <span className="font-black text-white/75 shrink-0">{tc('招式元素：')}</span>
+                      {moveElements.map((el) => {
+                        const ei = ELEMENT_INFO[el]
+                        return (
+                          <span
+                            key={el}
+                            className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-black"
+                            style={{ color: ei.color, borderColor: `${ei.color}66`, backgroundColor: `${ei.bg}cc` }}
+                          >
+                            <span>{ei.icon}</span>
+                            <span>{tc(ei.label)}</span>
+                          </span>
+                        )
+                      })}
+                      {moveNamesByElement.physCount > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-slate-400/35 bg-slate-800/70 px-2 py-0.5 font-bold text-slate-200">
+                          ⚔️ {tc('物理／無屬性')}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => goPage(3)}
+                        className="ml-auto rounded-md border border-yellow-300/40 bg-yellow-300/15 px-2.5 py-0.5 font-black text-yellow-200 hover:bg-yellow-300/25 transition"
+                      >
+                        {tc('查看 21 種元素反應 →')}
+                      </button>
+                    </div>
                     {c.trait && <div className="text-base sm:text-lg font-black text-yellow-300">{guideTc(c.id, 'trait', c.trait)}</div>}
                     {mechDef ? (
                       <div className="rounded-xl border px-3.5 py-2.5 text-sm sm:text-base space-y-1" style={{ borderColor: `${mechDef.color}55`, backgroundColor: `${mechDef.color}18` }}>
@@ -1861,7 +1982,7 @@ function CharGuideModal({ initialChar, onClose }: { initialChar: CharacterId; on
                 {page === 1 && hasFormGuide(cid) && <FormGuide cid={cid} />}
 
                 {/* 完整招式表（大亂鬥分類排版，完整顯示戰術標籤與招式說明） */}
-                {page >= 2 && <div className="space-y-2.5">
+                {page === 2 && <div className="space-y-2.5">
                   {getMoveSections().map((sec) => {
                     const rendered = sec.items.filter((it) => !(it.kind === 'skill' && it.key === 'ult')).map((item, idx) => {
                       const card = (key: string, kindD: string, code: string, name: string, input: string, desc: string, tags: { label: string; color: string }[] = []) => (
@@ -1922,8 +2043,312 @@ function CharGuideModal({ initialChar, onClose }: { initialChar: CharacterId; on
                     )
                   })}
                 </div>}
-              </div>
-            </div>
+                {/* 第 4 頁：7 大元素屬性歸屬與 21 種雙元素反應表 */}
+                {page === 3 && (
+                  <div className="space-y-4">
+                    {/* 三步驟戰鬥反應圖解條 */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {[
+                        { step: '1', title: '元素招式命中', desc: '使用帶「風水雷光暗炎地」的招式擊中對手，角色身上將飄起發光粒子', col: '#38bdf8' },
+                        { step: '2', title: '觀察頭像附著環', desc: '敵方頭像會圍繞剩餘時間進度環與右下角屬性徽章（持續約 4.8 秒）', col: '#facc15' },
+                        { step: '3', title: '異元素引爆反應', desc: '趁附著期間用另一種元素命中，立即觸發蒸發、超載、擴散等 21 種反應！', col: '#fb7185' },
+                      ].map((item) => (
+                        <div key={item.step} className="rounded-xl border border-white/15 bg-black/65 p-2.5 flex items-start gap-2.5">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-black text-black" style={{ backgroundColor: item.col }}>
+                            {item.step}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-xs sm:text-sm font-black" style={{ color: item.col }}>{tc(item.title)}</div>
+                            <div className="text-[11px] leading-snug text-white/75 mt-0.5">{tc(item.desc)}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* 本角色自觸發元素連段推薦 */}
+                    {selfCombos.length > 0 ? (
+                      <div className="rounded-xl border border-yellow-300/40 bg-yellow-400/10 p-3 space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded bg-yellow-300 px-2 py-0.5 text-[11px] font-black text-black">★ {tc('本角色推薦自觸發連段')}</span>
+                          <span className="text-xs font-bold text-yellow-100/80">{tc('先用第一招附著元素，再接續第二招即可自己打出強力反應！')}</span>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                          {selfCombos.map((cb) => {
+                            const ea = ELEMENT_INFO[cb.elemA]
+                            const eb = ELEMENT_INFO[cb.elemB]
+                            return (
+                              <div key={cb.reaction.id} className="rounded-lg border border-white/15 bg-black/70 px-2.5 py-2 space-y-1">
+                                <div className="flex flex-wrap items-center gap-1 text-[11px] font-bold text-white">
+                                  <span style={{ color: ea.color }}>{ea.icon}{tc(cb.moveA)}</span>
+                                  <span className="text-white/50">→</span>
+                                  <span style={{ color: eb.color }}>{eb.icon}{tc(cb.moveB)}</span>
+                                </div>
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <span className="text-xs font-black" style={{ color: cb.reaction.color }}>＝ {tc(cb.reaction.name)}</span>
+                                  <span className="text-[10px] font-black text-yellow-200">{tc(cb.reaction.shortEffect)}</span>
+                                </div>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs text-white/75">
+                        {moveElements.length === 1
+                          ? tc('本角色目前為單一元素（{e}），推薦在隊戰搭配其他屬性的隊友或趁對手被附著後出招引爆反應！', { e: tc(ELEMENT_INFO[moveElements[0]].label) })
+                          : tc('本角色主要為純物理招式（無元素），不會覆蓋對手身上既有附著，可專心破冰或收頭輸出！')}
+                      </div>
+                    )}
+
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2 border-b border-white/10 pb-1">
+                        <span className="rounded bg-cyan-400/20 px-2 py-0.5 text-xs font-black text-cyan-300">7 ELEMENTS</span>
+                        <span className="text-sm font-black text-white/90">{tc('七大元素與本角色擁有該屬性的招式')}</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                        {ALL_ELEMENTS.map((el) => {
+                          const ei = ELEMENT_INFO[el]
+                          const myMoves = moveNamesByElement.map[el]
+                          const has = myMoves.length > 0
+                          return (
+                            <div
+                              key={el}
+                              className={`rounded-xl border p-2.5 space-y-1.5 ${has ? 'bg-black/75' : 'bg-black/40 opacity-75'}`}
+                              style={{ borderColor: has ? `${ei.color}88` : 'rgba(255,255,255,0.12)' }}
+                            >
+                              <div className="flex items-center justify-between gap-1.5">
+                                <span className="inline-flex items-center gap-1 font-black text-sm" style={{ color: ei.color }}>
+                                  <span>{ei.icon}</span>
+                                  <span>{tc(`${ei.label}元素`)}</span>
+                                </span>
+                                {has && (
+                                  <span className="rounded-full px-1.5 py-0.5 text-[10px] font-black text-black" style={{ backgroundColor: ei.color }}>
+                                    {myMoves.length} {tc('招')}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] leading-snug text-white/75">{tc(ei.desc)}</div>
+                              {has ? (
+                                <div className="flex flex-wrap gap-1 pt-0.5">
+                                  {myMoves.slice(0, 5).map((mv) => (
+                                    <span key={mv} className="rounded border border-white/15 bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-white/95">
+                                      {mv}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <div className="text-[10px] font-semibold text-white/45">{tc('本角色目前沒有此元素招式（可搭配隊友觸發）')}</div>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-1.5">
+                        <span className="rounded bg-rose-400/20 px-2 py-0.5 text-xs font-black text-rose-300">21 REACTIONS</span>
+                        <span className="text-sm font-black text-white/90">{tc('全 21 種雙元素碰撞反應一覽')}</span>
+                        <div className="flex flex-wrap items-center gap-1 ml-auto">
+                          <button
+                            type="button"
+                            onClick={() => { sfx('ui'); setElemFilter('all') }}
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-black transition ${elemFilter === 'all' ? 'border-yellow-300 bg-yellow-300 text-black' : 'border-white/15 bg-white/5 text-white/75 hover:bg-white/15'}`}
+                          >
+                            {tc('全部')} (21)
+                          </button>
+                          {moveElements.length >= 2 && (
+                            <button
+                              type="button"
+                              onClick={() => { sfx('ui'); setElemFilter('self') }}
+                              className={`rounded-full border px-2 py-0.5 text-[10px] font-black transition ${elemFilter === 'self' ? 'border-yellow-300 bg-yellow-300 text-black' : 'border-yellow-300/35 bg-yellow-300/10 text-yellow-200 hover:bg-yellow-300/20'}`}
+                            >
+                              ★ {tc('可自觸發')}
+                            </button>
+                          )}
+                          {ALL_ELEMENTS.map((el) => {
+                            const ei = ELEMENT_INFO[el]
+                            const active = elemFilter === el
+                            return (
+                              <button
+                                key={el}
+                                type="button"
+                                onClick={() => { sfx('ui'); setElemFilter(el) }}
+                                className="rounded-full border px-2 py-0.5 text-[10px] font-black transition"
+                                style={active
+                                  ? { backgroundColor: ei.color, color: '#000', borderColor: ei.color }
+                                  : { backgroundColor: `${ei.bg}88`, color: ei.color, borderColor: `${ei.color}44` }
+                                }
+                              >
+                                {ei.icon}{tc(ei.label)}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+                        {[...ELEMENT_REACTIONS_LIST]
+                          .filter(({ a, b }) => {
+                            if (elemFilter === 'all') return true
+                            if (elemFilter === 'self') return moveElements.includes(a) && moveElements.includes(b)
+                            return a === elemFilter || b === elemFilter
+                          })
+                          .sort((x, y) => {
+                            const sx = Number(moveElements.includes(x.a) && moveElements.includes(x.b))
+                            const sy = Number(moveElements.includes(y.a) && moveElements.includes(y.b))
+                            return sy - sx
+                          })
+                          .map(({ a, b, def }) => {
+                            const ea = ELEMENT_INFO[a]
+                            const eb = ELEMENT_INFO[b]
+                            const cat = REACTION_CATEGORY_INFO[def.category]
+                            const selfCombo = moveElements.includes(a) && moveElements.includes(b)
+                            const partnerCombo = !selfCombo && (moveElements.includes(a) || moveElements.includes(b))
+                            return (
+                              <div
+                                key={def.id}
+                                className={`rounded-xl border p-2.5 space-y-1 ${selfCombo ? 'bg-white/10' : 'bg-black/55'}`}
+                                style={{ borderColor: selfCombo ? def.color : `${def.color}44` }}
+                              >
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="rounded px-1.5 py-0.5 text-[11px] font-black" style={{ color: ea.color, backgroundColor: `${ea.bg}cc` }}>
+                                    {ea.icon}{tc(ea.label)}
+                                  </span>
+                                  <span className="text-white/50 font-black">+</span>
+                                  <span className="rounded px-1.5 py-0.5 text-[11px] font-black" style={{ color: eb.color, backgroundColor: `${eb.bg}cc` }}>
+                                    {eb.icon}{tc(eb.label)}
+                                  </span>
+                                  <span className="text-white/50 font-black">→</span>
+                                  <span className="font-black text-sm" style={{ color: def.color }}>{tc(def.name)}</span>
+                                  <span className="rounded px-1.5 py-0.5 text-[9px] font-black border" style={{ color: cat.color, borderColor: `${cat.color}55`, backgroundColor: `${cat.color}18` }}>
+                                    {tc(cat.label)}
+                                  </span>
+                                  {selfCombo ? (
+                                    <span className="ml-auto rounded-full bg-yellow-300 px-1.5 py-0.5 text-[9px] font-black text-black">
+                                      ★ {tc('可自觸發')}
+                                    </span>
+                                  ) : partnerCombo ? (
+                                    <span className="ml-auto rounded-full bg-white/15 px-1.5 py-0.5 text-[9px] font-bold text-white/80">
+                                      {tc('可銜接')}
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <div className="text-[11px] font-black text-amber-200">{tc(def.shortEffect)}</div>
+                                <div className="text-[11px] leading-snug text-white/75">{tc(def.desc)}</div>
+                              </div>
+                            )
+                          })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+      </div>
+    </div>
+  )
+
+  if (selectedCid && !showAllList) {
+    return (
+      <div
+        className="ui-fade pointer-events-auto absolute inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4"
+        onClick={onClose}
+      >
+        {renderDetailCard()}
+      </div>
+    )
+  }
+
+  return (
+    <div
+      className="ui-fade pointer-events-auto absolute inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4"
+      onClick={onClose}
+    >
+      <div
+        className="ui-pop relative max-w-5xl w-full max-h-[90vh] flex flex-col rounded-2xl bg-black/80 backdrop-blur-md border-2 border-white/20 p-5 text-white shadow-2xl gap-3"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+          <div className="text-base font-black tracking-wider flex items-center gap-2.5">
+            <span>{t('guide.title')}</span>
+            <span className="rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[11px] font-bold text-white/70">
+              {visibleIds.length} / {CHARACTER_IDS.length}
+            </span>
+          </div>
+          <button onClick={onClose} className="rounded-xl border border-white/20 bg-white/10 px-3 py-1 text-xs font-bold hover:bg-white/20">
+            {t('guide.close')}
+          </button>
+        </div>
+
+        {/* 搜尋與定位篩選列 */}
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t('guide.search')}
+            className="min-w-[12rem] flex-1 rounded-xl border border-white/20 bg-black/60 px-3 py-1.5 text-xs font-bold text-white placeholder-white/40 focus:border-yellow-300 focus:outline-none"
+          />
+          {([
+            ['all', t('guide.filter.all')],
+            ['match', t('guide.filter.match')],
+            ['duel', t('guide.filter.duel')],
+            ['group', t('guide.filter.group')],
+            ['balance', t('guide.filter.balance')],
+          ] as const).map(([k, lbl]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => { sfx('ui'); setRoleFilter(k) }}
+              className={`rounded-lg border px-2.5 py-1 text-xs font-black transition ${roleFilter === k ? 'border-yellow-300 bg-yellow-300 text-black' : 'border-white/15 bg-white/5 text-white/75 hover:bg-white/15'}`}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+
+        {/* 選角頁面同款大亂鬥方格頭像清單 */}
+        <div className="overflow-y-auto pr-1 flex-1">
+          <div className="grid grid-cols-5 sm:grid-cols-8 md:grid-cols-10 gap-1 rounded-xl border-2 border-white/15 bg-black p-1.5">
+            {visibleIds.map((id) => {
+              const active = id === selectedCid
+              const hoverers = Object.entries(hoverBy).filter(([, v]) => v === id).map(([k]) => k)
+              const hov = hoverers.length > 0
+              const hovColor = hov ? (PLAYER_COLORS[hoverers[0] as FighterId] ?? '#fde047') : undefined
+              const mine = inMatch[id]
+              const mineColor = mine ? (PLAYER_COLORS[ALL_FIGHTER_IDS[mine[0] - 1]] ?? '#34d399') : undefined
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  data-pick={id}
+                  onClick={() => { setSelectedCid(id); sfx('ui') }}
+                  style={hov ? { borderColor: hovColor, boxShadow: `0 0 0 3px ${hovColor}, 0 0 14px 4px ${hovColor}` } : mineColor ? { borderColor: mineColor } : undefined}
+                  className={`group relative aspect-square overflow-hidden border transition-all ${active ? 'border-yellow-300 ring-2 ring-yellow-300/70 scale-[1.03] z-10' : hov ? 'scale-[1.08] z-10' : 'border-white/15 hover:border-yellow-200 hover:scale-[1.04] hover:z-10'}`}
+                  title={charFullName(id)}
+                >
+                  <CharacterPortrait id={id} className="h-full w-full" />
+                  {mine && (
+                    <div className="absolute left-0 top-0 flex">
+                      {mine.map((n) => (
+                        <span key={n} className="rounded-br px-1 text-[10px] font-black leading-tight text-black" style={{ backgroundColor: PLAYER_COLORS[ALL_FIGHTER_IDS[n - 1]] ?? '#34d399' }}>{'P' + n}</span>
+                      ))}
+                    </div>
+                  )}
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-1 pt-2 pb-0.5 text-center">
+                    <span className="block truncate text-[11px] font-black tracking-tight text-white drop-shadow">{charDisplayName(id)}</span>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* 點擊角色後跳出的獨立解說視窗 */}
+        {selectedCid && (
+          <div
+            className="ui-fade absolute inset-0 z-20 flex items-center justify-center rounded-2xl bg-black/80 backdrop-blur-sm p-3 sm:p-5"
+            onClick={() => setSelectedCid(null)}
+          >
+            {renderDetailCard()}
           </div>
         )}
       </div>
@@ -1935,7 +2360,32 @@ const NAME_STROKE = {
   textShadow: '-1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000, 0 2px 4px #000',
 }
 
-function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) => void; guideOpen: boolean; onStepChange?: () => void }) {
+/** 偵測是否為手機窄／矮觸控裝置（平板 shortSide >= 700 與電腦版維持完整角色格） */
+function useIsPhone(): boolean {
+  const calc = () => {
+    if (typeof window === 'undefined') return false
+    const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false
+    const shortSide = Math.min(window.innerWidth, window.innerHeight)
+    return (coarse && shortSide < 700) || shortSide < 540
+  }
+  const [phone, setPhone] = useState(calc)
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const update = () => setPhone(calc())
+    const mq = window.matchMedia?.('(pointer: coarse)')
+    window.addEventListener('resize', update)
+    mq?.addEventListener?.('change', update)
+    return () => {
+      window.removeEventListener('resize', update)
+      mq?.removeEventListener?.('change', update)
+    }
+  }, [])
+  return phone
+}
+
+function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId, direct?: boolean) => void; guideOpen: boolean; onStepChange?: () => void }) {
+  const isPhone = useIsPhone()
+  const [showRosterModal, setShowRosterModal] = useState(false)
   const [step, setStepRaw] = useState<'stage' | 'char'>('stage')
   // 房客不能自己切換步驟：房主選好地圖進選角之後，全部人才一起進去（見下面的同步 effect）
   const setStep = (v: 'stage' | 'char') => { if (useNetStore.getState().role === 'guest') return; setStepRaw(v) }
@@ -1956,6 +2406,7 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
   }, [step])
   const [wizard, setWizard] = useState<FighterId | null>(null)
   const [showAssign, setShowAssign] = useState(false)
+  const [confirmLeaveRoom, setConfirmLeaveRoom] = useState(false)
   useEffect(() => {
     const open = () => setShowAssign(true)
     window.addEventListener('open-pad-assign', open)
@@ -1965,12 +2416,18 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
   const [activePicker, setActivePicker] = useState<FighterId>('p1')
   const [joinCode, setJoinCode] = useState('')
   const netRole = useNetStore((s) => s.role)
+  const roomCode = useNetStore((s) => s.roomCode)
+  useEffect(() => { setConfirmLeaveRoom(false) }, [roomCode, wizard, showAssign])
+  useEffect(() => {
+    if (!confirmLeaveRoom) return
+    const tm = setTimeout(() => setConfirmLeaveRoom(false), 3500)
+    return () => clearTimeout(tm)
+  }, [confirmLeaveRoom])
   useEffect(() => { // 房客：跟著房主的步驟；房主：把目前步驟廣播給大家
     if (netRole === 'guest') setStepRaw(lobbyStep)
     else if (netRole === 'host') { useNetStore.getState().setNet({ lobbyStep: step }); broadcastLobby() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [netRole, lobbyStep, step])
-  const roomCode = useNetStore((s) => s.roomCode)
   const mySlot = useNetStore((s) => s.mySlot)
   const mySlots = useNetStore((s) => s.mySlots)
   const guests = useNetStore((s) => s.guests)
@@ -2029,7 +2486,9 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
       const n = connectedPadCount()
       const ns = useNetStore.getState()
       if (ns.role !== 'offline' && ns.roomCode) {
-        const wantLocal = Math.max(1, Math.min(8, n || 1))
+        const ma = getManualAssign()
+        const padN = ma ? Object.keys(ma).length : n
+        const wantLocal = Math.max(1, Math.min(8, padN || 1))
         if (wantLocal !== lastSyncedNetPads) {
           lastSyncedNetPads = wantLocal
           syncLocalPadCount(wantLocal)
@@ -2039,10 +2498,16 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
       lastSyncedNetPads = -1
       if (getManualAssign() || n <= padAssigned) { padAssigned = n; return }
       const st = useGameStore.getState()
+      const activeIdsNow = ALL_FIGHTER_IDS.slice(0, st.playerCount)
+      if (activeIdsNow.every((id) => st.manualCpu[id])) { padAssigned = n; return }
       const off = padSlotOffset()
       const need = Math.min(8, Math.max(2, n + off))
       if (st.playerCount < need) st.setPlayerCount(need)
-      for (let k = padAssigned; k < n; k++) { const id = ALL_FIGHTER_IDS[k + off]; if (id && useGameStore.getState().cpu[id] > 0) st.setCpu(id, 0) }
+      for (let k = padAssigned; k < n; k++) {
+        const id = ALL_FIGHTER_IDS[k + off]
+        const cur = useGameStore.getState()
+        if (id && cur.cpu[id] > 0 && !cur.manualCpu[id]) st.setCpu(id, 0)
+      }
       padAssigned = n
     }
     check()
@@ -2080,6 +2545,8 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
   const guestIds = netRole === 'host' ? activeIds.filter((id) => guests.includes(id) && !(cpuMap[id] > 0)) : []
   const guestReadyN = guestIds.filter((id) => readyMap[id]).length
   const allReady = lockIds.every((id) => ready[id]) && guestIds.every((id) => readyMap[id])
+  const allSameTeam = teamMode && !randomTeams && new Set(activeIds.map((id) => teams[id] ?? 0)).size < 2
+  const slotColor = (pid: FighterId) => (teamMode ? TEAM_META[(teams[pid] ?? 0) % TEAM_META.length].color : PLAYER_COLORS[pid])
   const readyCount = lockIds.filter((id) => ready[id]).length + guestReadyN
   const readyTotal = lockIds.length + guestIds.length
   // 返回：先取消這位玩家自己的確定；他沒確定的話就取消「最近一個確定的人」；沒人確定時才回上一步
@@ -2101,7 +2568,16 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, netRole, guestOwnedKey])
-  const startMatchNow = () => { if (netRole === 'guest' || !allReady) return; clearEntities(); clearFeathers(); useGameStore.getState().startMatch(); resetSimStage(); broadcastStart() }
+  const startMatchNow = () => { if (netRole === 'guest' || !allReady || allSameTeam) return; clearEntities(); clearFeathers(); useGameStore.getState().startMatch(); resetSimStage(); broadcastStart() }
+  const openRosterFor = (id: FighterId) => {
+    if (!canEditSlot(id)) return
+    setActivePicker(id)
+    sfx('ui')
+    setShowRosterModal(true)
+  }
+  useEffect(() => {
+    if (step !== 'char' || !isPhone) setShowRosterModal(false)
+  }, [step, isPhone])
   const confirmChar = () => {
     if (lockIds.includes(safePicker) && !ready[safePicker]) { setReady((r) => ({ ...r, [safePicker]: true })); lockOrder.current.push(safePicker); sfx('select') }
     else startMatchNow()
@@ -2113,9 +2589,9 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
   // 只在「自己這一格選的角色」改變時才捲過去；別的玩家（連線）換角色不會牽動我的捲動位置
   const myPickKey: CharacterId | 'random' = randomSlots[safePicker] ? 'random' : selection[safePicker]
   useEffect(() => {
-    if (step !== 'char') return
+    if (step !== 'char' || (isPhone && !showRosterModal)) return
     charBtnRefs.current[myPickKey]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, [step, safePicker, myPickKey])
+  }, [step, safePicker, myPickKey, isPhone, showRosterModal])
 
   // 虛擬游標移到哪就選哪個（地圖／角色）；鍵盤游標算 P1，第 N 支手把算 PN
   useEffect(() => {
@@ -2153,7 +2629,7 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
       else confirmChar()
     },
     undefined, // 選地圖／選角都改用游標，不再用上下左右切換
-    (id) => { if (showSettings) setShowSettings(false); else if (showRules) setShowRules(false); else if (step === 'char') { if (!unlock(id)) setStep('stage') } },
+    (id) => { if (showRosterModal) { setShowRosterModal(false); sfx('ui') } else if (showSettings) setShowSettings(false); else if (showRules) setShowRules(false); else if (step === 'char') { if (!unlock(id)) setStep('stage') } },
   )
 
   useEffect(() => {
@@ -2177,7 +2653,8 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
         if (step === 'stage') setStep('char')
         else confirmChar()
       } else if (code === 'Escape' || code === 'Backspace') {
-        if (step === 'char') { e.preventDefault(); if (!unlock(safePicker)) { sfx('ui'); setStep('stage') } }
+        if (showRosterModal) { e.preventDefault(); setShowRosterModal(false); sfx('ui') }
+        else if (step === 'char') { e.preventDefault(); if (!unlock(safePicker)) { sfx('ui'); setStep('stage') } }
       } else if (code === 'KeyQ' || code === 'KeyE') {
         e.preventDefault()
         sfx('ui')
@@ -2211,7 +2688,8 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
         sfx('ui')
         const target: FighterId = safePicker === 'p1' ? 'p2' : safePicker
         const curLv = useGameStore.getState().cpu[target]
-        useGameStore.getState().setCpu(target, (curLv + 1) % 10)
+        useGameStore.getState().setCpu(target, (curLv + 1) % 10, true)
+        if (netRole === 'host') setTimeout(broadcastLobby, 0)
       } else if (code === 'KeyG' && step === 'char') {
         e.preventDefault()
         onGuide(selection[safePicker])
@@ -2222,11 +2700,11 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [wizard, showHelp, guideOpen, showAssign, step, safePicker, activeIds, playerCount, stageId, selection, selectStage, select, setPlayerCount, onGuide])
+  }, [wizard, showHelp, guideOpen, showAssign, showRosterModal, step, safePicker, activeIds, playerCount, stageId, selection, selectStage, select, setPlayerCount, onGuide])
 
-  const pickChar = (rawTarget: FighterId, item: CharacterId | 'random') => {
+  const pickChar = (rawTarget: FighterId, item: CharacterId | 'random', allowReplace = false) => {
     const target = netRole === 'guest' ? safePicker : rawTarget
-    if (!canEditSlot(target) || ready[target]) return
+    if (!canEditSlot(target) || (ready[target] && !allowReplace)) return
     const isRand = item === 'random'
     const chosen: CharacterId = isRand
       ? (CHARACTER_IDS[Math.floor(Math.random() * CHARACTER_IDS.length)] ?? CHARACTER_IDS[0])
@@ -2234,7 +2712,10 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
     select(target, chosen, isRand)
     if (netRole === 'guest') sendPick(chosen, isRand, target)
     else if (netRole === 'host') setTimeout(broadcastLobby, 0)
-    if (lockIds.includes(target)) { setReady((r) => ({ ...r, [target]: true })); lockOrder.current.push(target) }
+    if (lockIds.includes(target)) {
+      setReady((r) => ({ ...r, [target]: true }))
+      if (!lockOrder.current.includes(target)) lockOrder.current.push(target)
+    }
     else if (cpuMap[target] > 0) setCpuDone((d) => ({ ...d, [target]: true }))
     sfx(lockIds.includes(target) ? 'select' : 'ui')
   }
@@ -2251,7 +2732,7 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
     ? CHARACTER_IDS.filter(matchChar)
     : ['random', ...CHARACTER_IDS]
 
-  const renderCell = (item: CharacterId | 'random', keyPrefix = '') => {
+  const renderCell = (item: CharacterId | 'random', keyPrefix = '', modalMode = false) => {
     const isRand = item === 'random'
     const owners = isRand
       ? activeIds.filter((pid) => randomSlots[pid])
@@ -2263,13 +2744,34 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
       <button
         key={keyPrefix + item}
         data-pick={`char:${item}`}
-        ref={(el) => { if (el) charBtnRefs.current[item] = el }}
+        ref={(el) => { if (el && (!keyPrefix || keyPrefix === 'modal-')) charBtnRefs.current[item] = el }}
         type="button"
-        onClick={() => pickChar(((cursorClick.player as FighterId | null) ?? safePicker), item)}
+        onClick={(e) => {
+          if (modalMode) {
+            pickChar(safePicker, item, true)
+            setShowRosterModal(false)
+            return
+          }
+          const target = (cursorClick.player as FighterId | null) ?? safePicker
+          if (!isRand) {
+            if (e.detail >= 2) return // 快速連點交由 onDoubleClick 開教學，避免誤鎖其他玩家格
+            if (ready[target] && !randomSlots[target] && selection[target] === item) {
+              sfx('ui')
+              onGuide(item, true)
+              return
+            }
+          }
+          pickChar(target, item)
+        }}
+        onDoubleClick={() => {
+          if (modalMode || isRand) return
+          sfx('ui')
+          onGuide(item, true)
+        }}
         onContextMenu={(e) => { e.preventDefault(); if (netRole === 'offline') pickChar('p2', item); else pickChar(safePicker, item) }}
-        title={isRand ? tc('點擊隨機選擇角色') : tc('{name}（左鍵指派給 {p}／右鍵直選 P2）', { name: charFullName(item), p: safePicker.toUpperCase() })}
-        style={firstOwner ? { boxShadow: `inset 0 0 0 2.5px ${PLAYER_COLORS[firstOwner]}` } : undefined}
-        className="relative w-full aspect-square overflow-hidden bg-black border border-black group cursor-pointer focus:outline-none"
+        title={isRand ? tc('點擊隨機選擇角色') : tc('{name}（左鍵指派給 {p}／右鍵直選 P2／點兩下開教學）', { name: charFullName(item), p: safePicker.toUpperCase() })}
+        style={firstOwner ? { boxShadow: `inset 0 0 0 2.5px ${slotColor(firstOwner)}` } : undefined}
+        className={`relative w-full aspect-square overflow-hidden bg-black group cursor-pointer focus:outline-none ${modalMode ? 'rounded-md border border-white/15 active:scale-95 transition-transform' : 'border border-black'}`}
       >
         <CharacterPortrait id={item} className="w-full h-full object-cover transition-transform duration-150 group-hover:scale-110" />
         {owners.length > 0 && (
@@ -2278,7 +2780,7 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
               <span
                 key={pid}
                 className="rounded px-1 py-0 text-[9px] [@media(pointer:fine)]:text-xs font-black text-black shadow"
-                style={{ backgroundColor: PLAYER_COLORS[pid] }}
+                style={{ backgroundColor: slotColor(pid) }}
               >
                 {pid.toUpperCase()}
               </span>
@@ -2289,11 +2791,11 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
           className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/85 via-black/35 to-transparent px-0.5 pb-0.5 pt-2 text-center"
           style={NAME_STROKE}
         >
-          <div className="text-[10px] sm:text-[11px] [@media(pointer:fine)]:sm:text-sm font-black tracking-tight text-white leading-none truncate">
+          <div className={`${modalMode ? 'text-[11px]' : 'text-[10px] sm:text-[11px] [@media(pointer:fine)]:sm:text-sm'} font-black tracking-tight text-white leading-none truncate`}>
             {isRand ? 'RANDOM' : SHORT_NAMES[item]}
           </div>
           {zhSub && (
-            <div className="mt-0.5 text-[7px] sm:text-[8px] [@media(pointer:fine)]:sm:text-[11px] font-bold text-white/90 leading-none truncate">
+            <div className={`mt-0.5 ${modalMode ? 'text-[9px]' : 'text-[7px] sm:text-[8px] [@media(pointer:fine)]:sm:text-[11px]'} font-bold text-white/90 leading-none truncate`}>
               {zhSub}
             </div>
           )}
@@ -2504,7 +3006,7 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
                           <div className="font-black">{t('settings.cpu')}</div>
                           <div className="flex items-center gap-1.5">
                             <button type="button" disabled={cpuDefault <= 1} onClick={() => { sfx('ui'); setCpuDefault(cpuDefault - 1) }} className="h-7 w-7 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 rounded-full bg-white/15 font-black hover:bg-white/25 disabled:opacity-30">－</button>
-                            <span className={`min-w-[3.6rem] text-center font-black text-sm whitespace-nowrap ${cpuLvColor(cpuDefault)}`}>Lv.{cpuDefault}</span>
+                            <span className={`min-w-[2.8rem] text-center font-black text-sm whitespace-nowrap ${cpuLvColor(cpuDefault)}`}>Lv.{cpuDefault}</span>
                             <button type="button" disabled={cpuDefault >= 9} onClick={() => { sfx('ui'); setCpuDefault(cpuDefault + 1) }} className="h-7 w-7 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 rounded-full bg-white/15 font-black hover:bg-white/25 disabled:opacity-30">＋</button>
                           </div>
                         </div>
@@ -2582,8 +3084,16 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
               {guests.map((g) => <SlotAvatar key={g} slot={g} />)}
               {guests.length === 0 && <span>{t('lobby.waiting')}</span>}
             </span>
-            <button type="button" onClick={() => { if (window.confirm(t('lobby.closeConfirm'))) leaveRoom() }} className="arcade-btn-ghost px-3 py-1 text-sm sm:text-base hover:border-red-400 hover:text-red-400">
-              {t('lobby.closeRoom')}
+            <button
+              type="button"
+              onClick={() => {
+                sfx('ui')
+                if (confirmLeaveRoom) { setConfirmLeaveRoom(false); leaveRoom() }
+                else setConfirmLeaveRoom(true)
+              }}
+              className={`arcade-btn-ghost px-3 py-1 text-sm sm:text-base transition ${confirmLeaveRoom ? 'border-red-400 bg-red-500/25 text-red-200 font-black animate-pulse' : 'hover:border-red-400 hover:text-red-400'}`}
+            >
+              {confirmLeaveRoom ? tc('確定解散？') : t('lobby.closeRoom')}
             </button>
           </>
         ) : (
@@ -2592,8 +3102,16 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
               <SlotAvatar slot="p1" />
               {guests.map((g) => <SlotAvatar key={g} slot={g} label={g === mySlot ? tc('你') : undefined} />)}
             </span>
-            <button type="button" onClick={leaveRoom} className="arcade-btn-ghost px-3 py-1 text-sm sm:text-base hover:border-red-400 hover:text-red-400">
-              {t('lobby.leaveRoom')}
+            <button
+              type="button"
+              onClick={() => {
+                sfx('ui')
+                if (confirmLeaveRoom) { setConfirmLeaveRoom(false); leaveRoom() }
+                else setConfirmLeaveRoom(true)
+              }}
+              className={`arcade-btn-ghost px-3 py-1 text-sm sm:text-base transition ${confirmLeaveRoom ? 'border-red-400 bg-red-500/25 text-red-200 font-black animate-pulse' : 'hover:border-red-400 hover:text-red-400'}`}
+            >
+              {confirmLeaveRoom ? tc('確定離開？') : t('lobby.leaveRoom')}
             </button>
             <span className="basis-full text-center font-semibold text-white/70">{t('lobby.guest', { slot: mySlot ? mySlot.toUpperCase() : '' })}</span>
           </>
@@ -2619,28 +3137,58 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
         </>
       ) : (
         <>
-          {/* 大亂鬥高密度角色選擇盤（保持 1:1 正方形頭像、不壓扁） */}
-          <input
-            type="search"
-            value={rosterQuery}
-            onChange={(e) => setRosterQuery(e.target.value)}
-            onKeyDown={(e) => e.stopPropagation()}
-            placeholder={t('roster.search')}
-            aria-label={t('roster.search')}
-            className="w-full max-w-md shrink-0 select-text rounded-md border border-white/20 bg-black/75 px-3 py-1 text-xs [@media(pointer:fine)]:text-base [@media(pointer:coarse)]:py-2.5 font-semibold text-white placeholder:text-white/60 focus:border-yellow-300 focus:outline-none"
-          />
-          <div className="w-full max-w-[96rem] rounded-lg border-2 border-white/20 bg-black p-1 shadow-2xl overflow-y-auto shrink-0 sm:shrink max-h-[48dvh] sm:max-h-[62dvh] [@media(pointer:coarse)]:sm:max-h-none">
-            <div className="grid grid-cols-9 sm:grid-cols-10 lg:grid-cols-12 xl:grid-cols-[repeat(14,minmax(0,1fr))] [@media(pointer:coarse)]:sm:grid-cols-12 [@media(pointer:coarse)]:md:grid-cols-[repeat(15,minmax(0,1fr))] [@media(pointer:coarse)]:lg:grid-cols-[repeat(17,minmax(0,1fr))] [@media(pointer:coarse)]:xl:grid-cols-[repeat(20,minmax(0,1fr))] gap-[1px]">
-              {!rq && recent.length > 0 && (
-                <div className="col-span-full flex items-center gap-1 px-1 py-0.5 text-[11px] font-bold text-white/70">
-                  <span className="shrink-0">{t('roster.recent')}</span>
-                  <div className="grid w-full max-w-md grid-cols-6 gap-[1px]">{recent.map((id) => renderCell(id, 'recent-'))}</div>
+          {!isPhone ? (
+            <>
+              {/* 大亂鬥高密度角色選擇盤（保持 1:1 正方形頭像、不壓扁） */}
+              <input
+                type="search"
+                value={rosterQuery}
+                onChange={(e) => setRosterQuery(e.target.value)}
+                onKeyDown={(e) => e.stopPropagation()}
+                placeholder={t('roster.search')}
+                aria-label={t('roster.search')}
+                className="w-full max-w-md shrink-0 select-text rounded-md border border-white/20 bg-black/75 px-3 py-1 text-xs [@media(pointer:fine)]:text-base [@media(pointer:coarse)]:py-2.5 font-semibold text-white placeholder:text-white/60 focus:border-yellow-300 focus:outline-none"
+              />
+              <div className="w-full max-w-[96rem] rounded-lg border-2 border-white/20 bg-black p-1 shadow-2xl overflow-y-auto shrink-0 sm:shrink max-h-[48dvh] sm:max-h-[62dvh] [@media(pointer:coarse)]:sm:max-h-none">
+                <div className="grid grid-cols-9 sm:grid-cols-10 lg:grid-cols-12 xl:grid-cols-[repeat(14,minmax(0,1fr))] [@media(pointer:coarse)]:sm:grid-cols-12 [@media(pointer:coarse)]:md:grid-cols-[repeat(15,minmax(0,1fr))] [@media(pointer:coarse)]:lg:grid-cols-[repeat(17,minmax(0,1fr))] [@media(pointer:coarse)]:xl:grid-cols-[repeat(20,minmax(0,1fr))] gap-[1px]">
+                  {!rq && recent.length > 0 && (
+                    <div className="col-span-full flex items-center gap-1 px-1 py-0.5 text-[11px] font-bold text-white/70">
+                      <span className="shrink-0">{t('roster.recent')}</span>
+                      <div className="grid w-full max-w-md grid-cols-6 gap-[1px]">{recent.map((id) => renderCell(id, 'recent-'))}</div>
+                    </div>
+                  )}
+                  {rosterGrid.map((item) => renderCell(item))}
                 </div>
-              )}
-              {rosterGrid.map((item) => renderCell(item))}
-            </div>
-            {rq && rosterGrid.length === 0 && <div className="px-3 py-6 text-center text-sm font-semibold text-white/70">{t('roster.empty')}</div>}
-          </div>
+                {rq && rosterGrid.length === 0 && <div className="px-3 py-6 text-center text-sm font-semibold text-white/70">{t('roster.empty')}</div>}
+              </div>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openRosterFor(safePicker)}
+              className="flex w-full max-w-md shrink-0 items-center gap-2.5 rounded-xl border border-yellow-300/60 bg-black/80 px-3 py-2 text-left shadow-xl active:scale-[0.98] transition"
+            >
+              <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-white/25 bg-black">
+                <CharacterPortrait id={randomSlots[safePicker] ? 'random' : selection[safePicker]} className="h-full w-full" />
+                <span
+                  className="absolute top-0 left-0 rounded-br bg-black/85 px-1 py-0 text-[9px] font-black leading-tight"
+                  style={{ color: slotColor(safePicker) }}
+                >
+                  {safePicker.toUpperCase()}
+                </span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-xs font-black" style={{ color: randomSlots[safePicker] ? '#fde047' : CHARACTERS[selection[safePicker]].color }}>
+                  {randomSlots[safePicker] ? t('roster.random') : charFullName(selection[safePicker])}
+                </div>
+                <div className="truncate text-[10px] font-semibold text-white/70">{t('roster.tapToPick')}</div>
+              </div>
+              <span className="arcade-btn-primary inline-flex shrink-0 items-center gap-1 px-3 py-1.5 text-xs font-black">
+                <Icon n="users" />
+                <span>{t('roster.openPicker')}</span>
+              </span>
+            </button>
+          )}
 
           {/* 簡化版 2~8 人玩家準備條（雙行橫條，騰出上方完整空間給角色格） */}
           <div className={playerCount <= 2
@@ -2652,7 +3200,7 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
               const c = CHARACTERS[selection[id]]
               const editable = canEditSlot(id)
               const isActive = safePicker === id
-              const pCol = PLAYER_COLORS[id]
+              const pCol = slotColor(id)
               const compact = playerCount > 2
               const isCpu = cpuMap[id] > 0
               const seriesName = !isRand ? seriesOf(selection[id])?.name : null
@@ -2670,7 +3218,10 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
                     </span>
                   )}
                   <div className="flex items-center gap-2">
-                    <div className="relative h-10 w-10 sm:h-11 sm:w-11 shrink-0 overflow-hidden rounded-lg border border-white/25 bg-black shadow-md">
+                    <div
+                      onClick={isPhone && editable ? (e) => { e.stopPropagation(); openRosterFor(id) } : undefined}
+                      className={`relative h-10 w-10 sm:h-11 sm:w-11 shrink-0 overflow-hidden rounded-lg border border-white/25 bg-black shadow-md ${isPhone && editable ? 'cursor-pointer active:scale-95 transition-transform' : ''}`}
+                    >
                       <CharacterPortrait id={isRand ? 'random' : selection[id]} className="h-full w-full" />
                       <span
                         className="absolute top-0 left-0 rounded-br bg-black/85 px-1 py-0 text-[9px] font-black leading-tight"
@@ -2684,6 +3235,15 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
                         <div className="min-w-0 flex-1 truncate text-xs font-black leading-tight" style={{ color: isRand ? '#fde047' : c.color }}>
                           {isRand ? t('roster.random') : charFullName(selection[id])}
                         </div>
+                        {isPhone && editable && (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); openRosterFor(id) }}
+                            className="shrink-0 rounded-full bg-yellow-300/20 border border-yellow-300/45 px-1.5 py-0.5 text-[10px] font-black text-yellow-200 active:scale-95"
+                          >
+                            {t('roster.changeChar')}
+                          </button>
+                        )}
                         {teamMode && (
                           <button
                             type="button"
@@ -2698,7 +3258,7 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
                         {!isRand && (
                           <button
                             type="button"
-                            onClick={(e) => { e.stopPropagation(); sfx('ui'); onGuide(selection[id]) }}
+                            onClick={(e) => { e.stopPropagation(); sfx('ui'); onGuide(selection[id], true) }}
                             className="shrink-0 rounded-full bg-cyan-400/20 border border-cyan-300/35 px-1.5 py-0.5 text-[10px] font-bold text-cyan-200 hover:bg-cyan-400/35"
                             title={t('pause.guide')}
                           >
@@ -2742,7 +3302,7 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
               </button>
               {allReady ? (
                 <button
-                  disabled={netRole === 'guest'}
+                  disabled={netRole === 'guest' || allSameTeam}
                   onClick={startMatchNow}
                   className="arcade-btn-primary font-display px-8 py-1.5 sm:py-2 text-lg sm:text-xl [@media(pointer:fine)]:text-3xl [@media(pointer:fine)]:px-12 font-black italic active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed"
                 >
@@ -2755,6 +3315,11 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
                 </div>
               )}
             </div>
+            {allSameTeam && (
+              <div className="rounded-xl border border-amber-400/50 bg-amber-500/20 px-3 py-1 text-xs font-black text-amber-200">
+                {tc('全部玩家不能在同一隊，請至少分成 2 隊才能開始！')}
+              </div>
+            )}
             <div className="flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
@@ -2779,6 +3344,88 @@ function Menu({ onGuide, guideOpen, onStepChange }: { onGuide: (c: CharacterId) 
         </>
       )}
 
+      {isPhone && step === 'char' && showRosterModal && (
+        <div
+          data-cursor-ui
+          className="ui-fade fixed inset-0 z-[85] flex items-center justify-center bg-black/85 p-2"
+          style={{
+            paddingTop: 'max(0.5rem, env(safe-area-inset-top))',
+            paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))',
+            paddingLeft: 'max(0.5rem, env(safe-area-inset-left))',
+            paddingRight: 'max(0.5rem, env(safe-area-inset-right))',
+          }}
+          onClick={() => { sfx('ui'); setShowRosterModal(false) }}
+        >
+          <div
+            className="ui-pop flex flex-col w-full max-w-4xl h-[92dvh] rounded-xl border border-yellow-300/45 bg-zinc-950 text-white shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-white/15 bg-black/60 px-2.5 py-2 shrink-0">
+              <div className="flex items-center gap-1 overflow-x-auto max-w-full">
+                {activeIds.filter(canEditSlot).map((id) => {
+                  const active = safePicker === id
+                  const col = slotColor(id)
+                  const done = ready[id] || cpuDone[id]
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => { sfx('ui'); setActivePicker(id) }}
+                      style={active ? { backgroundColor: col, color: '#000', borderColor: col } : { borderColor: `${col}66`, color: col }}
+                      className={`inline-flex shrink-0 items-center gap-0.5 rounded-full border px-2 py-0.5 text-[11px] font-black transition ${active ? 'shadow' : 'bg-white/5 hover:bg-white/15'}`}
+                    >
+                      <span>{id.toUpperCase()}</span>
+                      {done && <Icon n="check" className="text-[10px]" />}
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="relative flex-1 min-w-[9rem]">
+                <input
+                  type="search"
+                  value={rosterQuery}
+                  onChange={(e) => setRosterQuery(e.target.value)}
+                  onKeyDown={(e) => e.stopPropagation()}
+                  placeholder={t('roster.search')}
+                  aria-label={t('roster.search')}
+                  className="w-full select-text rounded-lg border border-white/25 bg-black/80 px-2.5 py-1.5 pr-7 text-xs font-semibold text-white placeholder:text-white/55 focus:border-yellow-300 focus:outline-none"
+                />
+                {rosterQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setRosterQuery('')}
+                    aria-label="Clear search"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded px-1 text-sm font-black text-white/70 hover:text-white"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => { sfx('ui'); setShowRosterModal(false) }}
+                className="arcade-btn-ghost inline-flex shrink-0 items-center gap-1 px-2.5 py-1.5 text-xs font-bold"
+              >
+                <Icon n="close" />
+                <span>{t('settings.done')}</span>
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto p-1.5">
+              {!rq && recent.length > 0 && (
+                <div className="mb-1.5 flex items-center gap-1.5 rounded-lg bg-white/5 px-1.5 py-1 text-[11px] font-bold text-white/75">
+                  <span className="shrink-0">{t('roster.recent')}</span>
+                  <div className="grid w-full max-w-md grid-cols-6 gap-1">{recent.map((id) => renderCell(id, 'modal-recent-', true))}</div>
+                </div>
+              )}
+              <div className="grid grid-cols-5 min-[600px]:grid-cols-7 min-[780px]:grid-cols-8 gap-1.5">
+                {rosterGrid.map((item) => renderCell(item, 'modal-', true))}
+              </div>
+              {rq && rosterGrid.length === 0 && <div className="px-3 py-8 text-center text-sm font-semibold text-white/70">{t('roster.empty')}</div>}
+            </div>
+          </div>
+        </div>
+      )}
+
       {wizard && <PadWizard id={wizard} onClose={() => setWizard(null)} />}
       {showAssign && <PadAssignScreen onClose={() => setShowAssign(false)} />}
       {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
@@ -2792,7 +3439,7 @@ function usePauseControl(blocked: boolean) {
     const onKey = (e: KeyboardEvent) => {
       if (e.code !== 'Escape' || e.repeat) return
       const s = useGameStore.getState()
-      if (blocked || s.phase !== 'playing' || isGuestNow()) return
+      if (blocked || s.phase !== 'playing' || s.gameFinish) return
       const target = (e.target as HTMLElement | null) ?? (document.activeElement as HTMLElement | null)
       const tag = target?.tagName
       const isText = (tag === 'INPUT' && !['range', 'button', 'checkbox', 'radio'].includes((target as HTMLInputElement).type)) || tag === 'TEXTAREA' || target?.isContentEditable
@@ -2803,15 +3450,16 @@ function usePauseControl(blocked: boolean) {
       }
       debugKeys.pause = false
       sfx('ui')
-      s.setPaused(!s.paused)
+      requestSetPaused(!s.paused)
     }
     window.addEventListener('keydown', onKey, true)
     let raf = 0
     const loop = () => {
       const { toggle } = pollPause()
       const s = useGameStore.getState()
-      if (!blocked && s.phase === 'playing' && toggle && !isGuestNow()) {
-        s.setPaused(!s.paused)
+      if (!blocked && s.phase === 'playing' && !s.gameFinish && toggle) {
+        sfx('ui')
+        requestSetPaused(!s.paused)
       }
       raf = requestAnimationFrame(loop)
     }
@@ -2845,7 +3493,7 @@ function NetStatsBadge() {
   const tone = bad ? 'bg-red-600/75 text-white' : warn ? 'bg-yellow-500/75 text-black' : 'bg-black/55 text-emerald-300'
   if (!detail) return null
   return (
-    <div className={`pointer-events-none absolute right-2 top-2 z-30 rounded-xl px-2.5 py-1 font-mono text-[11px] font-bold backdrop-blur ${tone}`}>
+    <div className={`pointer-events-none absolute right-2 top-2 z-30 rounded-xl px-2.5 py-1 font-mono text-[11px] font-bold [@media(pointer:fine)]:backdrop-blur ${tone}`}>
       <div>{net ? (role === 'guest' ? tc('延遲 {ms}ms · 收包 {hz}/s · ', { ms: stats.rtt ?? '--', hz: stats.snapHz }) : tc('送包 {hz}/s · ', { hz: stats.snapHz })) : ''}FPS {stats.fps}{net ? '' : tc(' (Tab 關閉)')}</div>
       {detail && (
         <div className="mt-1 space-y-0.5 border-t border-white/25 pt-1 text-[10px] font-semibold leading-tight opacity-95">
@@ -2859,7 +3507,7 @@ function NetStatsBadge() {
   )
 }
 
-function PauseOverlay({ onGuide, active }: { onGuide: () => void; active: boolean }) {
+function PauseOverlay({ onGuide, onPadAssign, active }: { onGuide: () => void; onPadAssign: () => void; active: boolean }) {
   const t = useT()
   const lang = useLangStore((s) => s.lang)
   const setLang = useLangStore((s) => s.setLang)
@@ -2867,7 +3515,6 @@ function PauseOverlay({ onGuide, active }: { onGuide: () => void; active: boolea
   const rumbleOn = useRumbleStore((s) => s.on)
   const setRumbleOn = useRumbleStore((s) => s.setOn)
   const setQuality = useQualityStore((s) => s.setLevel)
-  const setPaused = useGameStore((s) => s.setPaused)
   const start = useGameStore((s) => s.startMatch)
   const toMenu = useGameStore((s) => s.toMenu)
   const stageId = useGameStore((s) => s.stageId)
@@ -2875,23 +3522,46 @@ function PauseOverlay({ onGuide, active }: { onGuide: () => void; active: boolea
 
   const [focusIdx, setFocusIdx] = useState(0)
   const [showPauseSettings, setShowPauseSettings] = useState(false)
+  const [hostHint, setHostHint] = useState(false)
+  useEffect(() => {
+    if (!hostHint) return
+    const tm = setTimeout(() => setHostHint(false), 2200)
+    return () => clearTimeout(tm)
+  }, [hostHint])
   const ready = useButtonsReleased(active && !showPauseSettings)
 
   const netRole = useNetStore((s) => s.role)
   const guest = netRole === 'guest'
-  const actions = [
-    () => { if (!guest) setPaused(false) },
-    onGuide,
-    () => { sfx('ui'); setShowPauseSettings(true) },
-    () => {
-      if (netRole === 'guest') return
-      clearEntities(); clearFeathers(); start(); resetSimStage(); broadcastStart()
+  const buttons: { label: string; cls: string; hostOnly?: boolean; onClick: () => void }[] = [
+    { label: t('pause.resume'), cls: 'arcade-btn-primary px-5 py-2.5 font-black', onClick: () => requestSetPaused(false) },
+    { label: t('pause.guide'), cls: 'arcade-btn-secondary px-4 py-2.5 font-bold', onClick: onGuide },
+    { label: tc('手把配對'), cls: 'arcade-btn-secondary px-4 py-2.5 font-bold', onClick: onPadAssign },
+    { label: t('settings.title'), cls: 'arcade-btn-secondary px-4 py-2.5 font-bold', onClick: () => { sfx('ui'); setShowPauseSettings(true) } },
+    {
+      label: t('pause.restart'),
+      cls: 'arcade-btn-ghost px-4 py-2.5 font-bold',
+      hostOnly: true,
+      onClick: () => {
+        if (isGuestNow()) { sfx('block'); return }
+        clearEntities(); clearFeathers(); start(); resetSimStage(); broadcastStart()
+      },
     },
-    () => { if (!guest) toMenu() },
+    {
+      label: t('pause.menu'),
+      cls: 'arcade-btn-ghost px-4 py-2.5 font-bold',
+      hostOnly: true,
+      onClick: () => {
+        if (isGuestNow()) { sfx('block'); return }
+        toMenu()
+      },
+    },
   ]
-  const nBtn = actions.length
+  const navigableCount = guest ? 4 : buttons.length
+  useEffect(() => {
+    setFocusIdx((i) => (i >= navigableCount && i < 4 ? 0 : i >= navigableCount + 2 ? 0 : i))
+  }, [navigableCount])
 
-  // 焦點：0-(nBtn-1) 按鈕列，nBtn 音樂音量，nBtn+1 音效音量（搖桿上下換列、左右在按鈕間移動／調滑桿）
+  // 焦點：0-(navigableCount-1) 按鈕列，navigableCount 音樂音量，navigableCount+1 音效音量（搖桿上下換列、左右在按鈕間移動／調滑桿）
   const adjustVol = (which: 'bgm' | 'sfx', d: number) => {
     const a = useAudioStore.getState()
     const cur = which === 'bgm' ? a.bgmVolume : a.volume
@@ -2899,28 +3569,35 @@ function PauseOverlay({ onGuide, active }: { onGuide: () => void; active: boolea
     if (which === 'bgm') { a.setBgmVolume(v); if (v > 0 && a.bgmMuted) a.setBgmMuted(false) }
     else { a.setVolume(v); if (v > 0 && a.muted) a.setMuted(false) }
   }
-  const confirmFocus = () => {
+  const confirmFocus = (fromId?: FighterId) => {
+    if (focusIdx === navigableCount) { sfx('ui'); const a = useAudioStore.getState(); a.setBgmMuted(!a.bgmMuted); return }
+    if (focusIdx === navigableCount + 1) { sfx('ui'); const a = useAudioStore.getState(); a.setMuted(!a.muted); return }
+    const btn = buttons[focusIdx]
+    if (!btn) return
+    if (btn.hostOnly && (isGuestNow() || (fromId && fromId !== 'p1'))) {
+      sfx('block')
+      setHostHint(true)
+      return
+    }
     sfx('ui')
-    if (focusIdx === nBtn) { const a = useAudioStore.getState(); a.setBgmMuted(!a.bgmMuted) }
-    else if (focusIdx === nBtn + 1) { const a = useAudioStore.getState(); a.setMuted(!a.muted) }
-    else actions[focusIdx]?.()
+    btn.onClick()
   }
   usePadMenu(active && !showPauseSettings && ready, confirmFocus, (_id, dx, dy) => {
     if (dy) {
       setFocusIdx((i) => {
-        if (dy > 0) return i < nBtn ? nBtn : Math.min(nBtn + 1, i + 1)
-        return i === nBtn + 1 ? nBtn : i === nBtn ? 0 : i
+        if (dy > 0) return i < navigableCount ? navigableCount : Math.min(navigableCount + 1, i + 1)
+        return i === navigableCount + 1 ? navigableCount : i === navigableCount ? 0 : i
       })
     } else if (dx) {
-      if (focusIdx >= nBtn) adjustVol(focusIdx === nBtn ? 'bgm' : 'sfx', dx * 2)
-      else setFocusIdx((i) => (i + dx + nBtn) % nBtn)
+      if (focusIdx >= navigableCount) adjustVol(focusIdx === navigableCount ? 'bgm' : 'sfx', dx * 2)
+      else setFocusIdx((i) => (i + dx + navigableCount) % navigableCount)
     }
-  }, undefined, true, (which) => {
+  }, undefined, true, (which, id) => {
     // 音量列：A＝切換要調整的音量條（音樂⇄音效）、B＝解除／切換靜音；其他列 A/B 仍是確認
-    if (focusIdx >= nBtn) {
-      if (which === 'a') setFocusIdx(focusIdx === nBtn ? nBtn + 1 : nBtn)
-      else confirmFocus()
-    } else confirmFocus()
+    if (focusIdx >= navigableCount) {
+      if (which === 'a') { sfx('ui'); setFocusIdx(focusIdx === navigableCount ? navigableCount + 1 : navigableCount) }
+      else confirmFocus(id)
+    } else confirmFocus(id)
   }) // 暫停頁不用游標
 
   useEffect(() => {
@@ -2930,16 +3607,20 @@ function PauseOverlay({ onGuide, active }: { onGuide: () => void; active: boolea
         e.preventDefault()
         confirmFocus()
       } else if (e.code === 'KeyR') {
-        e.preventDefault(); if (!guest) { clearEntities(); clearFeathers(); start(); resetSimStage(); broadcastStart() }
+        e.preventDefault()
+        if (isGuestNow()) { sfx('block'); setHostHint(true); return }
+        clearEntities(); clearFeathers(); start(); resetSimStage(); broadcastStart()
       } else if (e.code === 'KeyM') {
-        e.preventDefault(); if (!guest) toMenu()
+        e.preventDefault()
+        if (isGuestNow()) { sfx('block'); setHostHint(true); return }
+        toMenu()
       } else if (e.code === 'KeyG') {
         e.preventDefault(); onGuide()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [active, showPauseSettings, focusIdx, start, toMenu, onGuide])
+  }, [active, showPauseSettings, focusIdx, start, toMenu, onGuide, guest, navigableCount])
 
   const btnRing = (idx: number) =>
     focusIdx === idx ? 'ring-4 ring-yellow-300 scale-105' : 'opacity-90 hover:opacity-100'
@@ -2952,15 +3633,29 @@ function PauseOverlay({ onGuide, active }: { onGuide: () => void; active: boolea
           <span>{tc(currentStage.theme.name)}</span>
           <span className="text-yellow-300 font-bold">· {tc(currentStage.theme.tag.replace(/^.*?主場・/, ''))}</span>
         </div>
-        {guest && <div className="rounded-xl border border-yellow-300/40 bg-yellow-300/15 px-4 py-1.5 text-sm font-bold text-yellow-200">{t('pause.waitHost')}</div>}
-        <div className="flex flex-nowrap items-center justify-center gap-2">
-          {!guest && <button onClick={actions[0]} className={`arcade-btn-primary whitespace-nowrap px-5 py-2.5 font-black ${btnRing(0)}`}>{t('pause.resume')}</button>}
-          <button onClick={actions[1]} className={`arcade-btn-secondary whitespace-nowrap px-4 py-2.5 font-bold ${btnRing(1)}`}>{t('pause.guide')}</button>
-          <button onClick={actions[2]} className={`arcade-btn-secondary whitespace-nowrap px-4 py-2.5 font-bold ${btnRing(2)}`}>{t('settings.title')}</button>
-          {!guest && <button onClick={actions[3]} className={`arcade-btn-ghost whitespace-nowrap px-4 py-2.5 font-bold ${btnRing(3)}`}>{t('pause.restart')}</button>}
-          {!guest && <button onClick={actions[4]} className={`arcade-btn-ghost whitespace-nowrap px-4 py-2.5 font-bold ${btnRing(4)}`}>{t('pause.menu')}</button>}
+        {(guest || hostHint) && (
+          <div className="rounded-xl border border-yellow-300/40 bg-yellow-300/15 px-4 py-1.5 text-sm font-bold text-yellow-200">
+            {tc('僅房主（P1）可重新開始或回到主畫面')}
+          </div>
+        )}
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {buttons.map((b, idx) => {
+            const disabled = !!b.hostOnly && guest
+            return (
+              <button
+                key={b.label}
+                type="button"
+                disabled={disabled}
+                onClick={b.onClick}
+                title={disabled ? tc('僅房主可操作') : undefined}
+                className={`${b.cls} whitespace-nowrap disabled:opacity-35 disabled:cursor-not-allowed ${disabled ? '' : btnRing(idx)}`}
+              >
+                {b.label}
+              </button>
+            )
+          })}
         </div>
-        <AudioControl focus={focusIdx >= nBtn ? ((focusIdx === nBtn ? 4 : 5) as 4 | 5) : null} />
+        <AudioControl focus={focusIdx >= navigableCount ? ((focusIdx === navigableCount ? 4 : 5) as 4 | 5) : null} />
         <TouchEditBtn />
       </div>
 
@@ -3015,16 +3710,19 @@ function PauseOverlay({ onGuide, active }: { onGuide: () => void; active: boolea
 function SlotAvatar({ slot, label }: { slot: FighterId; label?: string }) {
   const prof = useNetStore((s) => s.profiles[slot])
   const mine = useProfileStore()
+  const teamMode = useGameStore((s) => s.teamMode)
+  const teamIdx = useGameStore((s) => s.teams[slot] ?? 0)
+  const slotCol = teamMode ? TEAM_META[teamIdx % TEAM_META.length].color : PLAYER_COLORS[slot]
   const isMe = !!label && (label === '你' || label === tc('你'))
   const name = (isMe ? mine.nickname : prof?.name) || slot.toUpperCase()
   const avatar = isMe ? mine.avatarDataUrl : prof?.avatar
   return (
     <span className="group relative inline-flex">
-      <span className="flex h-8 w-8 [@media(pointer:fine)]:h-10 [@media(pointer:fine)]:w-10 items-center justify-center overflow-hidden rounded-full border-2 bg-slate-800 text-xs font-black text-white" style={{ borderColor: PLAYER_COLORS[slot] }}>
+      <span className="flex h-8 w-8 [@media(pointer:fine)]:h-10 [@media(pointer:fine)]:w-10 items-center justify-center overflow-hidden rounded-full border-2 bg-slate-800 text-xs font-black text-white" style={{ borderColor: slotCol }}>
         {avatar ? <img src={avatar} alt="" className="h-full w-full object-cover" /> : <DefaultAvatar seed={name} />}
       </span>
       <span className="pointer-events-none absolute left-1/2 top-full z-50 mt-1 -translate-x-1/2 whitespace-nowrap rounded-lg border border-white/25 bg-black/90 px-2 py-1 text-xs [@media(pointer:fine)]:text-sm font-bold text-white opacity-0 shadow-lg transition group-hover:opacity-100">
-        <span style={{ color: PLAYER_COLORS[slot] }}>{slot.toUpperCase()}</span> {name}{isMe ? tc('（你）') : ''}
+        <span style={{ color: slotCol }}>{slot.toUpperCase()}</span> {name}{isMe ? tc('（你）') : ''}
       </span>
     </span>
   )
@@ -3361,7 +4059,7 @@ function AudioControl({ focus = null }: { focus?: 4 | 5 | null } = {}) {
   const setBgmMuted = useAudioStore((s) => s.setBgmMuted)
   const setVolume = useAudioStore((s) => s.setVolume)
   const setBgmVolume = useAudioStore((s) => s.setBgmVolume)
-  const musicOff = bgmMuted || muted
+  const musicOff = bgmMuted
 
   return (
     <div className={`flex items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-xs text-white/90 backdrop-blur shadow-md ring-1 select-none ring-white/10`}>
@@ -3369,7 +4067,7 @@ function AudioControl({ focus = null }: { focus?: 4 | 5 | null } = {}) {
       <button
         type="button"
         onClick={() => setBgmMuted(!bgmMuted)}
-        className={`text-sm font-bold hover:scale-110 active:scale-95 transition-all ${musicOff ? 'opacity-40 line-through' : ''}`}
+        className={`text-sm font-bold hover:scale-110 active:scale-95 transition-all ${musicOff || bgmVolume === 0 ? 'opacity-40 line-through' : ''}`}
         title={tc('切換背景音樂 BGM（亦可按鍵盤 B）')}
       >
         {t('audio.music')}
@@ -3392,12 +4090,12 @@ function AudioControl({ focus = null }: { focus?: 4 | 5 | null } = {}) {
       />
       <span className="w-8 text-right font-mono text-[12px] text-white/70 [@media(pointer:coarse)]:hidden">{musicOff ? '0%' : `${Math.round(bgmVolume * 100)}%`}</span>
       <span className="h-4 w-px bg-white/20" />
-      {/* 音效：圖示切換總靜音，滑桿調音效音量 */}
+      {/* 音效：圖示切換音效靜音，滑桿調音效音量 */}
       <button
         type="button"
         onClick={() => setMuted(!muted)}
         className={`text-sm font-bold hover:scale-110 active:scale-95 transition-all ${muted || volume === 0 ? 'opacity-40 line-through' : ''}`}
-        title={tc('切換總靜音（亦可按鍵盤 M）')}
+        title={tc('切換音效靜音')}
       >
         {t('audio.sfx')}
       </button>
@@ -3423,21 +4121,42 @@ function AudioControl({ focus = null }: { focus?: 4 | 5 | null } = {}) {
 }
 
 function ProfileModal({ onClose }: { onClose: () => void }) {
-  const { uid, username, nickname, avatarDataUrl, wins, losses, totalKos, register, login, logout, setNickname, setAvatar, resetStats } = useProfileStore()
+  const { uid, username, nickname, avatarDataUrl, wins, losses, totalKos, register, login, changePassword, logoutAll, logout, setNickname, setAvatar, resetStats } = useProfileStore()
   const [nameInput, setNameInput] = useState(nickname)
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login')
   const [authUser, setAuthUser] = useState('')
   const [authPass, setAuthPass] = useState('')
+  const [authPass2, setAuthPass2] = useState('')
   const [authNick, setAuthNick] = useState('')
   const [authErr, setAuthErr] = useState<string | null>(null)
+  const [showSec, setShowSec] = useState(false)
+  const [curPass, setCurPass] = useState('')
+  const [newPass, setNewPass] = useState('')
+  const [newPass2, setNewPass2] = useState('')
+  const [secErr, setSecErr] = useState<string | null>(null)
+  const [secOk, setSecOk] = useState<string | null>(null)
+  const [secBusy, setSecBusy] = useState(false)
+  const [confirmLogoutAll, setConfirmLogoutAll] = useState(false)
   const [copied, setCopied] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const total = wins + losses
   const winRate = total > 0 ? Math.round((wins / total) * 100) : 0
+  const regPwInfo = authMode === 'register' && authPass ? validatePasswordStrength(authPass, authUser) : null
+  const chPwInfo = newPass ? validatePasswordStrength(newPass, username ?? undefined) : null
 
   useEffect(() => {
     setNameInput(nickname)
   }, [nickname])
+
+  useEffect(() => {
+    return () => {
+      setAuthPass('')
+      setAuthPass2('')
+      setCurPass('')
+      setNewPass('')
+      setNewPass2('')
+    }
+  }, [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -3463,6 +4182,10 @@ function ProfileModal({ onClose }: { onClose: () => void }) {
     e.preventDefault()
     if (authBusy) return
     setAuthErr(null)
+    if (authMode === 'register' && authPass !== authPass2) {
+      setAuthErr('兩次輸入的密碼不一致')
+      return
+    }
     setAuthBusy(true)
     const res = await (authMode === 'login'
       ? login(authUser, authPass)
@@ -3475,11 +4198,61 @@ function ProfileModal({ onClose }: { onClose: () => void }) {
     sfx('ui')
     setAuthUser('')
     setAuthPass('')
+    setAuthPass2('')
     setAuthNick('')
   }
 
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (secBusy) return
+    setSecErr(null)
+    setSecOk(null)
+    if (newPass !== newPass2) {
+      setSecErr('兩次輸入的新密碼不一致')
+      return
+    }
+    setSecBusy(true)
+    const res = await changePassword(curPass, newPass)
+    setSecBusy(false)
+    if (!res.ok) {
+      setSecErr(res.error ?? '修改密碼失敗')
+      return
+    }
+    sfx('ui')
+    setCurPass('')
+    setNewPass('')
+    setNewPass2('')
+    setSecOk('密碼已更新，其他裝置的登入狀態已全面登出')
+  }
+
+  const handleLogoutAll = async () => {
+    if (secBusy) return
+    setSecErr(null)
+    setSecOk(null)
+    setSecBusy(true)
+    const res = await logoutAll()
+    setSecBusy(false)
+    if (!res.ok) {
+      setSecErr(res.error ?? '登出失敗')
+      setConfirmLogoutAll(false)
+      return
+    }
+    sfx('ui')
+    setConfirmLogoutAll(false)
+    setShowSec(false)
+    setCurPass('')
+    setNewPass('')
+    setNewPass2('')
+  }
+
+  const isLoggedIn = !!username && uid !== 'GUEST'
+
   const handleUpload = async (file: File | null) => {
     if (!file) return
+    if (!isLoggedIn) {
+      setErr(tc('請先登入帳號後才能更換頭貼'))
+      return
+    }
     try {
       setErr(null)
       const dataUrl = await resizeAvatarFile(file)
@@ -3537,14 +4310,14 @@ function ProfileModal({ onClose }: { onClose: () => void }) {
             <div className="flex gap-1.5">
               <button
                 type="button"
-                onClick={() => { setAuthMode('login'); setAuthErr(null) }}
+                onClick={() => { setAuthMode('login'); setAuthErr(null); setAuthPass(''); setAuthPass2('') }}
                 className={`flex-1 rounded-lg py-1 text-xs font-black transition ${authMode === 'login' ? 'bg-yellow-300 text-black' : 'bg-white/10 text-white/70 hover:bg-white/20'}`}
               >
                 {tc('登入帳號')}
               </button>
               <button
                 type="button"
-                onClick={() => { setAuthMode('register'); setAuthErr(null) }}
+                onClick={() => { setAuthMode('register'); setAuthErr(null); setAuthPass(''); setAuthPass2('') }}
                 className={`flex-1 rounded-lg py-1 text-xs font-black transition ${authMode === 'register' ? 'bg-cyan-400 text-black' : 'bg-white/10 text-white/70 hover:bg-white/20'}`}
               >
                 {tc('註冊新帳號 (取得 UID)')}
@@ -3553,6 +4326,7 @@ function ProfileModal({ onClose }: { onClose: () => void }) {
             <div className="grid grid-cols-2 gap-2">
               <input
                 type="text"
+                autoComplete="username"
                 placeholder={tc('帳號 (3~16位英數字)')}
                 value={authUser}
                 onChange={(e) => setAuthUser(e.target.value)}
@@ -3562,23 +4336,50 @@ function ProfileModal({ onClose }: { onClose: () => void }) {
               />
               <input
                 type="password"
-                placeholder={tc('密碼 (至少4位)')}
+                autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
+                placeholder={authMode === 'login' ? tc('密碼') : tc('密碼 (至少8位，含英數)')}
                 value={authPass}
                 onChange={(e) => setAuthPass(e.target.value)}
                 onKeyDown={(e) => e.stopPropagation()}
+                maxLength={128}
                 className="select-text rounded-lg border border-white/20 bg-black/40 px-2.5 py-1.5 text-xs text-white placeholder:text-white/60 focus:border-yellow-300 focus:outline-none"
               />
             </div>
             {authMode === 'register' && (
-              <input
-                type="text"
-                placeholder={tc('玩家暱稱（選填，預設同帳號）')}
-                value={authNick}
-                onChange={(e) => setAuthNick(e.target.value)}
-                onKeyDown={(e) => e.stopPropagation()}
-                maxLength={16}
-                className="w-full select-text rounded-lg border border-white/20 bg-black/40 px-2.5 py-1.5 text-xs text-white placeholder:text-white/60 focus:border-cyan-300 focus:outline-none"
-              />
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder={tc('確認密碼')}
+                    value={authPass2}
+                    onChange={(e) => setAuthPass2(e.target.value)}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    maxLength={128}
+                    className="select-text rounded-lg border border-white/20 bg-black/40 px-2.5 py-1.5 text-xs text-white placeholder:text-white/60 focus:border-cyan-300 focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    placeholder={tc('玩家暱稱（選填，預設同帳號）')}
+                    value={authNick}
+                    onChange={(e) => setAuthNick(e.target.value)}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    maxLength={16}
+                    className="select-text rounded-lg border border-white/20 bg-black/40 px-2.5 py-1.5 text-xs text-white placeholder:text-white/60 focus:border-cyan-300 focus:outline-none"
+                  />
+                </div>
+                {regPwInfo && (
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-white/60">
+                      {tc('密碼強度：')}
+                      <strong className={regPwInfo.level === 'strong' ? 'text-emerald-400' : regPwInfo.level === 'medium' ? 'text-yellow-300' : 'text-rose-400'}>
+                        {regPwInfo.level === 'strong' ? tc('強') : regPwInfo.level === 'medium' ? tc('中') : tc('弱')}
+                      </strong>
+                    </span>
+                    {regPwInfo.error && <span className="text-rose-300">{tc(regPwInfo.error)}</span>}
+                  </div>
+                )}
+              </>
             )}
             {authErr && <div className="text-xs font-bold text-rose-400">{tc(authErr)}</div>}
             <button
@@ -3593,7 +4394,7 @@ function ProfileModal({ onClose }: { onClose: () => void }) {
 
         <div className="flex items-center gap-4">
           <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl border-2 border-yellow-300/80 bg-slate-900 flex items-center justify-center shadow-lg">
-            {avatarDataUrl ? (
+            {isLoggedIn && avatarDataUrl ? (
               <img src={avatarDataUrl} alt="avatar" className="h-full w-full object-cover" />
             ) : <DefaultAvatar seed={nickname} />}
           </div>
@@ -3609,17 +4410,31 @@ function ProfileModal({ onClose }: { onClose: () => void }) {
                 className="flex-1 select-text rounded-lg border border-white/20 bg-white/10 px-2.5 py-1 text-sm font-bold text-white focus:border-yellow-300 focus:outline-none"
               />
             </div>
-            <div className="flex flex-wrap gap-2">
-              <label className="cursor-pointer rounded-lg bg-cyan-400 px-3 py-1 text-xs font-black text-black hover:bg-cyan-300 transition">
-                {tc('上傳頭貼')}
-                <input type="file" accept="image/*" className="hidden" onChange={(e) => handleUpload(e.target.files?.[0] ?? null)} />
-              </label>
-              {avatarDataUrl && (
-                <button type="button" onClick={() => setAvatar(null)} className="rounded-lg bg-white/15 px-2.5 py-1 text-xs font-bold hover:bg-red-500/40">
-                  {tc('移除頭貼')}
-                </button>
-              )}
-            </div>
+            {isLoggedIn ? (
+              <>
+                <div className="flex flex-wrap gap-2">
+                  <label className="cursor-pointer rounded-lg bg-cyan-400 px-3 py-1 text-xs font-black text-black hover:bg-cyan-300 transition">
+                    {tc('上傳頭貼')}
+                    <input type="file" accept="image/*" className="hidden" onChange={(e) => { void handleUpload(e.target.files?.[0] ?? null); e.target.value = '' }} />
+                  </label>
+                  {avatarDataUrl && (
+                    <button type="button" onClick={() => setAvatar(null)} className="rounded-lg bg-white/15 px-2.5 py-1 text-xs font-bold hover:bg-red-500/40">
+                      {tc('移除頭貼')}
+                    </button>
+                  )}
+                </div>
+                <div className="text-[11px] text-white/45">{tc('支援圖片格式，檔案上限 2 MB（自動縮放為正方形）')}</div>
+              </>
+            ) : (
+              <>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" disabled className="cursor-not-allowed rounded-lg bg-white/10 px-3 py-1 text-xs font-black text-white/40">
+                    {tc('上傳頭貼')}
+                  </button>
+                </div>
+                <div className="text-[11px] text-amber-300/80">{tc('訪客模式無法更換頭貼，請先登入帳號')}</div>
+              </>
+            )}
             {err && <div className="text-xs text-red-400">{tc(err)}</div>}
           </div>
         </div>
@@ -3643,6 +4458,107 @@ function ProfileModal({ onClose }: { onClose: () => void }) {
           </div>
         </div>
 
+        {isLoggedIn && (
+          <div className="rounded-xl border border-white/15 bg-white/5 p-3 space-y-2.5">
+            <button
+              type="button"
+              onClick={() => { sfx('ui'); setShowSec((v) => !v); setSecErr(null); setSecOk(null); setConfirmLogoutAll(false) }}
+              className="flex w-full items-center justify-between text-xs font-black text-cyan-300 hover:text-cyan-200"
+            >
+              <span>🔒 {tc('帳號安全（修改密碼 / 登出所有裝置）')}</span>
+              <span className="text-white/60">{showSec ? '▲' : '▼'}</span>
+            </button>
+            {showSec && (
+              <div className="space-y-2.5 border-t border-white/10 pt-2.5">
+                <form onSubmit={handleChangePassword} className="space-y-2">
+                  <input
+                    type="password"
+                    autoComplete="current-password"
+                    placeholder={tc('目前密碼')}
+                    value={curPass}
+                    onChange={(e) => setCurPass(e.target.value)}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    maxLength={128}
+                    className="w-full select-text rounded-lg border border-white/20 bg-black/40 px-2.5 py-1.5 text-xs text-white placeholder:text-white/60 focus:border-cyan-300 focus:outline-none"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      placeholder={tc('新密碼 (至少8位，含英數)')}
+                      value={newPass}
+                      onChange={(e) => setNewPass(e.target.value)}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      maxLength={128}
+                      className="select-text rounded-lg border border-white/20 bg-black/40 px-2.5 py-1.5 text-xs text-white placeholder:text-white/60 focus:border-cyan-300 focus:outline-none"
+                    />
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      placeholder={tc('確認新密碼')}
+                      value={newPass2}
+                      onChange={(e) => setNewPass2(e.target.value)}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      maxLength={128}
+                      className="select-text rounded-lg border border-white/20 bg-black/40 px-2.5 py-1.5 text-xs text-white placeholder:text-white/60 focus:border-cyan-300 focus:outline-none"
+                    />
+                  </div>
+                  {chPwInfo && (
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-white/60">
+                        {tc('密碼強度：')}
+                        <strong className={chPwInfo.level === 'strong' ? 'text-emerald-400' : chPwInfo.level === 'medium' ? 'text-yellow-300' : 'text-rose-400'}>
+                          {chPwInfo.level === 'strong' ? tc('強') : chPwInfo.level === 'medium' ? tc('中') : tc('弱')}
+                        </strong>
+                      </span>
+                      {chPwInfo.error && <span className="text-rose-300">{tc(chPwInfo.error)}</span>}
+                    </div>
+                  )}
+                  {secErr && <div className="text-xs font-bold text-rose-400">{tc(secErr)}</div>}
+                  {secOk && <div className="text-xs font-bold text-emerald-400">{tc(secOk)}</div>}
+                  <button
+                    type="submit"
+                    disabled={secBusy}
+                    className="w-full rounded-lg bg-cyan-400 py-1.5 text-xs font-black text-black hover:bg-cyan-300 transition disabled:opacity-60"
+                  >
+                    {tc('更新密碼')}
+                  </button>
+                </form>
+                <div className="flex items-center justify-between border-t border-white/10 pt-2">
+                  <span className="text-[11px] text-white/60">{tc('懷疑帳號被他人登入時可立即踢出所有裝置')}</span>
+                  {confirmLogoutAll ? (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={secBusy}
+                        onClick={() => { void handleLogoutAll() }}
+                        className="rounded-lg bg-rose-500 px-2.5 py-1 text-[11px] font-black text-white hover:bg-rose-400 disabled:opacity-60"
+                      >
+                        {tc('確定登出全部裝置？')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmLogoutAll(false)}
+                        className="rounded-lg bg-white/15 px-2 py-1 text-[11px] font-bold text-white/80 hover:bg-white/25"
+                      >
+                        {tc('取消')}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmLogoutAll(true)}
+                      className="shrink-0 rounded-lg bg-rose-500/25 px-2.5 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-500/40"
+                    >
+                      {tc('登出所有裝置')}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="flex items-center justify-between pt-1">
           <button type="button" onClick={() => { if (window.confirm(tc('重置後所有勝敗紀錄會清空，確定嗎？'))) resetStats() }} className="rounded-lg bg-white/10 px-3 py-1.5 text-xs text-white/60 hover:bg-red-500/30 hover:text-white">
             {tc('重置勝敗紀錄')}
@@ -3656,11 +4572,23 @@ function ProfileModal({ onClose }: { onClose: () => void }) {
   )
 }
 
-/** 計時賽倒數時鐘（電腦模式置頂，觸控模式對調至底部正中央）；平手進入 Sudden Death 後改顯示紅色 SUDDEN DEATH 橫幅 */
+/** 計時賽倒數時鐘（電腦模式置頂，觸控模式對調至底部正中央；最後 5 秒中央大型倒數＋提示音）；平手進入 Sudden Death 後改顯示紅色 SUDDEN DEATH 橫幅 */
 function MatchClock({ touchUi = false }: { touchUi?: boolean }) {
   const timedMode = useGameStore((s) => s.timedMode)
   const left = useGameStore((s) => s.matchTimeLeft)
   const sd = useGameStore((s) => s.timeoutSD)
+  const gameFinish = useGameStore((s) => s.gameFinish)
+  const lastBeepRef = useRef<number | null>(null)
+  useEffect(() => {
+    if (!timedMode || sd || gameFinish || left == null || left <= 0 || left > 5) {
+      if (left == null || left > 5) lastBeepRef.current = null
+      return
+    }
+    if (lastBeepRef.current !== left) {
+      lastBeepRef.current = left
+      sfx('ui')
+    }
+  }, [timedMode, sd, gameFinish, left])
   const posY = touchUi ? 'bottom-2' : 'top-2'
   const sizeCls = touchUi ? 'px-3.5 py-0.5 text-2xl' : 'px-5 py-0.5 text-3xl'
   if (sd) {
@@ -3673,16 +4601,40 @@ function MatchClock({ touchUi = false }: { touchUi?: boolean }) {
   if (!timedMode || left == null) return null
   const low = left <= 10
   return (
-    <div className={`pointer-events-none absolute left-1/2 ${posY} z-30 -translate-x-1/2 rounded-xl border-2 ${sizeCls} font-black italic tabular-nums leading-none shadow-lg ${low ? 'animate-pulse border-red-400 bg-red-900/80 text-red-200' : 'border-white/30 bg-black/60 text-white'}`} style={{ textShadow: '0 2px 0 #000' }}>
-      <svg viewBox="0 0 24 24" className="mr-1.5 inline-block h-[0.85em] w-[0.85em] align-[-0.05em]" fill="none" stroke={low ? '#fecaca' : '#facc15'} strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="13.5" r="8" /><path d="M12 13.5V8.5M9.5 2.5h5M12 2.5v3M19 6l1.5-1.5" /></svg>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
-    </div>
+    <>
+      <div className={`pointer-events-none absolute left-1/2 ${posY} z-30 -translate-x-1/2 rounded-xl border-2 ${sizeCls} font-black italic tabular-nums leading-none shadow-lg ${low ? 'animate-pulse border-red-400 bg-red-900/80 text-red-200' : 'border-white/30 bg-black/60 text-white'}`} style={{ textShadow: '0 2px 0 #000' }}>
+        <svg viewBox="0 0 24 24" className="mr-1.5 inline-block h-[0.85em] w-[0.85em] align-[-0.05em]" fill="none" stroke={low ? '#fecaca' : '#facc15'} strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="13.5" r="8" /><path d="M12 13.5V8.5M9.5 2.5h5M12 2.5v3M19 6l1.5-1.5" /></svg>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
+      </div>
+      {!gameFinish && left >= 1 && left <= 5 && (
+        <div key={left} className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center">
+          <div
+            className="animate-ping select-none font-black italic tabular-nums text-amber-300/90"
+            style={{
+              fontSize: 'clamp(5.5rem, 16vw, 10rem)',
+              textShadow: '0 6px 24px rgba(0,0,0,0.85), 0 0 28px rgba(251,191,36,0.65)',
+              animationDuration: '900ms',
+              animationIterationCount: 1,
+            }}
+          >
+            {left}
+          </div>
+        </div>
+      )}
+    </>
   )
 }
 
 export function HUD() {
   const [guideChar, setGuideChar] = useState<CharacterId | null>(null)
+  const [guideDirect, setGuideDirect] = useState(false)
+  const openGuide = useCallback((c: CharacterId, direct = false) => {
+    setGuideDirect(direct)
+    setGuideChar(c)
+  }, [])
   const [showProfile, setShowProfile] = useState(false)
   const [showFriends, setShowFriends] = useState(false)
+  const [showLeaderboard, setShowLeaderboard] = useState(false)
+  const [showPauseAssign, setShowPauseAssign] = useState(false)
   useFriendsPresenceSync()
   const friendBadge = useFriendsStore((s) => s.incoming.length + s.roomInvites.length)
   const [menuWipeTick, setMenuWipeTick] = useState(0)
@@ -3697,11 +4649,11 @@ export function HUD() {
   const [winQuote, setWinQuote] = useState('')
   const podiumSlotRef = useRef<HTMLDivElement>(null)
   const [endFocusIdx, setEndFocusIdx] = useState(1)
-  usePauseControl(guideChar !== null || showProfile)
-  // 房主結束暫停時，房客（暫停中打開的）角色教學／個人資料視窗一起關掉，不要蓋住繼續的戰鬥
+  usePauseControl(guideChar !== null || showProfile || showPauseAssign)
+  // 結束暫停繼續對戰時，一併關閉暫停期間打開的教學／個人資料／手把配對視窗，不要蓋住戰鬥
   useEffect(() => {
     return useGameStore.subscribe((st, prev) => {
-      if (prev.paused && !st.paused && st.phase === 'playing' && useNetStore.getState().role === 'guest') { setGuideChar(null); setShowProfile(false) }
+      if (prev.paused && !st.paused && st.phase === 'playing') { setGuideChar(null); setShowProfile(false); setShowPauseAssign(false) }
     })
   }, [])
   const profile = useProfileStore()
@@ -3740,6 +4692,10 @@ export function HUD() {
   const randomSlots = useGameStore((s) => s.randomSlots)
   const setPaused = useGameStore((s) => s.setPaused)
   const ultCutin = useGameStore((s) => s.ultCutin)
+  const studioIsolated = useSyncExternalStore(
+    (cb) => isolatedStageManager.subscribe(cb),
+    () => isolatedStageManager.isStudioIsolatedHudHidden(),
+  )
   const fatalFlash = useGameStore((s) => s.fatalFlash)
   const countdown = useGameStore((s) => s.countdown)
   const gameFinish = useGameStore((s) => s.gameFinish)
@@ -3851,7 +4807,7 @@ export function HUD() {
           title={tc('點擊編輯玩家頭貼與查看勝敗紀錄')}
         >
           <div className="h-7 w-7 overflow-hidden rounded-full border border-yellow-300/70 bg-slate-800 flex items-center justify-center shrink-0">
-            {profile.avatarDataUrl ? (
+            {profile.username && profile.avatarDataUrl ? (
               <img src={profile.avatarDataUrl} alt="" className="h-full w-full object-cover" />
             ) : <DefaultAvatar seed={profile.nickname} />}
           </div>
@@ -3868,25 +4824,36 @@ export function HUD() {
           </div>
         </button>
       )}
-      {phase !== 'playing' && (
-        <button
-          type="button"
-          onClick={() => { sfx('ui'); setShowFriends(true) }}
-          className="pointer-events-auto absolute bottom-3 right-3 z-30 flex items-center gap-1.5 rounded-full border border-yellow-300/50 bg-black/85 px-4 py-2 text-xs font-black text-yellow-300 shadow-lg backdrop-blur-md hover:border-yellow-300 hover:bg-yellow-300 hover:text-black transition [@media(pointer:fine)]:scale-[1.2] [@media(pointer:fine)]:origin-bottom-right"
-          title={tc('開啟好友系統與勝場排行榜')}
-        >
-          <span>{tc('好友')}</span>
-          {friendBadge > 0 && (
-            <span className="flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-black text-white animate-pulse">
-              {friendBadge}
-            </span>
-          )}
-        </button>
+      {phase === 'menu' && (
+        <div className="pointer-events-auto absolute bottom-3 right-3 z-30 flex items-center gap-2 [@media(pointer:fine)]:scale-[1.2] [@media(pointer:fine)]:origin-bottom-right">
+          <button
+            type="button"
+            onClick={() => { sfx('ui'); setShowLeaderboard(true) }}
+            className="flex items-center gap-1.5 rounded-full border border-cyan-300/45 bg-black/85 px-4 py-2 text-xs font-black text-cyan-300 shadow-lg backdrop-blur-md hover:border-cyan-300 hover:bg-cyan-300 hover:text-black transition"
+            title={tc('開啟全服與好友勝場排行榜')}
+          >
+            <span>{tc('排行榜')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => { sfx('ui'); setShowFriends(true) }}
+            className="flex items-center gap-1.5 rounded-full border border-yellow-300/50 bg-black/85 px-4 py-2 text-xs font-black text-yellow-300 shadow-lg backdrop-blur-md hover:border-yellow-300 hover:bg-yellow-300 hover:text-black transition"
+            title={tc('開啟好友系統')}
+          >
+            <span>{tc('好友')}</span>
+            {friendBadge > 0 && (
+              <span className="flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-black text-white animate-pulse">
+                {friendBadge}
+              </span>
+            )}
+          </button>
+        </div>
       )}
       <RoomInviteToast />
-      <FriendsModal open={showFriends} onClose={() => setShowFriends(false)} />
+      <FriendsModal open={showFriends} onClose={() => setShowFriends(false)} onOpenLogin={() => { setShowFriends(false); setShowProfile(true) }} />
+      <LeaderboardModal open={showLeaderboard} onClose={() => setShowLeaderboard(false)} />
       {phase !== 'menu' && phase !== 'ended' && countdown !== 'VS' && (
-        <div className={`absolute inset-x-0 z-[45] flex transition-opacity duration-150 ${ultCutin ? 'opacity-0 invisible' : 'opacity-100'} ${playerCount > 2 ? 'flex-nowrap gap-1.5' : 'flex-wrap gap-6'} ${touchUi
+        <div className={`absolute inset-x-0 z-[45] flex transition-opacity duration-150 ${ultCutin || studioIsolated ? 'opacity-0 invisible' : 'opacity-100'} ${playerCount > 2 ? 'flex-nowrap gap-1.5' : 'flex-wrap gap-6'} ${touchUi
           ? 'top-1.5 justify-center px-24 origin-top'
           : 'bottom-3 justify-center px-3'
           }`} style={touchUi ? { transform: 'scale(calc(var(--ui-s, 1) * 0.86))' } : undefined}>
@@ -3901,24 +4868,24 @@ export function HUD() {
           <TouchControls />
         </div>
       )}
-      {phase === 'playing' && !paused && showTouch && allCpu && (
+      {phase === 'playing' && !paused && !gameFinish && showTouch && allCpu && (
         <button
           type="button"
-          onPointerDown={(e) => { e.preventDefault(); if (!isGuestNow()) setPaused(true) }}
+          onPointerDown={(e) => { e.preventDefault(); requestSetPaused(true) }}
           style={{
             top: 'max(0.75rem, env(safe-area-inset-top))',
             left: 'max(0.75rem, env(safe-area-inset-left))',
           }}
           aria-label={tr('pause.title')}
-          className="pointer-events-auto absolute z-30 rounded-full bg-black/65 border border-white/25 px-3 py-1.5 text-sm font-black text-white shadow backdrop-blur"
+          className="pointer-events-auto absolute z-30 rounded-full bg-black/65 border border-white/25 px-3 py-1.5 text-sm font-black text-white shadow [@media(pointer:fine)]:backdrop-blur"
         >
           <Icon n="pause" />
         </button>
       )}
       <PhaseWipe trigger={`${phase}:${countdown === 'VS' ? 'vs' : 'live'}:${menuWipeTick}`} />
-      {phase === 'menu' && <Menu onGuide={setGuideChar} guideOpen={guideChar !== null} onStepChange={() => setMenuWipeTick((n) => n + 1)} />}
-      <VirtualCursors active={phase === 'menu' || guideChar !== null || showProfile || showFriends || cursorUi} />
-      <div className={`pointer-events-none absolute inset-0 transition-opacity duration-150 ${ultCutin ? 'opacity-0 invisible' : 'opacity-100'}`}>
+      {phase === 'menu' && <Menu onGuide={openGuide} guideOpen={guideChar !== null} onStepChange={() => setMenuWipeTick((n) => n + 1)} />}
+      <VirtualCursors active={phase === 'menu' || guideChar !== null || showProfile || showFriends || showLeaderboard || showPauseAssign || cursorUi} />
+      <div className={`pointer-events-none absolute inset-0 transition-opacity duration-150 ${ultCutin || studioIsolated ? 'opacity-0 invisible' : 'opacity-100'}`}>
         {phase === 'playing' && countdown !== 'VS' && <MatchClock touchUi={touchUi} />}
         {phase === 'playing' && countdown !== 'VS' && <TeamStocksBar ui={ui} touchUi={touchUi} />}
         {phase === 'playing' && !paused && countdown !== 'VS' && <EdgeMarksOverlay />}
@@ -4173,40 +5140,24 @@ export function HUD() {
                 background: `radial-gradient(circle at 50% 46%, transparent 34%, ${ultCutin.color}48 74%, rgba(0,0,0,0.88) 100%)`,
               }}
             />
-            <div
+            {!DEVICE.touch && <div
               className="pointer-events-none absolute inset-0"
               style={{
                 background: `radial-gradient(circle at 50% 46%, rgba(255,255,255,0.4) 0%, ${ultCutin.color}77 55%, #ffffff 100%)`,
                 animation: 'ultFlashPulse 0.32s ease-out both',
                 willChange: 'opacity',
               }}
+            />}
+            {/* 集中線：由中央向外放射、隨特寫推進脈動（純 CSS 單層；觸控裝置略過閃光層以保住幀數） */}
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background: `repeating-conic-gradient(from 3deg at 50% 46%, ${ultCutin.color}cc 0deg 0.9deg, transparent 0.9deg 6.5deg)`,
+                WebkitMaskImage: 'radial-gradient(circle at 50% 46%, transparent 26%, #000 78%)',
+                maskImage: 'radial-gradient(circle at 50% 46%, transparent 26%, #000 78%)',
+                animation: 'ultSpeedLines 0.42s ease-out both',
+              }}
             />
-            <div className="pointer-events-none absolute inset-0 overflow-hidden">
-              {Array.from({ length: 14 }, (_, si) => {
-                const isLeft = si % 2 === 0
-                const xPct = isLeft ? 3 + ((si * 7) % 16) : 81 + ((si * 7) % 16)
-                const yPct = 20 + ((si * 19) % 52)
-                const sz = 4 + (si % 4) * 2
-                const delay = ((si % 5) * 0.09).toFixed(2)
-                const dur = (0.75 + (si % 4) * 0.18).toFixed(2)
-                const col = si % 3 === 0 ? '#fde047' : ultCutin.color
-                return (
-                  <span
-                    key={si}
-                    className="absolute rounded-full"
-                    style={{
-                      left: `${xPct}%`,
-                      top: `${yPct}%`,
-                      width: `${sz}px`,
-                      height: `${sz * 2.2}px`,
-                      backgroundColor: col,
-                      boxShadow: `0 0 ${sz * 2.4}px ${col}, 0 0 ${sz * 4}px #ffffff88`,
-                      animation: `ultEdgeSpark ${dur}s ease-out ${delay}s infinite`,
-                    }}
-                  />
-                )
-              })}
-            </div>
 
             {/* 電影寬螢幕上黑邊 ＋ 左上招式名片 */}
             <div
@@ -4234,7 +5185,9 @@ export function HUD() {
               <span className="hidden sm:inline-block rounded border border-yellow-300/70 bg-black/80 px-2.5 py-0.5 text-xs font-black tracking-wider text-yellow-300">
                 {ultCutin.ultStyle === 'catch'
                   ? `${tr('hud.ultCatch')}${ultCutin.caughtCount ? tr('hud.ultCaughtN', { n: ultCutin.caughtCount }) : ''}`
-                  : tr('hud.ultBarrage')}
+                  : ultCutin.ultStyle === 'charge'
+                    ? tr('hud.ultCharge')
+                    : tr('hud.ultBarrage')}
               </span>
             </div>
 
@@ -4278,7 +5231,7 @@ export function HUD() {
                   if (ch === '『') inQuote = true
                   const isAccent = inQuote || ch === '！' || ch === '!' || ch === '☆'
                   if (ch === '』') inQuote = false
-                  const delay = (0.08 + idx * 0.022).toFixed(3)
+                  const delay = (0.06 + idx * 0.013).toFixed(3)
                   return (
                     <span
                       key={idx}
@@ -4299,100 +5252,110 @@ export function HUD() {
       })()}
       {phase === 'playing' && <NetStatsBadge />}
       {phase === 'playing' && paused && countdown === 'VS' && <div className="pointer-events-none absolute inset-0 z-[49] bg-black" />}
-      {phase === 'playing' && paused && <PauseOverlay active={!guideChar && !showProfile} onGuide={() => { // 開「正在操作的這位」的教學：用場上實際的角色（隨機角色會在開局才決定，selection 不一定是這一場的）
+      {phase === 'playing' && paused && <PauseOverlay active={!guideChar && !showProfile && !showPauseAssign} onPadAssign={() => { sfx('ui'); setShowPauseAssign(true) }} onGuide={() => { // 開「正在操作的這位」的教學：用場上實際的角色（隨機角色會在開局才決定，selection 不一定是這一場的）
         const me = (useNetStore.getState().mySlot ?? 'p1') as FighterId
-        setGuideChar(useGameStore.getState().fighters[me]?.character ?? selection[me] ?? selection.p1)
+        openGuide(useGameStore.getState().fighters[me]?.character ?? selection[me] ?? selection.p1, true)
       }} />}
       {showProfile && <ProfileModal onClose={() => setShowProfile(false)} />}
-      {guideChar && <CharGuideModal initialChar={guideChar} onClose={() => setGuideChar(null)} />}
+      {guideChar && <CharGuideModal initialChar={guideChar} direct={guideDirect} onClose={() => setGuideChar(null)} />}
+      {showPauseAssign && <PadAssignScreen onClose={() => setShowPauseAssign(false)} />}
       {phase === 'ended' && winner && resultStep === 'stats' && (() => {
         const gs = useGameStore.getState()
         const matchStage = resolveStage(gs.stageId, gs.stageForm)
+        const teamOn = gs.teamMode
         return (
-          <div className="ui-fade pointer-events-auto absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 p-4 text-white select-none overflow-y-auto bg-black/90 backdrop-blur-md">
+          <div className="ui-fade pointer-events-auto absolute inset-0 z-30 flex flex-col items-center gap-3 overflow-hidden bg-black/90 p-3 sm:p-4 text-white select-none backdrop-blur-md">
             <StagePreview id={matchStage.id} form={gs.stageForm} className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-15" />
-            <div className="relative z-10 flex flex-wrap items-center justify-center gap-3">
+            <div className="relative z-10 flex shrink-0 flex-wrap items-center justify-center gap-3">
               <h2 className="font-display text-2xl sm:text-3xl font-black italic tracking-tight">{tr('results.statsTitle')}</h2>
               <span className="rounded-full border border-white/20 bg-zinc-950 px-3 py-1 text-xs font-bold text-white/80">
                 {tc(matchStage.theme.name)}
               </span>
             </div>
-            <div className="relative z-10 flex flex-wrap items-center justify-center gap-4 max-w-6xl w-full">
-              {rankedIds.map((id, rankIdx) => {
-                const u = ui[id]
-                const pCol = PLAYER_COLORS[id]
-                const cpuLv = gs.cpu[id]
-                const isWin = id === winner
-                const sr = seriesOf(selection[id])
-                const rows = [
-                  { label: tr('results.kos'), val: `${u.stats.kos}`, kos: u.stats.koList ?? [] as CharacterId[] },
-                  { label: tr('results.stocksLeft'), val: `${u.stocks}` },
-                  { label: tr('results.maxCombo'), val: `${u.stats.maxCombo}` },
-                  { label: tr('results.dmgDealt'), val: `${u.stats.damageDealt}%` },
-                  { label: tr('results.dmgTaken'), val: `${u.stats.damageTaken}%` },
-                ]
-                return (
-                  <div
-                    key={id}
-                    className={`ui-slide relative w-56 sm:w-64 overflow-hidden rounded-2xl border-2 bg-zinc-950/90 backdrop-blur-md flex flex-col ${isWin ? 'border-yellow-300/80' : 'border-white/20'}`}
-                    style={isWin ? undefined : { borderColor: `${pCol}88` }}
-                  >
-                    {sr && (
-                      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
-                        <span className="absolute -right-2 top-8 select-none text-[84px] leading-none" style={{ opacity: 0.1 }}>{sr.icon}</span>
-                      </div>
-                    )}
-                    <div className="relative px-3.5 pt-3 pb-2.5 border-b border-white/10">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className={`rounded-md px-2 py-0.5 text-xs font-black ${isWin ? 'bg-yellow-300 text-black' : rankIdx === 1 ? 'bg-slate-200 text-black' : rankIdx === 2 ? 'bg-amber-400 text-black' : 'bg-white/15 text-white'}`}>
-                          {isWin ? '#1' : `#${rankIdx + 1}`}
-                        </span>
-                        <div className="flex items-center gap-1">
-                          <span className="rounded px-2 py-0.5 text-[11px] font-black text-black" style={{ backgroundColor: pCol }}>
-                            {id.toUpperCase()}
+            <div className="relative z-10 flex w-full flex-1 min-h-0 justify-center overflow-y-auto py-1">
+              <div className="my-auto flex w-full max-w-6xl flex-wrap items-start justify-center gap-3 sm:gap-4">
+                {rankedIds.map((id, rankIdx) => {
+                  const u = ui[id]
+                  const teamMeta = TEAM_META[(gs.teams[id] ?? 0) % TEAM_META.length]
+                  const pCol = teamOn ? teamMeta.color : PLAYER_COLORS[id]
+                  const cpuLv = gs.cpu[id]
+                  const isWin = id === winner
+                  const sr = seriesOf(selection[id])
+                  const rows = [
+                    { label: tr('results.kos'), val: `${u.stats.kos}`, kos: u.stats.koList ?? [] as CharacterId[] },
+                    { label: tr('results.stocksLeft'), val: `${u.stocks}` },
+                    { label: tr('results.maxCombo'), val: `${u.stats.maxCombo}` },
+                    { label: tr('results.dmgDealt'), val: `${u.stats.damageDealt}%` },
+                    { label: tr('results.dmgTaken'), val: `${u.stats.damageTaken}%` },
+                  ]
+                  return (
+                    <div
+                      key={id}
+                      className={`ui-slide relative w-56 sm:w-64 overflow-hidden rounded-2xl border-2 bg-zinc-950/90 backdrop-blur-md flex flex-col ${isWin ? 'border-yellow-300/80' : 'border-white/20'}`}
+                      style={isWin ? undefined : { borderColor: `${pCol}88` }}
+                    >
+                      {sr && (
+                        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+                          <span className="absolute -right-2 top-8 select-none text-[84px] leading-none" style={{ opacity: 0.1 }}>{sr.icon}</span>
+                        </div>
+                      )}
+                      <div className="relative px-3.5 pt-3 pb-2.5 border-b border-white/10">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`rounded-md px-2 py-0.5 text-xs font-black ${isWin ? 'bg-yellow-300 text-black' : rankIdx === 1 ? 'bg-slate-200 text-black' : rankIdx === 2 ? 'bg-amber-400 text-black' : 'bg-white/15 text-white'}`}>
+                            {isWin ? '#1' : `#${rankIdx + 1}`}
                           </span>
-                          {cpuLv > 0 && (
-                            <span className="rounded border border-white/20 bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-white/85">
-                              CPU Lv.{cpuLv}
+                          <div className="flex items-center gap-1">
+                            {teamOn && (
+                              <span className="rounded px-1.5 py-0.5 text-[10px] font-black text-black" style={{ backgroundColor: teamMeta.color }}>
+                                {tr('team.name', { t: teamMeta.letter })}
+                              </span>
+                            )}
+                            <span className="rounded px-2 py-0.5 text-[11px] font-black text-black" style={{ backgroundColor: pCol }}>
+                              {id.toUpperCase()}
                             </span>
-                          )}
+                            {cpuLv > 0 && (
+                              <span className="rounded border border-white/20 bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-white/85">
+                                CPU Lv.{cpuLv}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                          <span className="text-lg font-black italic tracking-tight text-white truncate">
+                            {SHORT_NAMES[selection[id]]}
+                          </span>
+                          <span className="text-xs font-bold text-white/65 truncate">{charLocalName(selection[id])}</span>
                         </div>
                       </div>
-                      <div className="mt-1.5 flex items-baseline justify-between gap-2">
-                        <span className="text-lg font-black italic tracking-tight text-white truncate">
-                          {SHORT_NAMES[selection[id]]}
-                        </span>
-                        <span className="text-xs font-bold text-white/65 truncate">{charLocalName(selection[id])}</span>
-                      </div>
-                    </div>
-                    <div className="px-3 pt-2.5">
-                      <div className="relative h-28 w-full overflow-hidden rounded-xl border border-white/20 bg-black shadow-lg">
-                        <CharacterPortrait id={selection[id]} className="h-full w-full object-cover" />
-                        <div className="pointer-events-none absolute inset-0" style={{ boxShadow: `inset 0 0 24px ${pCol}44` }} />
-                      </div>
-                    </div>
-                    <div className="divide-y divide-white/10 text-xs mt-2">
-                      {rows.map((r, i) => (
-                        <div key={r.label} className={`flex items-center justify-between px-3.5 py-2 font-bold ${i % 2 === 0 ? 'bg-white/[0.03]' : 'bg-transparent'}`}>
-                          <span className="text-white/75">{r.label}</span>
-                          {r.kos ? (
-                            <span className="flex flex-wrap justify-end gap-1 max-w-[70%]" title={r.val}>
-                              {r.kos.length === 0 && <span className="font-mono text-sm font-black text-white">0</span>}
-                              {r.kos.map((c, k) => (
-                                <span key={k} className="relative h-6 w-6 overflow-hidden rounded-full border border-white/40 bg-black shadow">
-                                  <CharacterPortrait id={c} className="h-full w-full object-cover" />
-                                </span>
-                              ))}
-                            </span>
-                          ) : <span className="font-mono text-sm font-black text-white">{r.val}</span>}
+                      <div className="px-3 pt-2.5">
+                        <div className="relative h-28 w-full overflow-hidden rounded-xl border border-white/20 bg-black shadow-lg">
+                          <CharacterPortrait id={selection[id]} className="h-full w-full object-cover" />
+                          <div className="pointer-events-none absolute inset-0" style={{ boxShadow: `inset 0 0 24px ${pCol}44` }} />
                         </div>
-                      ))}
+                      </div>
+                      <div className="divide-y divide-white/10 text-xs mt-2">
+                        {rows.map((r, i) => (
+                          <div key={r.label} className={`flex items-center justify-between px-3.5 py-2 font-bold ${i % 2 === 0 ? 'bg-white/[0.03]' : 'bg-transparent'}`}>
+                            <span className="text-white/75">{r.label}</span>
+                            {r.kos ? (
+                              <span className="flex flex-wrap justify-end gap-1 max-w-[70%]" title={r.val}>
+                                {r.kos.length === 0 && <span className="font-mono text-sm font-black text-white">0</span>}
+                                {r.kos.map((c, k) => (
+                                  <span key={k} className="relative h-6 w-6 overflow-hidden rounded-full border border-white/40 bg-black shadow">
+                                    <CharacterPortrait id={c} className="h-full w-full object-cover" />
+                                  </span>
+                                ))}
+                              </span>
+                            ) : <span className="font-mono text-sm font-black text-white">{r.val}</span>}
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                )
-              })}
+                  )
+                })}
+              </div>
             </div>
-            <div className="relative z-10 flex flex-wrap justify-center gap-3 rounded-2xl border border-white/20 bg-black/85 p-2.5">
+            <div className="relative z-10 flex shrink-0 flex-wrap justify-center gap-3 rounded-2xl border border-white/20 bg-black/85 p-2.5">
               <button
                 type="button"
                 onClick={endActions[0]}
@@ -4429,6 +5392,7 @@ export function HUD() {
         const winSeries = seriesOf(selection[winner])
         const mvpColor = CHARACTERS[selection[mvp]].color
         const uiShown = cutSettling || cutDone
+        const manyPlayers = rankedIds.length > 4
         return (
           <div
             className="pointer-events-auto absolute inset-0 z-20 overflow-hidden bg-black/90 text-white select-none"
@@ -4464,126 +5428,132 @@ export function HUD() {
               />
             </div>
 
-            {/* 左上：開放式無外框冠軍資訊（清晰標註 P 幾＋微光底飾）＋ 下方 runner-up 列 ＋ 操作列（隨過場收尾階梯式滑入） */}
-            <div className="pointer-events-none relative z-30 flex flex-col justify-between h-full p-5 sm:p-8">
-              <div
-                className={`[@media(pointer:fine)]:[zoom:1.35] pointer-events-auto relative max-w-xl space-y-2.5 pt-2 sm:pt-4 pl-1 transition-all duration-500 ${cutDone ? '' : 'delay-100'} ${uiShown ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-4'}`}
-              >
-                {winSeries && (
-                  <div className="pointer-events-none absolute -left-2 top-0 select-none text-[132px] leading-none" style={{ opacity: 0.12 }} aria-hidden>
-                    {winSeries.icon}
-                  </div>
-                )}
-                <div className="relative flex flex-wrap items-center gap-3 text-xs font-black tracking-widest uppercase">
-                  <span className="text-yellow-300 drop-shadow">MATCH RESULTS // {teamOn ? 'TEAM VICTORY' : 'WINNER'}</span>
-                  <span className="text-white/30">·</span>
-                  <span className="text-xs font-bold normal-case tracking-normal text-white/80 drop-shadow">
-                    {tc(matchStage.theme.name)}
-                  </span>
-                </div>
-
-                <div className="relative flex flex-wrap items-center gap-2">
-                  <span className="rounded-lg bg-yellow-300 px-2.5 py-0.5 text-sm font-black text-black shadow">
-                    {teamOn ? 'WIN' : '#1'}
-                  </span>
-                  {teamOn ? (
-                    <>
-                      <span className="rounded-lg px-2.5 py-0.5 text-xs font-black text-black shadow" style={{ backgroundColor: tm.color }}>
-                        {tr('team.name', { t: tm.letter })}
-                      </span>
-                      <span className="rounded-lg px-2.5 py-0.5 text-xs sm:text-sm font-black text-black shadow" style={{ backgroundColor: PLAYER_COLORS[mvp] }}>
-                        MVP {mvp.toUpperCase()}
-                      </span>
-                      {gs.cpu[mvp] > 0 && (
-                        <span className="rounded-lg border border-white/25 bg-black/60 px-2 py-0.5 text-xs font-bold text-white/85">
-                          CPU Lv.{gs.cpu[mvp]}
-                        </span>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <span
-                        className="rounded-lg px-3 py-0.5 text-sm sm:text-base font-black text-black shadow"
-                        style={{ backgroundColor: PLAYER_COLORS[winner] }}
-                      >
-                        {winner.toUpperCase()}
-                      </span>
-                      {gs.cpu[winner] > 0 && (
-                        <span className="rounded-lg border border-white/25 bg-black/60 px-2.5 py-0.5 text-xs font-bold text-white/85">
-                          CPU Lv.{gs.cpu[winner]}
-                        </span>
-                      )}
-                    </>
+            {/* 左上：開放式無外框冠軍資訊（清晰標註 P 幾＋微光底飾）＋ 下方 runner-up 列（底部右下角固定操作列改採浮層，不擠壓左側空間） */}
+            <div className="pointer-events-none relative z-30 h-full overflow-y-auto p-3 sm:p-5">
+              <div className={`min-h-full flex flex-col justify-between gap-2.5 sm:gap-3 pr-1 ${manyPlayers || losers.length > 2 ? 'pb-20' : 'pb-20 sm:pb-1'}`}>
+                <div
+                  className={`${manyPlayers || teamOn ? '[@media(pointer:fine)_and_(min-height:840px)]:[zoom:1.12] ' : '[@media(pointer:fine)_and_(min-height:760px)]:[zoom:1.22] '}pointer-events-auto relative max-w-xl space-y-1.5 sm:space-y-2 pt-1 sm:pt-2 pl-1 transition-all duration-500 ${cutDone ? '' : 'delay-100'} ${uiShown ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-4'}`}
+                >
+                  {winSeries && (
+                    <div className="pointer-events-none absolute -left-2 top-0 select-none text-[132px] leading-none" style={{ opacity: 0.12 }} aria-hidden>
+                      {winSeries.icon}
+                    </div>
                   )}
-                </div>
-
-                <div className="relative text-5xl sm:text-6xl font-black italic tracking-tight uppercase leading-none text-white drop-shadow-[0_6px_18px_rgba(0,0,0,0.95)]">
-                  {teamOn ? tr('results.teamWin', { name: tr('team.name', { t: tm.letter }) }) : SHORT_NAMES[selection[winner]]}
-                </div>
-                <div className="relative h-1 w-20 rounded-full bg-yellow-300/90 shadow-[0_0_12px_#fde047]" />
-
-                <div className="relative flex flex-wrap items-center gap-2.5 text-sm sm:text-base font-bold text-white/90 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
-                  {teamOn ? (
-                    <>
-                      <span>{tr('results.teamKos')} <strong className="font-mono text-yellow-300">{teamKos}</strong></span>
-                      <span className="text-white/60">·</span>
-                      <span>{tr('results.totalDmg')} <strong className="font-mono text-cyan-300">{teamDmg}%</strong></span>
-                      <span className="text-white/60">·</span>
-                      <span>MVP <strong className="text-yellow-200">{mvp.toUpperCase()} {charDisplayName(selection[mvp])}</strong></span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="font-black text-yellow-200">{charDisplayName(selection[winner])}</span>
-                      <span className="text-white/60">·</span>
-                      <span>{tr('results.kosShort')} <strong className="font-mono text-yellow-300">{ui[winner].stats.kos}</strong></span>
-                      <span className="text-white/60">·</span>
-                      <span>{tr('results.totalDmg')} <strong className="font-mono text-cyan-300">{ui[winner].stats.damageDealt}%</strong></span>
-                    </>
-                  )}
-                </div>
-
-                {winQuote && (
-                  <div
-                    className="ui-pop relative w-max max-w-[calc(100vw-3rem)] overflow-hidden rounded-xl border bg-slate-950/75 pl-4 pr-4 py-2.5 text-sm sm:text-base font-extrabold italic text-white/95 shadow-xl backdrop-blur-md"
-                    style={{ borderColor: `${mvpColor}88`, boxShadow: `0 0 22px ${mvpColor}28, inset 0 0 14px ${mvpColor}18` }}
-                  >
-                    <div className="pointer-events-none absolute inset-y-1.5 left-1.5 w-1 rounded-full" style={{ backgroundColor: mvpColor, boxShadow: `0 0 8px ${mvpColor}` }} />
-                    <span className="mr-1 font-black not-italic" style={{ color: mvpColor }}>「</span>
-                    <span>{winQuote}</span>
-                    <span className="ml-1 font-black not-italic" style={{ color: mvpColor }}>」</span>
+                  <div className="relative flex flex-wrap items-center gap-3 text-xs font-black tracking-widest uppercase">
+                    <span className="text-yellow-300 drop-shadow">MATCH RESULTS // {teamOn ? 'TEAM VICTORY' : 'WINNER'}</span>
+                    <span className="text-white/30">·</span>
+                    <span className="text-xs font-bold normal-case tracking-normal text-white/80 drop-shadow">
+                      {tc(matchStage.theme.name)}
+                    </span>
                   </div>
-                )}
 
-                {teamOn && (
-                  <div className="relative flex flex-wrap gap-2 pt-1">
-                    {mates.map((id) => (
-                      <div key={id} className="flex items-center gap-2 rounded-xl border bg-black/65 pr-3 pl-1.5 py-1 shadow-xl" style={{ borderColor: `${tm.color}99` }}>
-                        <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-white/20 bg-black"><ClappingPodium3D id={id} charId={selection[id]} /></div>
-                        <div className="leading-tight">
-                          <div className="flex items-center gap-1.5 text-sm font-black text-white">
-                            <span className="rounded px-1.5 py-px text-[10px] font-black text-black" style={{ backgroundColor: PLAYER_COLORS[id] }}>{id.toUpperCase()}</span>
-                            <span>{id === mvp && <Icon n="crown" className="text-yellow-300" />} {charDisplayName(selection[id])}</span>
+                  <div className="relative flex flex-wrap items-center gap-2">
+                    <span className="rounded-lg bg-yellow-300 px-2.5 py-0.5 text-sm font-black text-black shadow">
+                      {teamOn ? 'WIN' : '#1'}
+                    </span>
+                    {teamOn ? (
+                      <>
+                        <span className="rounded-lg px-2.5 py-0.5 text-xs font-black text-black shadow" style={{ backgroundColor: tm.color }}>
+                          {tr('team.name', { t: tm.letter })}
+                        </span>
+                        <span className="rounded-lg px-2.5 py-0.5 text-xs sm:text-sm font-black text-black shadow" style={{ backgroundColor: tm.color }}>
+                          MVP {mvp.toUpperCase()}
+                        </span>
+                        {gs.cpu[mvp] > 0 && (
+                          <span className="rounded-lg border border-white/25 bg-black/60 px-2 py-0.5 text-xs font-bold text-white/85">
+                            CPU Lv.{gs.cpu[mvp]}
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <span
+                          className="rounded-lg px-3 py-0.5 text-sm sm:text-base font-black text-black shadow"
+                          style={{ backgroundColor: PLAYER_COLORS[winner] }}
+                        >
+                          {winner.toUpperCase()}
+                        </span>
+                        {gs.cpu[winner] > 0 && (
+                          <span className="rounded-lg border border-white/25 bg-black/60 px-2.5 py-0.5 text-xs font-bold text-white/85">
+                            CPU Lv.{gs.cpu[winner]}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </div>
+
+                  <div className={`relative ${teamOn ? 'text-4xl sm:text-5xl' : 'text-4xl sm:text-6xl'} font-black italic tracking-tight uppercase leading-none text-white drop-shadow-[0_6px_18px_rgba(0,0,0,0.95)]`}>
+                    {teamOn ? tr('results.teamWin', { name: tr('team.name', { t: tm.letter }) }) : SHORT_NAMES[selection[winner]]}
+                  </div>
+                  <div className="relative h-1 w-20 rounded-full bg-yellow-300/90 shadow-[0_0_12px_#fde047]" />
+
+                  <div className="relative flex flex-wrap items-center gap-2.5 text-sm sm:text-base font-bold text-white/90 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
+                    {teamOn ? (
+                      <>
+                        <span>{tr('results.teamKos')} <strong className="font-mono text-yellow-300">{teamKos}</strong></span>
+                        <span className="text-white/60">·</span>
+                        <span>{tr('results.totalDmg')} <strong className="font-mono text-cyan-300">{teamDmg}%</strong></span>
+                        <span className="text-white/60">·</span>
+                        <span>MVP <strong className="text-yellow-200">{mvp.toUpperCase()} {charDisplayName(selection[mvp])}</strong></span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-black text-yellow-200">{charDisplayName(selection[winner])}</span>
+                        <span className="text-white/60">·</span>
+                        <span>{tr('results.kosShort')} <strong className="font-mono text-yellow-300">{ui[winner].stats.kos}</strong></span>
+                        <span className="text-white/60">·</span>
+                        <span>{tr('results.totalDmg')} <strong className="font-mono text-cyan-300">{ui[winner].stats.damageDealt}%</strong></span>
+                      </>
+                    )}
+                  </div>
+
+                  {winQuote && (
+                    <div
+                      className="ui-pop relative w-max max-w-[calc(100vw-3rem)] overflow-hidden rounded-xl border bg-slate-950/75 pl-4 pr-4 py-1.5 sm:py-2 text-xs sm:text-sm font-extrabold italic text-white/95 shadow-xl backdrop-blur-md"
+                      style={{ borderColor: `${mvpColor}88`, boxShadow: `0 0 22px ${mvpColor}28, inset 0 0 14px ${mvpColor}18` }}
+                    >
+                      <div className="pointer-events-none absolute inset-y-1.5 left-1.5 w-1 rounded-full" style={{ backgroundColor: mvpColor, boxShadow: `0 0 8px ${mvpColor}` }} />
+                      <span className="mr-1 font-black not-italic" style={{ color: mvpColor }}>「</span>
+                      <span>{winQuote}</span>
+                      <span className="ml-1 font-black not-italic" style={{ color: mvpColor }}>」</span>
+                    </div>
+                  )}
+
+                  {teamOn && (
+                    <div className="relative flex flex-wrap gap-2 pt-1">
+                      {mates.map((id) => (
+                        <div key={id} className="flex items-center gap-2 rounded-xl border bg-black/65 pr-3 pl-1.5 py-1 shadow-xl" style={{ borderColor: `${tm.color}99` }}>
+                          <div className="relative h-12 w-12 sm:h-14 sm:w-14 shrink-0 overflow-hidden rounded-lg border border-white/20 bg-black"><ClappingPodium3D id={id} charId={selection[id]} /></div>
+                          <div className="leading-tight">
+                            <div className="flex items-center gap-1.5 text-sm font-black text-white">
+                              <span className="rounded px-1.5 py-px text-[10px] font-black text-black" style={{ backgroundColor: tm.color }}>{id.toUpperCase()}</span>
+                              {id === mvp && (
+                                <span className="rounded border border-yellow-300/90 bg-yellow-300/15 px-1.5 py-px text-[10px] font-black tracking-wide text-yellow-300">
+                                  MVP
+                                </span>
+                              )}
+                              <span>{charDisplayName(selection[id])}</span>
+                            </div>
+                            <div className="text-[11px] font-bold text-white/75 font-mono">{tr('results.kosShort')} {ui[id].stats.kos} · {ui[id].stats.damageDealt}%</div>
                           </div>
-                          <div className="text-[11px] font-bold text-white/75 font-mono">{tr('results.kosShort')} {ui[id].stats.kos} · {ui[id].stats.damageDealt}%</div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
 
-              {/* 左下：第 2～N 名敗者卡片列（明確標註 #名次 與 P 幾＋深色玻璃卡片）＋ 右下：操作列 */}
-              <div className="flex flex-wrap items-end justify-between gap-4 pb-1">
-                <div className={`[@media(pointer:fine)]:[zoom:1.35] pointer-events-auto grid gap-3 transition-all duration-500 ${cutDone ? '' : 'delay-200'} ${uiShown ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'} ${rankedIds.length > 5 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2 sm:flex sm:flex-wrap'}`}>
+                {/* 左下：第 2～N 名敗者卡片列（明確標註 #名次 與 P 幾＋深色玻璃卡片） */}
+                <div className={`${manyPlayers || teamOn ? '[@media(pointer:fine)_and_(min-height:840px)]:[zoom:1.1] ' : '[@media(pointer:fine)_and_(min-height:760px)]:[zoom:1.2] '}pointer-events-auto grid transition-all duration-500 pt-3 pb-1 ${cutDone ? '' : 'delay-200'} ${uiShown ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'} ${manyPlayers ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2' : 'grid-cols-2 sm:flex sm:flex-wrap sm:max-w-[calc(100%-24rem)] gap-2.5'}`}>
                   {losers.map((id) => {
                     const rank = rankedIds.indexOf(id) + 1
                     const u = ui[id]
-                    const pCol = PLAYER_COLORS[id]
+                    const pCol = teamOn ? TEAM_META[(gs.teams[id] ?? 0) % TEAM_META.length].color : PLAYER_COLORS[id]
                     const cpuLv = gs.cpu[id]
+                    const compactLoser = manyPlayers || teamOn
                     return (
                       <div
                         key={id}
-                        className="relative flex items-center gap-3 rounded-2xl border bg-zinc-950/90 backdrop-blur-md pr-4 pl-2.5 py-2 min-w-[14rem] sm:min-w-[15.5rem]"
+                        className={`relative flex items-center gap-2.5 rounded-2xl border bg-zinc-950/90 backdrop-blur-md ${compactLoser ? 'min-w-0 pr-3 pl-2 py-1.5' : 'pr-3.5 pl-2 py-1.5 min-w-[12.5rem] sm:min-w-[13.5rem]'}`}
                         style={{ borderColor: `${pCol}88` }}
                       >
                         <div className="absolute -top-2.5 left-2 flex items-center gap-1">
@@ -4599,11 +5569,11 @@ export function HUD() {
                             {id.toUpperCase()}
                           </span>
                         </div>
-                        <div className="relative h-20 w-20 sm:h-22 sm:w-22 overflow-hidden rounded-lg border border-white/20 bg-black shrink-0 mt-1">
+                        <div className={`relative overflow-hidden rounded-lg border border-white/20 bg-black shrink-0 mt-1 ${compactLoser ? 'h-12 w-12 sm:h-14 sm:w-14' : 'h-16 w-16 sm:h-[4.5rem] sm:w-[4.5rem]'}`}>
                           <ClappingPodium3D id={id} charId={selection[id]} />
                         </div>
-                        <div className="text-sm leading-tight mt-1">
-                          <div className="font-black text-white">{charDisplayName(selection[id])}</div>
+                        <div className="text-sm leading-tight mt-1 min-w-0">
+                          <div className="font-black text-white truncate">{charDisplayName(selection[id])}</div>
                           <div className="text-xs font-bold text-white/75 font-mono mt-1">
                             {tr('results.kosShort')} {u.stats.kos} · {u.stats.damageDealt}%
                           </div>
@@ -4624,23 +5594,25 @@ export function HUD() {
                     )
                   })}
                 </div>
+              </div>
+            </div>
 
-                <div className={`[@media(pointer:fine)]:[zoom:1.35] pointer-events-auto flex flex-wrap gap-2.5 rounded-2xl border border-white/20 bg-black/85 p-2.5 transition-all duration-500 ${cutDone ? '' : 'delay-300'} ${uiShown ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
-                  <button
-                    type="button"
-                    onClick={podiumActions[0]}
-                    className={`arcade-btn-secondary px-5 py-2.5 text-base font-bold ${podiumFocusIdx === 0 ? 'ring-4 ring-yellow-300 scale-105' : 'opacity-95'}`}
-                  >
-                    {tr('results.detailBtn')}
-                  </button>
-                  <button onClick={podiumActions[1]} disabled={resultGuest} className={`disabled:opacity-40 arcade-btn-primary px-8 py-2.5 text-base font-black ${podiumFocusIdx === 1 ? 'ring-4 ring-white scale-105' : 'opacity-95'}`}>
-                    {tr('results.rematch')}
-                  </button>
-                  <button onClick={podiumActions[2]} disabled={resultGuest} className={`disabled:opacity-40 arcade-btn-ghost px-6 py-2.5 text-base font-bold ${podiumFocusIdx === 2 ? 'ring-4 ring-yellow-300 scale-105' : 'opacity-95'}`}>
-                    {tr('results.toMenu')}
-                  </button>
-                  {resultGuest && <span className="basis-full text-center text-sm font-semibold text-white/70">{tr('results.waitHost')}</span>}
-                </div>
+            <div className="pointer-events-none absolute bottom-3 right-3 sm:bottom-5 sm:right-5 z-40 flex justify-end">
+              <div className={`[@media(pointer:fine)_and_(min-height:780px)]:[zoom:1.12] flex flex-wrap justify-end gap-2.5 rounded-2xl border border-white/20 bg-black/85 p-2.5 transition-all duration-500 ${cutDone ? '' : 'delay-300'} ${uiShown ? 'pointer-events-auto opacity-100 translate-y-0' : 'pointer-events-none opacity-0 translate-y-4'}`}>
+                <button
+                  type="button"
+                  onClick={podiumActions[0]}
+                  className={`arcade-btn-secondary px-5 py-2.5 text-base font-bold ${podiumFocusIdx === 0 ? 'ring-4 ring-yellow-300 scale-105' : 'opacity-95'}`}
+                >
+                  {tr('results.detailBtn')}
+                </button>
+                <button onClick={podiumActions[1]} disabled={resultGuest} className={`disabled:opacity-40 arcade-btn-primary px-8 py-2.5 text-base font-black ${podiumFocusIdx === 1 ? 'ring-4 ring-white scale-105' : 'opacity-95'}`}>
+                  {tr('results.rematch')}
+                </button>
+                <button onClick={podiumActions[2]} disabled={resultGuest} className={`disabled:opacity-40 arcade-btn-ghost px-6 py-2.5 text-base font-bold ${podiumFocusIdx === 2 ? 'ring-4 ring-yellow-300 scale-105' : 'opacity-95'}`}>
+                  {tr('results.toMenu')}
+                </button>
+                {resultGuest && <span className="basis-full text-center text-sm font-semibold text-white/70">{tr('results.waitHost')}</span>}
               </div>
             </div>
           </div>

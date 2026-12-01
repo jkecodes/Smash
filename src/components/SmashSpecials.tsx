@@ -3,6 +3,7 @@ import { useT } from '../game/i18n'
 import { punct, tc } from '../game/content'
 import { getKeyBinds, keyLabel, padButtonLabel, type KeyAction } from '../game/input'
 import { getSkill } from '../game/skills'
+import { ELEMENT_INFO, resolveSkillElement } from '../game/elements'
 import type { CharacterDef, SkillDef } from '../game/types'
 
 /**
@@ -47,7 +48,14 @@ export function extractSkillTags(sk: SkillDef, slotKey?: string): SkillTag[] {
   const tags: SkillTag[] = []
   const push = (label: string, color: string) => {
     const text = tc(label)
-    if (tags.length < 4 && !tags.some((t) => t.label === text)) tags.push({ label: text, color })
+    if (tags.length < 5 && !tags.some((t) => t.label === text)) tags.push({ label: text, color })
+  }
+  const el = resolveSkillElement(sk)
+  if (el) {
+    const ei = ELEMENT_INFO[el]
+    push(`${ei.icon} ${ei.label}元素`, ei.color)
+  } else {
+    push('⚔️ 物理', '#94a3b8')
   }
   if (sk.requiresUlt) push('最終奧義', '#c084fc')
   if (slotKey?.endsWith(':up')) push('↑ 回場技', '#fb923c')
@@ -104,6 +112,11 @@ export function describeSkill(sk: SkillDef, slotKey?: string): string {
   if (slotKey?.endsWith(':up')) how.push('被打出場外時按下即可往高空搶救回場')
   if (sk.applyStatus && !kw.some((t) => /凍結|感電|燃燒|劇毒/.test(t))) {
     how.push(tc('命中目標將附帶{s}', { s: tc(STATUS_TEXT[sk.applyStatus.kind] ?? '異常狀態') }))
+  }
+  const el = resolveSkillElement(sk)
+  if (el && !kw.some((t) => /雷電|冰屬性|火屬性|劇毒/.test(t))) {
+    const ei = ELEMENT_INFO[el]
+    how.push(tc(`命中附著【${ei.label}】元素，可與他元素觸發反應`))
   }
   if (sk.pinMs) how.push('命中後可短暫將對手定在原地')
   if (sk.heavyMs) how.push('被打中的對手重力倍增、在場外會急速下墜')

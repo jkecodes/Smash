@@ -29,7 +29,11 @@ export type CharacterId =
   | 'hakuri' | 'desscaras' | 'umi' | 'miramira' | 'sukuna' | 'bakugo' | 'hibari' | 'rintaro' | 'hajime' | 'doh'
   | 'josuke' | 'angelo' | 'samura' | 'sojo' | 'duo' | 'raloud'
   | 'chatgpt' | 'claude' | 'gemini' | 'grok' | 'pig' | 'temari' | 'raiden' | 'acheron' | 'miku' | 'teto' | 'chess' | 'xiangqi' | 'mahjong' | 'chisato' | 'takina' | 'bocchi' | 'nijika' | 'ryo' | 'kita' | 'kikuri' | 'miyo' | 'kiyoka' | 'maomao' | 'jinshi' | 'rayman' | 'minion' | 'tomori' | 'anon' | 'rana' | 'soyo' | 'taki' | 'uika' | 'mutsumi' | 'umiri' | 'nyamu' | 'sakiko' | 'wheelchair' | 'segway' | 'dad' | 'shopper' | 'neon' | 'syuen' | 'klee' | 'zhongli' | 'taiki' | 'chinatsu' | 'hina' | 'march7th'
-  | 'siren' | 'guardian' | 'hkKnight' | 'hornet' | 'penitent' | 'joseph' | 'spongebob' | 'patrick' | 'jake' | 'tedlutz' | 'stsFool' | 'stsRegent' | 'stsDefect' | 'stsNecro' | 'donquixote' | 'glimmer'
+  | 'siren' | 'guardian' | 'hkKnight' | 'hornet' | 'penitent' | 'joseph' | 'spongebob' | 'patrick' | 'jake' | 'tedlutz' | 'stsFool' | 'stsRegent' | 'stsDefect' | 'stsNecro' | 'donquixote' | 'glimmer' | 'genichiro' | 'isshin'
+  | 'molly' | 'sean' | 'duncan' | 'nathaniel' | 'endor'
+  | 'sbOdyssey' | 'sbX3' | 'sbBastion' | 'sbAries'
+  | 'vector'
+  | 'raidriar' | 'siris'
 export type FsmState =
   | 'IDLE' | 'RUN' | 'JUMP'
   | 'ATTACK_STARTUP' | 'ATTACK_ACTIVE' | 'ATTACK_RECOVERY'
@@ -118,14 +122,35 @@ export interface SkillDef {
   chain?: string
   /** 需要先打破大招球取得大招資格（施放時消耗） */
   requiresUlt?: boolean
-  /** 大招類型：'catch' = 先突進/出手抓到對象後再對被捕獲者輸出連段大招；'barrage' = 直接在場上施放彈幕/範圍奧義 */
-  ultStyle?: 'catch' | 'barrage'
+  /** 大招類型：'catch' = 先突進/出手抓到對象後再對被捕獲者輸出連段大招；'barrage' = 直接在場上施放彈幕/範圍奧義；'charge' = 向前衝刺長距離並轟飛沿路撞到的所有對手 */
+  ultStyle?: 'catch' | 'barrage' | 'charge'
   /** 命中必定附帶的異常狀態（例如冰鯊的結凍） */
   applyStatus?: { kind: StatusKind; ms: number }
+  /** 這一招的元素屬性（未填時依招式名稱／異常狀態推斷；null 代表純物理無元素） */
+  element?: Element | null
   /** 命中後把對手「縫在原地」這麼久（毫秒）：無法移動，可狂按按鍵縮短 */
   pinMs?: number
   /** true：這招的投射物自己處理方向，不套用通用的 360°／180° 瞄準 */
   noAim?: boolean
+  /** 大招攻擊判定：無視並貫穿／粉碎一般防禦護盾 */
+  bypassShield?: boolean
+  /** 指令投／必殺抓投：無視護盾與當身反擊、不可互抵，並以固定演出鎖定目標後拋飛 */
+  isCommandGrab?: boolean
+  commandGrab?: { frames: number; holdX: number; holdY: number }
+  /** 是否參與地面近戰武器互抵（預設 true；遠程或部分超越斬擊可設為 false） */
+  canClank?: boolean
+  /** 弱攻擊命中或打盾後可取消銜接下一段連段 */
+  allowHitCancel?: boolean
+  /** 空中落地硬直覆寫（毫秒） */
+  landingLagMs?: number
+  /** 空中攻擊進入自動取消（Auto-Cancel）視窗的時間門檻（毫秒） */
+  autoCancelAfterMs?: number
+  /** 標記為低擊飛高角度連段起手技 */
+  comboStarter?: boolean
+  /** 連段起手技保證最低受擊硬直（毫秒，確保低 % +8 幀起跳優勢） */
+  minHitstunMs?: number
+  /** 埋地 / 麻痺 / 睡眠控制效果（依目標百分比縮放持續幀數，支援連打掙脫與受擊打破） */
+  crowdControl?: { type: 'BURY' | 'STUN_PARALYZE' | 'SLEEP'; baseFrames?: number }
   /** 命中後對手的重力變成 3 倍這麼久（毫秒）：被打出場外後會快速下墜 */
   heavyMs?: number
   hooks?: SkillHooks
@@ -177,6 +202,8 @@ export interface ActiveSkill extends HitSource {
 
 export interface FighterStats {
   kos: number
+  /** 被擊墜次數（含自爆） */
+  falls?: number
   /** 擊墜過的對手角色（依序，結算畫面用人頭圖示顯示） */
   koList?: CharacterId[]
   damageDealt: number
@@ -186,6 +213,7 @@ export interface FighterStats {
 }
 
 export type StatusKind = 'freeze' | 'burn' | 'shock' | 'poison'
+export type Element = 'wind' | 'water' | 'thunder' | 'light' | 'dark' | 'fire' | 'earth'
 
 export interface FighterState {
   id: FighterId
@@ -194,6 +222,11 @@ export interface FighterState {
   statusKind?: StatusKind | null
   statusMs?: number
   statusBy?: FighterId | null
+  /** 7 元素附著系統（風 / 水 / 雷 / 光 / 暗 / 炎 / 地）與反應冷卻 */
+  elementAura?: Element | null
+  elementAuraMs?: number
+  elementAuraMaxMs?: number
+  elementReactCdMs?: number
   /** 復活暫時懸浮小平台剩餘時間 */
   revivalMs?: number
   /** 房客端用：房主同步過來的蓄力進度（0~100），-1＝沒在蓄力（房主／單機不使用，直接看 skill） */
@@ -202,6 +235,12 @@ export interface FighterState {
   forceLedge?: { x: number; side: number }
   /** 投射物反射護盾剩餘時間（ms） */
   reflectMs?: number
+  /** 能量吸收力場剩餘時間（ms，僅吸收能量型投射物並回復 %） */
+  absorbMs?: number
+  /** 集氣保留進度（0.0 ~ 1.0，按下防禦/跳躍取消蓄力後保存） */
+  storedCharge?: number
+  /** 埋地 / 麻痺 / 睡眠控制狀態（用於 3D 視覺與掙脫渲染） */
+  ccStatus?: 'BURY' | 'STUN_PARALYZE' | 'SLEEP' | null
   damage: number
   stocks: number
   energy: number
@@ -244,9 +283,17 @@ export interface FighterState {
   ledgeSide: -1 | 1 | 0
   ledgeMs: number
   ledgeCd: number
+  techState?: 'NONE' | 'TECH_IN_PLACE' | 'TECH_ROLL_LEFT' | 'TECH_ROLL_RIGHT' | 'MISSED_TECH_BOUNCE' | 'PRONE_IDLE' | 'JAB_LOCKED' | 'FLOOR_GETUP_NORMAL' | 'FLOOR_GETUP_ROLL' | 'FLOOR_GETUP_ATTACK'
+  ledgeGetupState?: 'NONE' | 'LEDGE_HANG' | 'LEDGE_NORMAL_GETUP' | 'LEDGE_ROLL_GETUP' | 'LEDGE_JUMP_GETUP' | 'LEDGE_ATTACK_GETUP'
+  footstoolStunMs?: number
+  jadeShieldHp?: number
+  jadeShieldMaxHp?: number
+  jadeShieldMs?: number
+  jadeShieldMaxMs?: number
   comboCount: number
   comboTimerMs: number
   lastHitBy?: FighterId | null
+  lastHitAtMs?: number
   jumpBufferMs?: number
   coyoteMs?: number
   stats: FighterStats
@@ -290,8 +337,8 @@ export interface SkillContext {
   strike(override?: Partial<HitboxDef>): void
   /** 清除本招已命中名單，讓多段招式能對同一人再次命中 */
   resetHits(): void
-  /** 主動觸發大招特寫橫幅＋全場定格演出（catch 型大招在實際抓到人後才呼叫） */
-  triggerUltCutin(caughtCount?: number): void
+  /** 主動觸發大招特寫橫幅＋全場定格演出（catch 型大招在實際抓到人後才呼叫，可傳入被捕獲目標列表供獨立大招場景隔離） */
+  triggerUltCutin(caughtCount?: number, victimIds?: FighterId[]): void
   /** 將被大招捕獲的對手固定懸浮在指定位置（歸零速度與重力）並延長硬直 */
   holdTarget(target: FighterState, pos: Vec3, hitstunMs?: number): void
   /** 直接對指定對手結算大招傷害與擊飛（不經過空間判定盒，只打被捕獲對象） */
@@ -358,6 +405,10 @@ export interface Projectile {
   canBeDestroyed?: boolean
   /** 超越判定（如終結技雷射／特殊能量體），跳過近戰相殺 */
   isTranscendent?: boolean
+  /** 能量型投射物（光束/火球/電擊等，可被能量吸收力場吸收回血；實體箭矢/炸彈則為 false） */
+  isEnergyProjectile?: boolean
+  /** 是否可被反射盾反彈（大招投射物預設 false） */
+  canBeReflected?: boolean
 }
 export interface Zone {
   id: number
@@ -384,6 +435,10 @@ export interface UiFighter {
   charge: number
   ultReady: boolean
   combo: number
+  comboDamage?: number
+  comboTrue?: boolean
+  jadeShield?: { hp: number; maxHp: number; ms: number; maxMs: number } | null
+  elementAura?: { kind: Element; ms: number; maxMs: number } | null
   stats: FighterStats
   slots: { slot: SkillSlot; name: string; cd: number; cost: number; locked: boolean }[]
 }
@@ -415,8 +470,11 @@ export interface Summon {
   style?: ClassmateStyle
   label?: string
   grounded?: boolean
+  airJumps?: number
+  jumpCdMs?: number
   pos: Vec3
   vel: Vec3
+  dir?: number
   color: string
   radius: number
   ttlMs: number

@@ -12,25 +12,27 @@ export interface UltTheme {
   size: number
   speed: number
   rings?: boolean
+  /** 背景構圖：rays 放射光線（預設）／beams 舞台光柱／tunnel 向鏡頭衝來的光環隧道／slashes 交錯斬線 */
+  layout?: 'rays' | 'beams' | 'tunnel' | 'slashes'
 }
 
 export const THEMES: Record<string, UltTheme> = {
   void: { sky: '#04000f', count: 150, shape: 'sphere', motion: 'orbit', palette: ['#ffffff', '#c4b5fd', '#a78bfa'], size: 0.16, speed: 0.35, rings: true },
-  storm: { sky: '#031026', count: 26, shape: 'streak', motion: 'flash', palette: ['#e0f2fe', '#7dd3fc', '#facc15'], size: 0.18, speed: 1, rings: true },
+  storm: { sky: '#031026', count: 26, shape: 'streak', motion: 'flash', palette: ['#e0f2fe', '#7dd3fc', '#facc15'], size: 0.18, speed: 1, rings: true, layout: 'slashes' },
   inferno: { sky: '#2a0600', count: 130, shape: 'sphere', motion: 'rise', palette: ['#fb923c', '#f97316', '#fde047', '#ef4444'], size: 0.2, speed: 5 },
   galaxy: { sky: '#080428', count: 150, shape: 'sphere', motion: 'orbit', palette: ['#ffffff', '#fde68a', '#93c5fd', '#f0abfc'], size: 0.14, speed: 0.22, rings: true },
-  comet: { sky: '#070a2e', count: 36, shape: 'streak', motion: 'fly', palette: ['#ffffff', '#fde68a', '#93c5fd'], size: 0.14, speed: 22 },
+  comet: { sky: '#070a2e', count: 36, shape: 'streak', motion: 'fly', palette: ['#ffffff', '#fde68a', '#93c5fd'], size: 0.14, speed: 22, layout: 'tunnel' },
   ice: { sky: '#052338', count: 150, shape: 'sphere', motion: 'fall', palette: ['#ffffff', '#bae6fd', '#e0f2fe'], size: 0.17, speed: 3.2 },
-  arcade: { sky: '#02041c', count: 80, shape: 'box', motion: 'fall', palette: ['#22d3ee', '#facc15', '#a855f7', '#4ade80', '#f43f5e', '#fb923c'], size: 0.55, speed: 6 },
-  stage: { sky: '#2b0a26', count: 150, shape: 'card', motion: 'fall', palette: ['#f472b6', '#fde047', '#67e8f9', '#a78bfa', '#ffffff'], size: 0.22, speed: 3.6 },
+  arcade: { sky: '#02041c', count: 80, shape: 'box', motion: 'fall', palette: ['#22d3ee', '#facc15', '#a855f7', '#4ade80', '#f43f5e', '#fb923c'], size: 0.55, speed: 6, layout: 'tunnel' },
+  stage: { sky: '#2b0a26', count: 150, shape: 'card', motion: 'fall', palette: ['#f472b6', '#fde047', '#67e8f9', '#a78bfa', '#ffffff'], size: 0.22, speed: 3.6, layout: 'beams' },
   forest: { sky: '#03200f', count: 90, shape: 'leaf', motion: 'drift', palette: ['#4ade80', '#86efac', '#bbf7d0', '#fde047'], size: 0.3, speed: 2.2 },
   blackhole: { sky: '#000000', count: 120, shape: 'sphere', motion: 'orbit', palette: ['#ffffff', '#ef4444', '#7f1d1d', '#e5e7eb'], size: 0.16, speed: 0.5, rings: true },
-  violet: { sky: '#0a0720', count: 28, shape: 'streak', motion: 'flash', palette: ['#c4b5fd', '#818cf8', '#ffffff'], size: 0.14, speed: 1.2, rings: true },
-  ink: { sky: '#070707', count: 30, shape: 'streak', motion: 'flash', palette: ['#ef4444', '#ffffff', '#fca5a5'], size: 0.12, speed: 1.4, rings: true },
+  violet: { sky: '#0a0720', count: 28, shape: 'streak', motion: 'flash', palette: ['#c4b5fd', '#818cf8', '#ffffff'], size: 0.14, speed: 1.2, rings: true, layout: 'slashes' },
+  ink: { sky: '#070707', count: 30, shape: 'streak', motion: 'flash', palette: ['#ef4444', '#ffffff', '#fca5a5'], size: 0.12, speed: 1.4, rings: true, layout: 'slashes' },
   gold: { sky: '#2a1c00', count: 120, shape: 'sphere', motion: 'rise', palette: ['#fde047', '#fbbf24', '#ffffff'], size: 0.17, speed: 4, rings: true },
   ocean: { sky: '#021a30', count: 110, shape: 'sphere', motion: 'rise', palette: ['#7dd3fc', '#38bdf8', '#e0f2fe'], size: 0.2, speed: 2.6 },
-  cards: { sky: '#12041f', count: 40, shape: 'card', motion: 'fly', palette: ['#ffffff', '#c084fc', '#facc15'], size: 0.5, speed: 8 },
-  blocks: { sky: '#0a1a08', count: 70, shape: 'box', motion: 'fall', palette: ['#84cc16', '#a16207', '#65a30d', '#78716c', '#38bdf8'], size: 0.6, speed: 5 },
+  cards: { sky: '#12041f', count: 40, shape: 'card', motion: 'fly', palette: ['#ffffff', '#c084fc', '#facc15'], size: 0.5, speed: 8, layout: 'tunnel' },
+  blocks: { sky: '#0a1a08', count: 70, shape: 'box', motion: 'fall', palette: ['#84cc16', '#a16207', '#65a30d', '#78716c', '#38bdf8'], size: 0.6, speed: 5, layout: 'tunnel' },
 }
 
 const OF: Record<string, string> = {}
@@ -80,6 +82,11 @@ export function finishUltSceneSmooth(fadeMs = 450) {
   }
 }
 export function clearUltScene() { ultScene = null }
+export function shiftUltSceneTime(deltaMs: number) {
+  if (!ultScene || deltaMs <= 0) return
+  ultScene.startedAt += deltaMs
+  if (ultScene.exitingAt !== undefined) ultScene.exitingAt += deltaMs
+}
 
 /**
  * 大招運鏡的距離（鏡頭離施放者的 z）：依角色演出規模決定。

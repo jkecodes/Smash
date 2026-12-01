@@ -84,19 +84,21 @@ reg({
 })
 reg({
   id: 'knight.judgment', name: '聖光審判', energyCost: 0, requiresUlt: true, ultStyle: 'catch',
-  startupMs: 180, activeMs: 1300, recoveryMs: 380,
-  hitbox: { offset: [0, 0.2, 1.1], radius: 2.6, manual: true }, damage: 6,
-  knockback: { dir: [0, 0.2, 0.15], base: 2.0, scaling: 0.3, hitstunMs: 580 },
+  startupMs: 160, activeMs: 1850, recoveryMs: 380,
+  hitbox: { offset: [0, 0.2, 1.1], radius: 3.1, manual: true }, damage: 8,
+  knockback: { dir: [0, 0.2, 0.15], base: 2.0, scaling: 0.3, hitstunMs: 650 },
   hooks: {
     onStart(c) {
+      const e = c.nearestEnemy()
+      if (e) c.caster.facing = [e.pos[0] >= c.caster.pos[0] ? 1 : -1, 0]
       c.setGravityScale(0.16)
       c.setVelocity(0, 1.8, 0)
       c.scratch.caught = [] as FighterId[]
       c.scratch.stage = 'catch'
     },
     onActive(c) {
-      c.setLocalVelocity(0, 0.6, 20)
-      slash(c, '#ffe48a', { r: 2.6, tilt: 0.35, ttl: 260 })
+      c.setLocalVelocity(0, 0.6, 26)
+      slash(c, '#ffe48a', { r: 3.0, tilt: 0.35, ttl: 260 })
     },
     onHit(c, tgt) {
       if (c.scratch.stage !== 'catch') return
@@ -115,10 +117,10 @@ reg({
 
       const caughtIds = (c.scratch.caught ?? []) as FighterId[]
       if (c.scratch.stage === 'catch') {
-        if (c.phaseMs < 260) {
-          c.setLocalVelocity(0, 0.2, 20)
+        if (c.phaseMs < 320) {
+          c.setLocalVelocity(0, 0.2, 26)
           trail(c, 34, '#ffe48a', 230)
-          c.strike({ offset: [0, 0.2, 1.0], radius: 2.6 })
+          c.strike({ offset: [0, 0.2, 1.1], radius: 3.1 })
           const living = c.enemies()
           caughtIds.forEach((id, idx) => {
             const t = living.find((e) => e.id === id)
@@ -147,7 +149,7 @@ reg({
         caughtTargets.forEach((t, idx) => {
           c.holdTarget(t, [ax + (idx - (caughtTargets.length - 1) / 2) * 1.0, ay, 0], 520)
         })
-        c.triggerUltCutin(caughtTargets.length)
+        c.triggerUltCutin(caughtTargets.length, caughtTargets.map((t) => t.id))
         return
       }
 

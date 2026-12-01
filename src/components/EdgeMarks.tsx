@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useGameStore } from '../game/store'
 import { ALL_FIGHTER_IDS, PLAYER_COLORS, type FighterId } from '../game/types'
+import { isolatedStageManager } from '../game/ai/IsolatedCinematicStageManager'
 import { CharacterPortrait } from './CharacterPortrait'
 
 /**
@@ -17,6 +18,7 @@ export function EdgeMarksProbe() {
   const { camera } = useThree()
   useFrame(() => {
     edgeMarks.length = 0
+    if (isolatedStageManager.isActive) return
     const st = useGameStore.getState()
     for (const id of ALL_FIGHTER_IDS.slice(0, st.playerCount)) {
       const f = st.fighters[id]
@@ -45,6 +47,7 @@ export function EdgeMarksOverlay() {
     raf.current = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf.current)
   }, [])
+  if (isolatedStageManager.isActive) return null
   return (
     <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
       {edgeMarks.map((m) => {

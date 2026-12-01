@@ -127,7 +127,7 @@ hakuri.side.酌搖 ||| 酌揺・宴（突進） ||| Kumeyuri: Banquet (Dash)
 hakuri.s2.酌搖 ||| 酌揺・遊（周囲） ||| Kumeyuri: Play (Burst)
 
 # ---- 角色技能名稱（完整補齊）----
-串流回答（9連高速追蹤 Token 彈幕） ||| ストリーム回答（9連追尾トークン弾幕） ||| Streaming Reply (9-Hit Homing Token Volley)
+串流回答（9連高速 Token 彈幕） ||| ストリーム回答（9連高速トークン弾幕） ||| Streaming Reply (9-Hit Token Volley)
 Deep Research（高速突進＋三連搜尋彈） ||| Deep Research（高速突進＋3連検索弾） ||| Deep Research (High-Speed Dash + Triple Search)
 重新生成（回血22%・淨化・無敵震波） ||| 再生成（HP22%回復・浄化・無敵衝撃波） ||| Regenerate (22% Heal・Cleanse・Invincible Wave)
 「深思」超貫穿光束（14m 瞬發雷射＋爆裂） ||| 「熟考」超貫通ビーム（14m瞬間レーザー＋爆裂） ||| Deep Think Piercing Beam (14m Instant Laser + Blast)
@@ -147,6 +147,7 @@ Starlight 應援星彈 ||| Starlight 応援スター弾 ||| Starlight Cheer Star
 初星學園 LIVE「Fighting My Way」！ ||| 初星学園LIVE「Fighting My Way」！ ||| Hatsuboshi Academy LIVE "Fighting My Way"!
 愛心草莓蛋糕彈 ||| ハートの苺ケーキ弾 ||| Heart Strawberry Cake Shot
 暖心治癒花香結界 ||| 心温まる癒やしの花香結界 ||| Healing Floral Aroma Barrier
+呼叫桔梗閨蜜助陣（保科昴／柚原圓／澤渡亞由美／源千紗／淺倉鈴香） ||| 桔梗の親友を呼ぶ（保科昴／柚原まどか／沢渡あゆみ／源ちさ／浅倉すずか） ||| Summon Kikyo Bestie (Subaru / Madoka / Ayumi / Chisa / Suzuka)
 「薰香花朵凛然綻放」千朵櫻雨！ ||| 「薫る花は凛と咲く」千本の桜雨！ ||| "The Fragrant Flower Blooms" Thousand Cherry Rain!
 呼喚派蒙！「最好的夥伴」星輝援護 ||| パイモン召喚！「最高の仲間」星輝援護 ||| Summon Paimon! "Best Companion" Star Assist
 強化特殊技：飛雪 ||| 強化特殊スキル：飛雪 ||| EX Special: Flying Snow
@@ -293,6 +294,7 @@ HIBARI 雲雀 ||| 雲雀（ヒバリ） ||| HIBARI
 RINTARO 紬凜太郎 ||| 紬 凛太郎（リンタロウ） ||| RINTARO
 千鳥威壓・重磅蛋糕盒全壘打 ||| 千鳥の威圧・ケーキ箱ホームラン ||| Chidori Glare: Cake Box Homerun
 特製草莓鮮奶油蛋糕・暖心出爐 ||| 特製いちごショートケーキ ||| Special Strawberry Shortcake
+呼叫千鳥死黨助陣（夏澤朔／宇佐美翔平／依田絢斗） ||| 千鳥の親友を呼ぶ（夏沢朔／宇佐美翔平／依田絢斗） ||| Summon Chidori Buddy (Saku / Shohei / Ayato)
 「千鳥四天王總進擊・死黨全員助陣！」 ||| 「千鳥四人組・全員助太刀！」 ||| "Chidori Quartet All-Out Assist!"
 HAJIME 久我山元 ||| 久我山 元（ハジメ） ||| HAJIME
 DOH 多夫 ||| ドー（DOH） ||| DOH
@@ -455,4 +457,52 @@ E.G.O「La Sangre de Sancho（桑丘之血）」！ ||| E.G.O「La Sangre de San
 GLIMMER 微光 ||| グリマー ||| GLIMMER
 投擲火柴（燃燒飛矢） ||| マッチ投げ（炎の矢） ||| Matchstick Throw (Burning Arrow)
 「破曉微光・深井烈焰大爆發」！ ||| 「暁の微光・深井戸大炎上」！ ||| "Dawn's Glimmer: Deep-Well Inferno!"
+GENICHIRO 葦名弦一郎 ||| 葦名弦一郎 ||| GENICHIRO ASHINA
+大弓・巴雷速射 ||| 大弓・巴雷連射 ||| Greatbow: Tomoe Lightning Volley
+巴流・櫻舞雷斬 ||| 巴流・桜舞雷斬 ||| Way of Tomoe: Sakura Dance
+「巴之雷・天雷貫穿」！ ||| 「巴の雷・天雷貫通」！ ||| "Lightning of Tomoe!"
+ISSHIN 葦名一心 ||| 葦名一心 ||| ISSHIN ASHINA
+劍聖・火繩銃四連射 ||| 剣聖・火縄銃四連射 ||| Sword Saint: Flintlock Volley
+秘傳・龍閃 ||| 秘伝・龍閃 ||| Combat Art: Dragon Flash
+「秘傳・一心（無雙雷劍連斬）」！ ||| 「秘伝・一心（無双雷剣連斬）」！ ||| "Secret Art: One Mind!"
+MOLLY 莫莉 ||| モリー ||| MOLLY
+水符石連彈 ||| 水ルーン連弾 ||| Water Runestone Volley
+浪濤護盾・極冰漩渦 ||| 浪濤の盾・極氷渦 ||| Tidal Shield: Cryo Vortex
+「界限突破・水（冰海星河連消）」！ ||| 「限界突破・水（氷海星河連鎖）」！ ||| "Limit Break: Water — Frost Cascade!"
+SEAN 肖恩 ||| ショーン ||| SEAN
+火符石烈焰斬波 ||| 火ルーン烈火斬波 ||| Fire Runestone Slash
+焚天火環・赤焰爆發 ||| 焚天火環・赤焔爆発 ||| Blazing Ring: Crimson Burst
+「界限突破・火（龍焰焚天連斬）」！ ||| 「限界突破・火（竜炎焚天連斬）」！ ||| "Limit Break: Fire — Dragon Inferno!"
+DUNCAN 鄧肯 ||| ダンカン ||| DUNCAN
+木符石飛葉旋斧 ||| 木ルーン飛葉旋斧 ||| Earth Runestone Spin-Axe
+森羅萬象・巨斧迴旋斬 ||| 森羅万象・巨斧旋回斬 ||| Verdant Cleave: Cyclone Axe
+「界限突破・木（大地王者天崩裂）」！ ||| 「限界突破・木（大地王者天崩裂）」！ ||| "Limit Break: Earth — Terra Cataclysm!"
+NATHANIEL 奈寶尼 ||| ナサニエル ||| NATHANIEL
+光符石聖輝箭 ||| 光ルーン聖輝矢 ||| Light Runestone Arrows
+輝耀聖印・極光折射 ||| 輝耀聖印・極光屈折 ||| Radiant Seal: Aurora Prism
+「界限突破・光（聖言天譴光瀑）」！ ||| 「限界突破・光（聖言天罰光瀑）」！ ||| "Limit Break: Light — Celestial Judgement!"
+ENDOR 安多 ||| アンド ||| ENDOR
+暗符石幽冥彈 ||| 闇ルーン幽冥弾 ||| Dark Runestone Orbs
+深淵符文・暗黑連斬 ||| 深淵ルーン・暗黒連斬 ||| Abyssal Rune: Shadow Flurry
+「界限突破・暗（幽冥符石萬象滅）」！ ||| 「限界突破・暗（幽冥ルーン万象滅）」！ ||| "Limit Break: Dark — Umbral Oblivion!"
+ODYSSEY 奧德賽 ||| オデッセイ ||| ODYSSEY
+巨型主砲脈衝 ||| 巨大主砲パルス ||| Mega Pulse Cannon
+過載巨砲・雙重脈衝 ||| 過負荷巨砲・二重パルス ||| Overcharged Dual Pulse
+「Tier 7 奧德賽・毀滅級星艦主砲」！ ||| 「Tier 7 オデッセイ・殲滅級主砲」！ ||| "Tier 7 Odyssey: Annihilator Cannon!"
+SHADOW X-3 暗影 X-3 ||| シャドウ X-3 ||| SHADOW X-3
+高速狙擊脈衝 ||| 高速スナイプパルス ||| Hyper Sniper Pulse
+暗影狙殺・貫穿雷射 ||| シャドウ狙撃・貫通レーザー ||| Shadow Snipe: Rail Beam
+「Tier 7 暗影 X-3・超光速狙殺彈幕」！ ||| 「Tier 7 シャドウ X-3・超光速狙撃弾幕」！ ||| "Tier 7 Shadow X-3: Hyper-Velocity Barrage!"
+BASTION 堡壘 ||| バスティオン ||| BASTION
+六管機砲連射（Bullet Hose） ||| 六連装機銃連射（Bullet Hose） ||| Six-Barrel Bullet Hose
+六連收斂火網・全彈壓制 ||| 六連収束弾幕・全弾制圧 ||| Convergent Six-Stream Suppression
+「Tier 7 堡壘・無盡六管毀滅火網」！ ||| 「Tier 7 バスティオン・無限六連弾幕」！ ||| "Tier 7 Bastion: Endless Bullet Hose!"
+ARIES 牡羊座 ||| アリエス ||| ARIES
+牡羊座重型脈衝砲 ||| アリエス重パルス砲 ||| Aries Heavy Siege Pulse
+星艦重砲・爆裂齊射 ||| 重艦砲・爆裂一斉射 ||| Battleship Heavy Salvo
+「Tier 7 牡羊座・超新星護盾殲滅砲」！ ||| 「Tier 7 アリエス・超新星シールド砲」！ ||| "Tier 7 Aries: Supernova Shield Salvo!"
+VECTOR 維克特 ||| ベクター ||| VECTOR
+食人魚發射槍（Piranha Gun） ||| ピラニア銃（Piranha Gun） ||| Piranha Gun
+縮小光線槍（Shrink Ray） ||| 縮小光線銃（Shrink Ray） ||| Shrink Ray
+「偷走月球・方向與大小終極砲（OH YEAH!）」！ ||| 「月盗奪・方向と大きさ究極砲（OH YEAH!）」！ ||| "Moon Heist: Direction & Magnitude Cannon!"
 `

@@ -53,9 +53,7 @@ function stepBumper(g: StageGimmickDef) {
     if (Math.hypot(dx, dy) > g.radius + 0.58) continue
     const rb = runtime.bodies[id]
     if (!rb) continue
-    const v = rb.linvel()
-    const vx = g.mode === 'radial' ? Math.sign(dx || 1) * g.power * 0.72 : v.x * 1.08
-    rb.setLinvel({ x: vx, y: g.power, z: 0 }, true)
+    rb.setLinvel({ x: 0, y: g.power, z: 0 }, true)
     // 踩中彈跳墊：完整重置二段跳、空中閃避與上B回場資源，並給短暫無敵防追打
     f.jumpsLeft = Math.max(2, f.jumpsLeft)
     f.airDodgeUsed = false

@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { useGameStore } from '../game/store'
 import { spirit } from '../game/tortleBridge'
 import type { CharacterId, FighterId } from '../game/types'
 
@@ -76,6 +77,10 @@ function Legs3D({
  */
 export function CustomAvatar({ charId, id, hideProps, animA, animB, legL, legR }: CustomAvatarProps) {
   const orbitRef = useRef<THREE.Group>(null)
+  const orbitBooRef = useRef<THREE.Group>(null)
+  const grabbedBooRef = useRef<THREE.Group>(null)
+  const grabbedBooFlameRef = useRef<THREE.Mesh>(null)
+  const homaRef = useRef<THREE.Group>(null)
   const twintailL = useRef<THREE.Mesh>(null)
   const twintailR = useRef<THREE.Mesh>(null)
   const onibiGroup = useRef<THREE.Group>(null)
@@ -86,6 +91,65 @@ export function CustomAvatar({ charId, id, hideProps, animA, animB, legL, legR }
       orbitRef.current.rotation.y = t * (charId === 'deku' ? 3.2 : 1.7)
       if (charId === 'hutao' || charId === 'miyabi' || charId === 'jinhsi') {
         orbitRef.current.position.y = 0.24 + Math.sin(t * 3.4) * 0.08
+      }
+    }
+    if (charId === 'hutao') {
+      const gs = useGameStore.getState()
+      const f = gs.fighters[id]
+      const cutin = gs.ultCutin
+      const now = performance.now()
+      const inCutin = !!cutin && now < cutin.until && (cutin.casterId ? cutin.casterId === id : cutin.charId === 'hutao')
+      const sk = f?.skill
+      const inUltSkill = sk?.def.id === 'hutao.ult'
+      const isHutaoUlt = inCutin || inUltSkill
+      if (!isHutaoUlt) {
+        if (orbitBooRef.current) {
+          orbitBooRef.current.visible = true
+          orbitBooRef.current.position.set(-0.48, 0.08, 0.12)
+          orbitBooRef.current.scale.setScalar(1)
+        }
+        if (grabbedBooRef.current) grabbedBooRef.current.visible = false
+        if (homaRef.current) homaRef.current.visible = true
+      } else {
+        if (homaRef.current) homaRef.current.visible = false
+        const sec = inCutin ? Math.max(0, (now - cutin!.startedAt) / 1000) : 0
+        const grabbing = inCutin ? sec < 0.22 : (sk?.phase === 'startup' && sk.phaseMs < 180)
+        if (grabbing) {
+          const u = inCutin ? Math.min(1, sec / 0.22) : Math.min(1, (sk?.phaseMs ?? 0) / 180)
+          if (orbitBooRef.current) {
+            orbitBooRef.current.visible = true
+            orbitBooRef.current.position.set(
+              THREE.MathUtils.lerp(-0.48, 0.24, u),
+              THREE.MathUtils.lerp(0.08, -0.1, u),
+              THREE.MathUtils.lerp(0.12, 0.2, u)
+            )
+            orbitBooRef.current.scale.setScalar(THREE.MathUtils.lerp(1, 1.35, u))
+          }
+          if (grabbedBooRef.current) grabbedBooRef.current.visible = false
+        } else {
+          if (orbitBooRef.current) orbitBooRef.current.visible = false
+          if (grabbedBooRef.current) {
+            grabbedBooRef.current.visible = true
+            let s = 2.4
+            if (inCutin) {
+              const p = Math.min(1, (sec - 0.22) / 0.35)
+              s = THREE.MathUtils.lerp(0.9, 2.05, 1 - Math.pow(1 - p, 3)) + Math.sin(t * 16) * 0.08
+            } else if (sk?.phase === 'startup') {
+              const p = Math.min(1, (sk.phaseMs - 180) / 340)
+              s = THREE.MathUtils.lerp(0.95, 2.4, p)
+            } else if (sk?.phase === 'active') {
+              s = 2.55 + Math.sin(t * 24) * 0.18
+            } else if (sk?.phase === 'recovery') {
+              const p = Math.min(1, sk.phaseMs / 400)
+              s = THREE.MathUtils.lerp(2.45, 0.6, p)
+            }
+            grabbedBooRef.current.scale.setScalar(s)
+          }
+          if (grabbedBooFlameRef.current) {
+            grabbedBooFlameRef.current.rotation.z = t * 14
+            grabbedBooFlameRef.current.rotation.x = Math.sin(t * 9) * 0.35
+          }
+        }
       }
     }
     if (charId === 'miku') {
@@ -390,41 +454,120 @@ export function CustomAvatar({ charId, id, hideProps, animA, animB, legL, legR }
     return (
       <group>
         <Legs3D legL={legL} legR={legR} thigh="#fde8d7" shoe="#18181b" sock="#f8fafc" />
-        {/* 往生堂黑紅盤扣長褂＋紅襟裙 */}
+        {/* 往生堂黑紅立領長褂＋三顆金盤扣＋背後分岔燕尾下擺與火神之眼 */}
         <mesh position={[0, -0.06, 0]} castShadow><cylinderGeometry args={[0.175, 0.27, 0.38, 12]} /><meshStandardMaterial color="#18181b" /></mesh>
         <mesh position={[0, -0.22, 0]}><cylinderGeometry args={[0.25, 0.3, 0.1, 12]} /><meshStandardMaterial color="#991b1b" /></mesh>
-        <mesh position={[0, 0.05, 0.13]}><boxGeometry args={[0.2, 0.22, 0.08]} /><meshStandardMaterial color="#dc2626" /></mesh>
+        <mesh position={[0, 0.13, 0.02]}><cylinderGeometry args={[0.155, 0.17, 0.075, 12]} /><meshStandardMaterial color="#dc2626" /></mesh>
+        <mesh position={[0, 0.04, 0.135]}><boxGeometry args={[0.18, 0.22, 0.08]} /><meshStandardMaterial color="#b91c1c" /></mesh>
+        {[0.1, 0.02, -0.06].map((by, idx) => (
+          <mesh key={idx} position={[0, by, 0.18]}><boxGeometry args={[0.052, 0.018, 0.016]} /><meshStandardMaterial color="#facc15" metalness={0.7} /></mesh>
+        ))}
+        {/* 背後黑紅金邊燕尾長擺＋火神之眼 */}
+        {[-1, 1].map((sx) => (
+          <group key={sx} position={[sx * 0.1, -0.2, -0.2]} rotation={[0.2, 0, sx * -0.08]}>
+            <mesh><boxGeometry args={[0.13, 0.44, 0.032]} /><meshStandardMaterial color="#18181b" /></mesh>
+            <mesh position={[0, 0, 0.015]}><boxGeometry args={[0.11, 0.4, 0.012]} /><meshStandardMaterial color="#991b1b" /></mesh>
+            <mesh position={[0, -0.2, -0.005]}><boxGeometry args={[0.132, 0.03, 0.036]} /><meshStandardMaterial color="#facc15" metalness={0.7} /></mesh>
+          </group>
+        ))}
+        <group position={[0, -0.05, -0.215]}>
+          <mesh><torusGeometry args={[0.055, 0.01, 6, 10]} /><meshStandardMaterial color="#facc15" metalness={0.75} /></mesh>
+          <mesh><sphereGeometry args={[0.04, 8, 8]} /><meshStandardMaterial color="#ef4444" emissive="#f97316" emissiveIntensity={0.85} /></mesh>
+        </group>
+
+        {/* 頭臉＋梅花瞳＋齊瀏海與褐轉紅雙馬尾 */}
         <mesh position={[0, 0.34, 0.02]} castShadow><sphereGeometry args={[0.195, 14, 14]} /><meshStandardMaterial color="#fde8d7" /></mesh>
         <AnimeEyes3D iris="#ef4444" plum />
         <mesh position={[0, 0.38, -0.04]}><sphereGeometry args={[0.215, 14, 12]} /><meshStandardMaterial color="#3f2318" /></mesh>
-        <mesh position={[-0.22, 0.2, -0.04]} rotation={[0, 0, 0.22]}><coneGeometry args={[0.075, 0.46, 8]} /><meshStandardMaterial color="#3f2318" /></mesh>
-        <mesh position={[0.22, 0.2, -0.04]} rotation={[0, 0, -0.22]}><coneGeometry args={[0.075, 0.46, 8]} /><meshStandardMaterial color="#3f2318" /></mesh>
-        <group position={[0, 0.52, 0]}>
-          <mesh><cylinderGeometry args={[0.3, 0.32, 0.045, 16]} /><meshStandardMaterial color="#18181b" /></mesh>
-          <mesh position={[0, 0.1, 0]}><cylinderGeometry args={[0.17, 0.2, 0.18, 14]} /><meshStandardMaterial color="#27272a" /></mesh>
-          <mesh position={[-0.1, 0.11, 0.18]}><sphereGeometry args={[0.055, 8, 8]} /><meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={0.6} /></mesh>
-          <mesh position={[0.06, 0.12, 0.18]}><boxGeometry args={[0.07, 0.09, 0.03]} /><meshStandardMaterial color="#fbbf24" /></mesh>
-        </group>
-        {/* 環繞的可愛白色小幽靈 Boo Tao ＋ 赤紅火蝶 */}
-        <group ref={orbitRef} position={[0, 0.24, 0]}>
-          <group position={[-0.48, 0.08, 0.12]}>
-            <mesh><sphereGeometry args={[0.1, 10, 10]} /><meshStandardMaterial color="#ffffff" emissive="#e2e8f0" emissiveIntensity={0.5} /></mesh>
-            <mesh position={[0, -0.08, 0]} rotation={[Math.PI, 0, 0]}><coneGeometry args={[0.1, 0.14, 8]} /><meshStandardMaterial color="#ffffff" /></mesh>
-            <mesh position={[-0.035, 0.02, 0.09]}><sphereGeometry args={[0.018, 6, 6]} /><meshBasicMaterial color="#111827" /></mesh>
-            <mesh position={[0.035, 0.02, 0.09]}><sphereGeometry args={[0.018, 6, 6]} /><meshBasicMaterial color="#111827" /></mesh>
+        <mesh position={[0, 0.45, 0.125]} rotation={[0.35, 0, 0]}><boxGeometry args={[0.29, 0.07, 0.1]} /><meshStandardMaterial color="#3f2318" /></mesh>
+        {[-1, 1].map((sx) => (
+          <group key={sx} position={[sx * 0.22, 0.24, -0.04]} rotation={[0, 0, sx * -0.22]}>
+            <mesh position={[0, 0.09, 0]}><torusGeometry args={[0.042, 0.012, 6, 10]} /><meshStandardMaterial color="#dc2626" /></mesh>
+            <mesh position={[0, 0, 0]}><cylinderGeometry args={[0.052, 0.068, 0.24, 8]} /><meshStandardMaterial color="#3f2318" /></mesh>
+            <mesh position={[0, -0.2, 0]} rotation={[Math.PI, 0, 0]}><coneGeometry args={[0.068, 0.24, 8]} /><meshStandardMaterial color="#9f1239" /></mesh>
           </group>
-          <mesh position={[0.48, 0.12, 0]} rotation={[0.4, 0.6, 0]}><octahedronGeometry args={[0.07, 0]} /><meshStandardMaterial color="#ef4444" emissive="#f97316" emissiveIntensity={1.2} /></mesh>
+        ))}
+
+        {/* 往生堂乾坤帽：寬帽簷＋紅飾帶＋五瓣梅花與雙葉＋金印符籙 */}
+        <group position={[0, 0.52, 0]}>
+          <mesh><cylinderGeometry args={[0.3, 0.32, 0.042, 14]} /><meshStandardMaterial color="#18181b" /></mesh>
+          <mesh position={[0, 0.03, 0]}><cylinderGeometry args={[0.205, 0.21, 0.032, 14]} /><meshStandardMaterial color="#b91c1c" /></mesh>
+          <mesh position={[0, 0.1, 0]}><cylinderGeometry args={[0.17, 0.2, 0.17, 14]} /><meshStandardMaterial color="#27272a" /></mesh>
+          {/* 五瓣梅花＋雙片翡翠綠葉 */}
+          <group position={[-0.105, 0.1, 0.18]} rotation={[0.1, -0.25, 0]}>
+            {[0, 1, 2, 3, 4].map((p) => {
+              const a = (p / 5) * Math.PI * 2
+              return (
+                <mesh key={p} position={[Math.cos(a) * 0.036, Math.sin(a) * 0.036, 0]}>
+                  <sphereGeometry args={[0.024, 6, 6]} />
+                  <meshStandardMaterial color="#ef4444" emissive="#dc2626" emissiveIntensity={0.45} />
+                </mesh>
+              )
+            })}
+            <mesh position={[0, 0, 0.012]}><sphereGeometry args={[0.018, 6, 6]} /><meshStandardMaterial color="#facc15" /></mesh>
+            <mesh position={[0.045, -0.03, -0.01]} rotation={[0, 0, -0.6]}><coneGeometry args={[0.02, 0.065, 4]} /><meshStandardMaterial color="#15803d" /></mesh>
+            <mesh position={[-0.045, -0.03, -0.01]} rotation={[0, 0, 0.6]}><coneGeometry args={[0.02, 0.065, 4]} /><meshStandardMaterial color="#15803d" /></mesh>
+          </group>
+          {/* 金色符籙＋硃墨紋 */}
+          <group position={[0.065, 0.115, 0.185]}>
+            <mesh><boxGeometry args={[0.068, 0.1, 0.026]} /><meshStandardMaterial color="#fbbf24" /></mesh>
+            <mesh position={[0, 0.01, 0.014]}><boxGeometry args={[0.02, 0.068, 0.008]} /><meshBasicMaterial color="#991b1b" /></mesh>
+          </group>
         </group>
+
+        {/* 環繞的可愛白色水滴狀小幽靈 Boo Tao（圓頭漸細水滴尾，含小手臂與腮紅；大招時會被胡桃抓著尾巴甩打）＋ 赤紅火蝶 */}
+        <group ref={orbitRef} position={[0, 0.24, 0]}>
+          <group ref={orbitBooRef} position={[-0.48, 0.08, 0.12]}>
+            <mesh position={[0, 0.04, 0]}><sphereGeometry args={[0.102, 12, 12]} /><meshStandardMaterial color="#ffffff" emissive="#e2e8f0" emissiveIntensity={0.5} /></mesh>
+            <mesh position={[0, -0.03, 0]}><cylinderGeometry args={[0.092, 0.038, 0.1, 10]} /><meshStandardMaterial color="#ffffff" emissive="#e2e8f0" emissiveIntensity={0.35} /></mesh>
+            <mesh position={[-0.015, -0.105, -0.01]} rotation={[Math.PI - 0.15, 0, 0.28]}><coneGeometry args={[0.04, 0.1, 8]} /><meshStandardMaterial color="#ffffff" /></mesh>
+            <mesh position={[-0.095, 0.02, 0.02]} rotation={[0, 0, 0.5]}><sphereGeometry args={[0.034, 6, 6]} /><meshStandardMaterial color="#ffffff" /></mesh>
+            <mesh position={[0.095, 0.02, 0.02]} rotation={[0, 0, -0.5]}><sphereGeometry args={[0.034, 6, 6]} /><meshStandardMaterial color="#ffffff" /></mesh>
+            <mesh position={[-0.035, 0.06, 0.092]}><sphereGeometry args={[0.018, 6, 6]} /><meshBasicMaterial color="#111827" /></mesh>
+            <mesh position={[0.035, 0.06, 0.092]}><sphereGeometry args={[0.018, 6, 6]} /><meshBasicMaterial color="#111827" /></mesh>
+            <mesh position={[-0.055, 0.035, 0.084]}><sphereGeometry args={[0.014, 6, 6]} /><meshBasicMaterial color="#fca5a5" /></mesh>
+            <mesh position={[0.055, 0.035, 0.084]}><sphereGeometry args={[0.014, 6, 6]} /><meshBasicMaterial color="#fca5a5" /></mesh>
+          </group>
+          <group position={[0.48, 0.12, 0]} rotation={[0.3, 0.5, 0]}>
+            <mesh position={[-0.04, 0, 0]} rotation={[0, 0, 0.4]} scale={[1.2, 0.8, 0.3]}><octahedronGeometry args={[0.055, 0]} /><meshStandardMaterial color="#ef4444" emissive="#f97316" emissiveIntensity={1.2} /></mesh>
+            <mesh position={[0.04, 0, 0]} rotation={[0, 0, -0.4]} scale={[1.2, 0.8, 0.3]}><octahedronGeometry args={[0.055, 0]} /><meshStandardMaterial color="#ef4444" emissive="#f97316" emissiveIntensity={1.2} /></mesh>
+          </group>
+        </group>
+
         <group ref={animA} position={[0.25, 0.06, 0]}>
           <mesh position={[0, -0.12, 0.06]}><boxGeometry args={[0.11, 0.26, 0.11]} /><meshStandardMaterial color="#18181b" /></mesh>
           <mesh position={[0, -0.26, 0.06]}><sphereGeometry args={[0.052, 8, 8]} /><meshStandardMaterial color="#fde8d7" /></mesh>
           {!hideProps && (
-            <group position={[0, -0.26, 0.08]} rotation={[1.05, 0, 0]}>
-              <mesh><cylinderGeometry args={[0.024, 0.024, 1.08, 8]} /><meshStandardMaterial color="#18181b" /></mesh>
-              <mesh position={[0, 0.6, 0]}><coneGeometry args={[0.085, 0.3, 5]} /><meshStandardMaterial color="#ef4444" emissive="#f97316" emissiveIntensity={0.95} /></mesh>
-              <mesh position={[0, 0.45, 0]}><torusGeometry args={[0.075, 0.016, 6, 12]} /><meshStandardMaterial color="#fbbf24" /></mesh>
+            /* 護摩之杖（Staff of Homa）：金環紋長桿＋雙翼分岔金紅護手＋烈焰槍尖 */
+            <group ref={homaRef} position={[0, -0.26, 0.08]} rotation={[1.05, 0, 0]}>
+              <mesh><cylinderGeometry args={[0.022, 0.022, 1.14, 8]} /><meshStandardMaterial color="#18181b" /></mesh>
+              <mesh position={[0, -0.54, 0]}><octahedronGeometry args={[0.036, 0]} /><meshStandardMaterial color="#facc15" metalness={0.75} /></mesh>
+              <mesh position={[0, 0.42, 0]}><torusGeometry args={[0.072, 0.014, 6, 12]} /><meshStandardMaterial color="#fbbf24" metalness={0.75} /></mesh>
+              <mesh position={[-0.072, 0.5, 0]} rotation={[0, 0, 0.25]}><coneGeometry args={[0.02, 0.16, 4]} /><meshStandardMaterial color="#facc15" metalness={0.75} /></mesh>
+              <mesh position={[0.072, 0.5, 0]} rotation={[0, 0, -0.25]}><coneGeometry args={[0.02, 0.16, 4]} /><meshStandardMaterial color="#facc15" metalness={0.75} /></mesh>
+              <mesh position={[0, 0.48, 0]}><octahedronGeometry args={[0.052, 0]} /><meshStandardMaterial color="#f97316" emissive="#ef4444" emissiveIntensity={1.0} /></mesh>
+              <mesh position={[0, 0.65, 0]}><coneGeometry args={[0.08, 0.34, 4]} /><meshStandardMaterial color="#ef4444" emissive="#f97316" emissiveIntensity={1.0} /></mesh>
             </group>
           )}
+          {/* 大招被胡桃捏著比較窄的「水滴尾端」揮舞，圓滾烈焰大頭朝外重砸敵人！ */}
+          <group ref={grabbedBooRef} visible={false} position={[0, -0.26, 0.08]} rotation={[1.05, 0, 0]}>
+            <mesh position={[0, 0.07, 0]} rotation={[Math.PI, 0, 0]}><coneGeometry args={[0.056, 0.16, 10]} /><meshStandardMaterial color="#ffffff" emissive="#fb923c" emissiveIntensity={0.45} /></mesh>
+            <mesh position={[0, 0.25, 0]}><cylinderGeometry args={[0.164, 0.052, 0.23, 12]} /><meshStandardMaterial color="#ffffff" emissive="#fb923c" emissiveIntensity={0.55} /></mesh>
+            <mesh position={[0, 0.41, 0]} scale={[1.02, 0.98, 1.02]}><sphereGeometry args={[0.175, 14, 14]} /><meshStandardMaterial color="#ffffff" emissive="#f97316" emissiveIntensity={0.65} /></mesh>
+            <mesh position={[-0.175, 0.36, 0.02]} rotation={[0, 0, 0.65]}><sphereGeometry args={[0.058, 8, 8]} /><meshStandardMaterial color="#ffffff" emissive="#f97316" emissiveIntensity={0.5} /></mesh>
+            <mesh position={[0.175, 0.36, 0.02]} rotation={[0, 0, -0.65]}><sphereGeometry args={[0.058, 8, 8]} /><meshStandardMaterial color="#ffffff" emissive="#f97316" emissiveIntensity={0.5} /></mesh>
+            <mesh position={[-0.062, 0.45, 0.155]}><sphereGeometry args={[0.032, 8, 8]} /><meshBasicMaterial color="#111827" /></mesh>
+            <mesh position={[0.062, 0.45, 0.155]}><sphereGeometry args={[0.032, 8, 8]} /><meshBasicMaterial color="#111827" /></mesh>
+            <mesh position={[-0.062, 0.45, 0.172]}><sphereGeometry args={[0.015, 6, 6]} /><meshBasicMaterial color="#ef4444" /></mesh>
+            <mesh position={[0.062, 0.45, 0.172]}><sphereGeometry args={[0.015, 6, 6]} /><meshBasicMaterial color="#ef4444" /></mesh>
+            <mesh position={[-0.095, 0.415, 0.145]}><sphereGeometry args={[0.022, 6, 6]} /><meshBasicMaterial color="#fca5a5" /></mesh>
+            <mesh position={[0.095, 0.415, 0.145]}><sphereGeometry args={[0.022, 6, 6]} /><meshBasicMaterial color="#fca5a5" /></mesh>
+            <mesh position={[0, 0.37, 0.16]}><sphereGeometry args={[0.034, 8, 8]} /><meshBasicMaterial color="#ef4444" /></mesh>
+            <mesh ref={grabbedBooFlameRef} position={[0, 0.41, 0]}>
+              <torusGeometry args={[0.24, 0.032, 6, 18]} />
+              <meshBasicMaterial color="#f97316" transparent opacity={0.85} />
+            </mesh>
+          </group>
         </group>
         <group ref={animB} position={[-0.25, 0.06, 0]}>
           <mesh position={[0, -0.12, 0.06]}><boxGeometry args={[0.11, 0.26, 0.11]} /><meshStandardMaterial color="#18181b" /></mesh>

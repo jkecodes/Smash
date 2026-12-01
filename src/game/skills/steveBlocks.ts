@@ -1,6 +1,6 @@
 import { sfx } from '../audio'
 import { addFx, runtime } from '../runtime'
-import { hasGround, resolveStage } from '../stages'
+import { getPlatformPos, hasGround, platformSurfaceY, resolveStage, slopeAt } from '../stages'
 import { getActiveFighterIds, useGameStore } from '../store'
 import { ALL_FIGHTER_IDS, type FighterId, type Vec3 } from '../types'
 
@@ -153,6 +153,29 @@ export function getSteveInv(id: FighterId): { count: number; nonIronCount: numbe
 
 export function getSteveSwordMult(id: FighterId) {
   return SWORD_TIERS[inv[id]?.swordTier ?? 0]
+}
+
+/** 限定 Steve 只有站在舞台真實地板／斜坡／實心建築／浮動層板上才能挖礦；站在自己放的方塊上不可挖礦 */
+export function isOnStageFloorForMining(pos: Vec3): boolean {
+  const x = pos[0]
+  const feetY = pos[1] - 0.5
+  if (blocks.some((b) => Math.abs(b.x - x) <= 0.92 && Math.abs((b.y + 0.5) - feetY) <= 0.22)) {
+    return false
+  }
+  const S = useGameStore.getState()
+  const stage = resolveStage(S.stageId, S.stageForm)
+  if (hasGround(stage, x)) {
+    const floorY = slopeAt(stage.slopes, x, 0.35)?.y ?? 0
+    if (Math.abs(feetY - floorY) <= 0.24) return true
+  }
+  for (const s of stage.solids ?? []) {
+    if (Math.abs(x - s.x) <= s.w / 2 + 0.45 && Math.abs(feetY - (s.y + s.h)) <= 0.24) return true
+  }
+  for (const p of stage.platforms) {
+    const pp = getPlatformPos(p, runtime.stageTime)
+    if (Math.abs(x - pp.x) <= p.w / 2 + 0.45 && Math.abs(feetY - platformSurfaceY(p, pp, x)) <= 0.24) return true
+  }
+  return false
 }
 
 /** 設定「正在挖礦」狀態（頭像會換成鎬子；結束時由技能 onEnd 清除） */

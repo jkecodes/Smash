@@ -4,11 +4,13 @@ import * as THREE from 'three'
 import { RetroAvatar, isRetroAvatar } from './RetroAvatar'
 import { StagePreview } from './StagePreview'
 import { VictorySignature3D } from './VictorySignature3D'
+import { WebGLCanvasBoundary, detectWebGLMode } from './WebGLSafe'
+import { drawFighter2D } from './Fighter2DModel'
 import { STAGES, type StageId } from '../game/stages'
 import { PARTNERS } from '../game/partners'
 import { themeKeyFor } from '../game/ultScene'
 import { cutsceneStyleOf } from '../game/victoryLines'
-import { resolveVictoryQuote, speakQuote } from '../game/ultLines'
+import { resolveVictoryQuote } from '../game/ultLines'
 import { sfx } from '../game/audio'
 import { useGameStore } from '../game/store'
 import type { CharacterId, FighterId } from '../game/types'
@@ -72,7 +74,7 @@ function Actor({ id, charId, motion, color, stageColors, instant, onFirstFrame }
     const p = motionAt(motion, t)
     if (rig.current) {
       rig.current.position.set(p.x, p.y, 0)
-      rig.current.rotation.set(p.rx, charId === 'chatgpt' ? (p.ry - 0.25) * 0.35 : p.ry, p.rz)
+      rig.current.rotation.set(p.rx, (charId === 'chatgpt' || charId === 'gemini' || charId === 'grok') ? (p.ry - 0.25) * 0.35 : p.ry, p.rz)
       rig.current.scale.setScalar(p.s)
       rig.current.visible = p.vis
     }
@@ -261,6 +263,66 @@ function FxLayer({ kind, color, front }: { kind: number; color: string; front?: 
   return <canvas ref={ref} className="pointer-events-none absolute inset-0 h-full w-full" />
 }
 
+function VictoryActor2D({
+  charId,
+  color,
+  stageColors,
+  onFirstFrame,
+}: {
+  charId: CharacterId
+  color: string
+  stageColors?: { main: string; surface: string; edge: string }
+  onFirstFrame?: () => void
+}) {
+  const cvsRef = useRef<HTMLCanvasElement>(null)
+  const signaled = useRef(false)
+  useEffect(() => {
+    if (!signaled.current) {
+      signaled.current = true
+      onFirstFrame?.()
+    }
+    let raf = 0
+    const t0 = performance.now()
+    const draw = (now: number) => {
+      const cvs = cvsRef.current
+      if (cvs) {
+        const dpr = Math.min(1.5, window.devicePixelRatio || 1)
+        const w = cvs.clientWidth || 320
+        const h = cvs.clientHeight || 320
+        if (cvs.width !== Math.round(w * dpr) || cvs.height !== Math.round(h * dpr)) {
+          cvs.width = Math.round(w * dpr)
+          cvs.height = Math.round(h * dpr)
+        }
+        const g = cvs.getContext('2d')
+        if (g) {
+          g.setTransform(dpr, 0, 0, dpr, 0, 0)
+          g.clearRect(0, 0, w, h)
+          const unitPx = Math.min(w, h) * 0.28
+          const cx = w * 0.5
+          const cy = h * 0.54
+          g.fillStyle = stageColors?.surface ?? '#1e293b'
+          g.beginPath(); g.ellipse(cx, cy + unitPx * 0.92, unitPx * 1.15, unitPx * 0.24, 0, 0, Math.PI * 2); g.fill()
+          g.strokeStyle = stageColors?.edge ?? color
+          g.lineWidth = 3; g.stroke()
+          drawFighter2D(g, {
+            charId,
+            x: cx,
+            y: cy,
+            unitPx,
+            facing: 1,
+            pose: 'victory',
+            timeSec: (now - t0) / 1000,
+          })
+        }
+      }
+      raf = window.requestAnimationFrame(draw)
+    }
+    raf = window.requestAnimationFrame(draw)
+    return () => window.cancelAnimationFrame(raf)
+  }, [charId, color, stageColors, onFirstFrame])
+  return <canvas ref={cvsRef} className="block h-full w-full" />
+}
+
 /** 結算前的勝利／MVP 專屬過場：每個角色的（進場動作 × 背景特效 × 台詞）都不同 */
 export function VictoryCutscene({ id, charId, name, color, label, stageColors, played, targetRef, onSettleStart, onLine, onSettled }: { id: FighterId; charId: CharacterId; name: string; color: string; label: string; stageColors?: { main: string; surface: string; edge: string }; played: boolean; targetRef?: React.RefObject<HTMLDivElement | null>; onSettleStart?: () => void; onLine?: (line: string) => void; onSettled: () => void }) {
   const style = cutsceneStyleOf(charId)
@@ -279,11 +341,6 @@ export function VictoryCutscene({ id, charId, name, color, label, stageColors, p
   // 3D 畫布（模型／著色器）第一次真的畫出畫面才開始計時：載入較慢的角色（例如剛編譯完著色器）不會在動畫還沒出現時就被計時器縮到頒獎台
   const [ready, setReady] = useState(played)
   useEffect(() => { onLine?.(line) }, [line])
-  useEffect(() => {
-    if (played || !ready) return
-    const timer = window.setTimeout(() => speakQuote(charId, quote.orig ?? quote.speakText, quote.speakLang), 560)
-    return () => window.clearTimeout(timer)
-  }, [played, ready]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (played) return; const t = window.setTimeout(() => setReady(true), 6000); return () => window.clearTimeout(t) }, [played])
   const [fxOn, setFxOn] = useState(!played)
   const doneRef = useRef(played)
@@ -445,12 +502,22 @@ export function VictoryCutscene({ id, charId, name, color, label, stageColors, p
         className="pointer-events-none absolute left-0 top-0 z-[25]"
         style={{ width: view.W, height: view.H, transformOrigin: '0 0', willChange: 'transform', transition: played ? 'none' : `transform ${ease}`, transform: settle ? finalTransform() : 'none' }}
       >
-        <Canvas camera={{ position: [0, 1.05, 4.75], fov: 40 }} dpr={[1, 1.5]} gl={{ alpha: true, antialias: true }}>
-          <ambientLight intensity={0.95} />
-          <directionalLight position={[3, 6, 4]} intensity={1.7} color="#fffbeb" />
-          <pointLight position={[-3, 2, 2]} intensity={1.2} color={color} />
-          <Actor id={id} charId={charId} motion={style.motion} color={color} stageColors={stageColors} instant={played} onFirstFrame={() => setReady(true)} />
-        </Canvas>
+        {(() => {
+          const webglMode = detectWebGLMode()
+          const fallback2d = <VictoryActor2D charId={charId} color={color} stageColors={stageColors} onFirstFrame={() => setReady(true)} />
+          if (webglMode === 'none') return fallback2d
+          const isSoft = webglMode === 'software'
+          return (
+            <WebGLCanvasBoundary fallback={fallback2d}>
+              <Canvas camera={{ position: [0, 1.05, 4.75], fov: 40 }} dpr={isSoft ? 1 : [1, 1.5]} gl={{ alpha: true, antialias: !isSoft, powerPreference: isSoft ? 'default' : 'high-performance', failIfMajorPerformanceCaveat: false }}>
+                <ambientLight intensity={0.95} />
+                <directionalLight position={[3, 6, 4]} intensity={1.7} color="#fffbeb" />
+                <pointLight position={[-3, 2, 2]} intensity={1.2} color={color} />
+                <Actor id={id} charId={charId} motion={style.motion} color={color} stageColors={stageColors} instant={played} onFirstFrame={() => setReady(true)} />
+              </Canvas>
+            </WebGLCanvasBoundary>
+          )
+        })()}
       </div>
       {/* 座村：前景的羽毛（蓋在角色前面，炸開時才露出他） */}
       {style.fx === 11 && (

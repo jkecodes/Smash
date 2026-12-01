@@ -72,16 +72,36 @@ rewrite('acheron.s1', {
 })
 
 rewrite('acheron.side', {
-  name: '赤花・疾斬（居合突進）',
-  energyCost: 0, cooldownMs: 1500, startupMs: 120, activeMs: 200, recoveryMs: 300,
+  name: '赤花・疾斬（遠距居合突進）',
+  energyCost: 0, cooldownMs: 1500, startupMs: 120, activeMs: 280, recoveryMs: 280,
   damage: 11, knockback: { dir: [0, 0.3, 1], base: 11, scaling: 12, hitstunMs: 300 },
-  hitbox: { offset: [0, 0.1, 1.2], radius: 1.6 },
+  hitbox: { offset: [0, 0.1, 1.3], radius: 1.75 },
   hooks: {
+    onStart(c: SkillContext) {
+      c.scratch.trailT = 0
+    },
     onActive(c: SkillContext) {
-      c.setLocalVelocity(0, null, 26)
-      c.fx({ kind: 'afterimage', pos: [...c.caster.pos], yaw: yawOf(c), color: RED, ttl: 360 })
-      c.fx({ kind: 'beam', pos: at(c, 0.1, 0.6), yaw: yawOf(c), length: 5, radius: 0.22, color: '#ffffff', ttl: 200 })
-      c.fx({ kind: 'slash', pos: at(c, 0.2, 1.4), yaw: yawOf(c), plane: 'horizontal', color: RED, ttl: 260, radius: 2.2 })
+      c.setGravityScale(0.15)
+      c.setLocalVelocity(0, c.isGrounded() ? 0 : 0.4, 38)
+      c.fx({ kind: 'afterimage', pos: [...c.caster.pos], yaw: yawOf(c), color: RED, ttl: 380 })
+      c.fx({ kind: 'beam', pos: at(c, 0.1, 1.2), yaw: yawOf(c), length: 8.5, radius: 0.24, color: '#ffffff', ttl: 220 })
+      c.fx({ kind: 'slash', pos: at(c, 0.2, 1.6), yaw: yawOf(c), plane: 'horizontal', color: RED, ttl: 280, radius: 2.6 })
+    },
+    onTick(c: SkillContext) {
+      if (c.phase !== 'active') return
+      if (c.phaseMs < 210) {
+        c.setLocalVelocity(0, c.isGrounded() ? 0 : 0.2, 34)
+      }
+      c.scratch.trailT = (c.scratch.trailT ?? 0) + c.dt * 1000
+      if (c.scratch.trailT >= 75) {
+        c.scratch.trailT = 0
+        c.fx({ kind: 'afterimage', pos: [...c.caster.pos], yaw: yawOf(c), color: RED, ttl: 280 })
+        c.fx({ kind: 'burst', pos: at(c, 0.15, 0.2), color: PET, ttl: 320, count: 5, speed: 3.5, size: 0.14 })
+      }
+    },
+    onEnd(c: SkillContext) {
+      c.setGravityScale(1)
+      c.setLocalVelocity(0, null, 8)
     },
   },
 })

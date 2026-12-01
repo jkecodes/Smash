@@ -2,7 +2,13 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { groundSegments, STAGES, type StageDef, type StageId } from '../game/stages'
+import { DEVICE } from '../game/quality'
+import { ultTimelineClock } from '../game/ai/UltTimelineClock'
+import { useGameStore } from '../game/store'
 import { StageBackdrop, StageBasePedestal, UpgradedAnimeDecor } from './StageSceneryExtras'
+
+const _artObj = new THREE.Object3D()
+const _artCol = new THREE.Color()
 
 function makeCanvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void): THREE.CanvasTexture {
   const c = document.createElement('canvas')
@@ -381,9 +387,10 @@ export function useStageSurfaceTexture(stageId: StageId): THREE.CanvasTexture {
 
 /** 各場地環境漂浮粒子（涵蓋全地圖水平跨度與深淺景深） */
 export function StageParticles({ stage }: { stage: StageDef }) {
-  const isMobile = typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || (navigator.maxTouchPoints ?? 0) > 0)
-  const count = isMobile ? 75 : 260
+  const isMobile = DEVICE.touch
+  const count = isMobile ? 36 : 260
   const ptsRef = useRef<THREE.Points>(null)
+  const touchFrameAcc = useRef({ frames: 0, dtSum: 0 })
   const spanX = Math.max(116, stage.blast.x * 2.9)
   const halfSpanX = spanX / 2
   const minY = Math.min(-18, stage.blast.minY)
@@ -414,9 +421,20 @@ export function StageParticles({ stage }: { stage: StageDef }) {
   const falling = FALL_IDS.has(stage.id)
   const risingEmber = EMBER_IDS.has(stage.id)
 
-  useFrame(({ clock }, dt) => {
+  useFrame(({ clock }, rawDt) => {
     const pts = ptsRef.current
     if (!pts) return
+    let dt = rawDt
+    if (isMobile) {
+      touchFrameAcc.current.frames++
+      touchFrameAcc.current.dtSum += rawDt
+      if (touchFrameAcc.current.frames < 2) return
+      dt = touchFrameAcc.current.dtSum
+      touchFrameAcc.current.frames = 0
+      touchFrameAcc.current.dtSum = 0
+    }
+    const worldScale = ultTimelineClock.getWorldTimeScale(performance.now(), useGameStore.getState().paused)
+    dt *= worldScale
     const t = clock.elapsedTime
     const arr = data.pos
     const dir = falling ? -0.55 : risingEmber ? 1.35 : 0.65
@@ -930,35 +948,95 @@ function SchoolsDecor({ stage }: { stage: StageDef }) {
   const clockHand = useRef<THREE.Mesh>(null)
   useFrame(({ clock }) => { if (clockHand.current) clockHand.current.rotation.z = -clock.elapsedTime * 0.5 })
   const DEPTH = h.z * 2 - 0.15, BOT = -30
-  const windows = (cx: number, bw: number, color: string, glow: string) => {
-    const cols = Math.max(4, Math.floor(bw / 1.5))
-    const step = (bw - 1.4) / Math.max(1, cols - 1)
-    return (
-      <>
-        {Array.from({ length: 7 }, (_, r) => Array.from({ length: cols }, (_, c) => (
-          <mesh key={`${r}-${c}`} position={[cx - bw / 2 + 0.7 + c * step, -2.4 - r * 1.9, h.z - 0.06]}>
-            <boxGeometry args={[0.92, 1.05, 0.06]} />
-            <meshStandardMaterial color={color} emissive={glow} emissiveIntensity={(r * 3 + c * 7) % 5 === 0 ? 0.0 : 0.55} />
-          </mesh>
-        )))}
-      </>
-    )
-  }
+  const lCols = Math.max(4, Math.floor(lw / 1.5))
+  const rCols = Math.max(4, Math.floor(rw / 1.5))
+  const winTotal = 7 * (lCols + rCols)
   const lfCount = Math.max(10, Math.floor(lw * 1.4))
   const rfCount = Math.max(10, Math.floor(rw * 1.4))
+  const winMeshRef = useRef<THREE.InstancedMesh>(null)
+  const lfMeshRef = useRef<THREE.InstancedMesh>(null)
+  const rfMeshRef = useRef<THREE.InstancedMesh>(null)
+  const farMeshRef = useRef<THREE.InstancedMesh>(null)
+
+  useEffect(() => {
+    const wm = winMeshRef.current
+    if (wm) {
+      let idx = 0
+      const fillSchool = (cx: number, bw: number, cols: number, offHex: string, onHex: string) => {
+        const step = (bw - 1.4) / Math.max(1, cols - 1)
+        const cOff = new THREE.Color(offHex).multiplyScalar(0.32)
+        const cOn = new THREE.Color(onHex)
+        for (let r = 0; r < 7; r++) {
+          for (let c = 0; c < cols; c++) {
+            _artObj.position.set(cx - bw / 2 + 0.7 + c * step, -2.4 - r * 1.9, h.z - 0.06)
+            _artObj.rotation.set(0, 0, 0)
+            _artObj.scale.set(1, 1, 1)
+            _artObj.updateMatrix()
+            wm.setMatrixAt(idx, _artObj.matrix)
+            wm.setColorAt(idx, (r * 3 + c * 7) % 5 === 0 ? cOff : cOn)
+            idx++
+          }
+        }
+      }
+      fillSchool(lcx, lw, lCols, '#7dd3fc', '#bae6fd')
+      fillSchool(rcx, rw, rCols, '#fde68a', '#fcd34d')
+      wm.instanceMatrix.needsUpdate = true
+      if (wm.instanceColor) wm.instanceColor.needsUpdate = true
+    }
+    const lfm = lfMeshRef.current
+    if (lfm) {
+      for (let i = 0; i < lfCount; i++) {
+        _artObj.position.set(left.x0 + 0.35 + (i * (lw - 0.7)) / (lfCount - 1), 0.8, -h.z + 0.25)
+        _artObj.rotation.set(0, 0, 0)
+        _artObj.scale.set(1, 1, 1)
+        _artObj.updateMatrix()
+        lfm.setMatrixAt(i, _artObj.matrix)
+      }
+      lfm.instanceMatrix.needsUpdate = true
+    }
+    const rfm = rfMeshRef.current
+    if (rfm) {
+      for (let i = 0; i < rfCount; i++) {
+        _artObj.position.set(right.x0 + 0.35 + (i * (rw - 0.7)) / (rfCount - 1), 0.42, -h.z + 0.3)
+        _artObj.rotation.set(0, 0, 0)
+        _artObj.scale.set(1, 1, 1)
+        _artObj.updateMatrix()
+        rfm.setMatrixAt(i, _artObj.matrix)
+      }
+      rfm.instanceMatrix.needsUpdate = true
+    }
+    const fm = farMeshRef.current
+    if (fm) {
+      const farXs = [-52, -38, -26, -16, 16, 26, 38, 52]
+      for (let i = 0; i < farXs.length; i++) {
+        _artObj.position.set(farXs[i], -20 + (i % 3) * 2.5, -34 - (i % 2) * 5)
+        _artObj.rotation.set(0, 0, 0)
+        _artObj.scale.set(7 + (i % 3), 48 + (i % 4) * 5, 3)
+        _artObj.updateMatrix()
+        fm.setMatrixAt(i, _artObj.matrix)
+        _artCol.set(i % 2 ? '#3b1d36' : '#2a1530')
+        fm.setColorAt(i, _artCol)
+      }
+      fm.instanceMatrix.needsUpdate = true
+      if (fm.instanceColor) fm.instanceColor.needsUpdate = true
+    }
+  }, [lcx, lw, lCols, rcx, rw, rCols, lfCount, rfCount, h.z, left.x0, right.x0])
+
   return (
     <>
+      <instancedMesh ref={winMeshRef} args={[undefined, undefined, winTotal]}>
+        <boxGeometry args={[0.92, 1.05, 0.06]} />
+        <meshBasicMaterial color="#ffffff" />
+      </instancedMesh>
       {/* 左：千鳥高校（現代混凝土校舍） */}
       <mesh position={[lcx, BOT / 2 - 0.6, -0.07]}><boxGeometry args={[lw, -BOT, DEPTH]} /><meshStandardMaterial color="#cbd5e1" roughness={0.8} /></mesh>
       <mesh position={[lcx, -1.0, h.z - 0.02]}><boxGeometry args={[lw + 0.16, 0.28, 0.2]} /><meshStandardMaterial color="#64748b" /></mesh>
-      {windows(lcx, lw, '#7dd3fc', '#bae6fd')}
       <mesh position={[lcx, -1.75, h.z + 0.03]} renderOrder={5}><planeGeometry args={[Math.min(5.2, lw * 0.65), 0.9]} /><meshBasicMaterial map={chidoriSign} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} /></mesh>
       {/* 千鳥：頂樓圍網、水塔、樓梯間、旗桿 */}
-      {Array.from({ length: lfCount }, (_, i) => (
-        <mesh key={`fp${i}`} position={[left.x0 + 0.35 + (i * (lw - 0.7)) / (lfCount - 1), 0.8, -h.z + 0.25]}>
-          <boxGeometry args={[0.07, 1.6, 0.07]} /><meshStandardMaterial color="#94a3b8" />
-        </mesh>
-      ))}
+      <instancedMesh ref={lfMeshRef} args={[undefined, undefined, lfCount]}>
+        <boxGeometry args={[0.07, 1.6, 0.07]} />
+        <meshStandardMaterial color="#94a3b8" />
+      </instancedMesh>
       <mesh position={[lcx, 1.55, -h.z + 0.25]}><boxGeometry args={[lw - 0.2, 0.06, 0.06]} /><meshStandardMaterial color="#94a3b8" /></mesh>
       <mesh position={[lcx, 0.8, -h.z + 0.25]}><boxGeometry args={[lw - 0.2, 1.6, 0.02]} /><meshStandardMaterial color="#cbd5e1" transparent opacity={0.22} /></mesh>
       <mesh position={[-11.4, 1.95, -1.15]}><cylinderGeometry args={[0.58, 0.58, 1.9, 14]} /><meshStandardMaterial color="#e2e8f0" metalness={0.4} roughness={0.4} /></mesh>
@@ -971,14 +1049,12 @@ function SchoolsDecor({ stage }: { stage: StageDef }) {
       {/* 右：桔梗女學院（紅磚歐式校舍＋鐘塔） */}
       <mesh position={[rcx, BOT / 2 - 0.6, -0.07]}><boxGeometry args={[rw, -BOT, DEPTH]} /><meshStandardMaterial color="#9f4a58" roughness={0.85} /></mesh>
       <mesh position={[rcx, -1.0, h.z - 0.02]}><boxGeometry args={[rw + 0.16, 0.28, 0.2]} /><meshStandardMaterial color="#fbcfe8" /></mesh>
-      {windows(rcx, rw, '#fde68a', '#fcd34d')}
       <mesh position={[rcx, -1.75, h.z + 0.03]} renderOrder={5}><planeGeometry args={[Math.min(5.2, rw * 0.65), 0.9]} /><meshBasicMaterial map={kikyoSign} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} /></mesh>
       {/* 桔梗：石欄杆、鐘塔、花拱 */}
-      {Array.from({ length: rfCount }, (_, i) => (
-        <mesh key={`bp${i}`} position={[right.x0 + 0.35 + (i * (rw - 0.7)) / (rfCount - 1), 0.42, -h.z + 0.3]}>
-          <cylinderGeometry args={[0.1, 0.13, 0.84, 8]} /><meshStandardMaterial color="#fde7f0" />
-        </mesh>
-      ))}
+      <instancedMesh ref={rfMeshRef} args={[undefined, undefined, rfCount]}>
+        <cylinderGeometry args={[0.1, 0.13, 0.84, 8]} />
+        <meshStandardMaterial color="#fde7f0" />
+      </instancedMesh>
       <mesh position={[rcx, 0.9, -h.z + 0.3]}><boxGeometry args={[rw - 0.2, 0.14, 0.26]} /><meshStandardMaterial color="#fbcfe8" /></mesh>
       <mesh position={[11.4, 2.2, -1.15]}><boxGeometry args={[1.5, 2.4, 1.6]} /><meshStandardMaterial color="#f9a8d4" /></mesh>
       <mesh position={[rcx + rw * 0.24, 4.6, -1.6]}><boxGeometry args={[2.0, 7.4, 1.8]} /><meshStandardMaterial color="#a8445a" /></mesh>
@@ -988,9 +1064,10 @@ function SchoolsDecor({ stage }: { stage: StageDef }) {
       <mesh position={[rcx + rw * 0.1, 3.4, -1.0]}><torusGeometry args={[0.55, 0.12, 8, 18, Math.PI]} /><meshStandardMaterial color="#fb7185" /></mesh>
 
       {/* 兩校之間的深淵：遠處延伸至視野外的城鎮剪影 */}
-      {[-52, -38, -26, -16, 16, 26, 38, 52].map((x, i) => (
-        <mesh key={`far${i}`} position={[x, -20 + (i % 3) * 2.5, -34 - (i % 2) * 5]}><boxGeometry args={[7 + (i % 3), 48 + (i % 4) * 5, 3]} /><meshStandardMaterial color={i % 2 ? '#3b1d36' : '#2a1530'} /></mesh>
-      ))}
+      <instancedMesh ref={farMeshRef} args={[undefined, undefined, 8]}>
+        <boxGeometry args={[1, 1, 1]} />
+        <meshBasicMaterial color="#ffffff" />
+      </instancedMesh>
     </>
   )
 }

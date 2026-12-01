@@ -37,4 +37,13 @@ import './genshinSkills'
 import './blueBoxAndMarchSkills'
 import './miyabiSkills'
 import './newIndieCrossoverSkills'
+import './sekiroSkills'
+import './tosSkills'
+import './starblastSkills'
+import './vectorSkills'
+import './infinityBladeSkills'
 import './skill2Normalize'
+import { normalizeGlobalFrameDataRoles } from '../combat/StaleMoveAndRoleBalancer'
+import { calibrateAllSmashComboStarters } from '../combat/ComboStarterCalibrator'
+normalizeGlobalFrameDataRoles()
+calibrateAllSmashComboStarters()

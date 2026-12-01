@@ -1,21 +1,19 @@
 import { getSkill } from './registry'
 import { riding } from '../tortleBridge'
-import { startClassmateUltAssist } from '../classmateUltEffect'
-import { runtime } from '../runtime'
+import { endClassmateUltAssist, startClassmateUltAssist } from '../classmateUltEffect'
+import { magicCycle, magicPicked, magicTrySummon } from '../magicHp'
+import { removeSummon, runtime } from '../runtime'
 
 /**
  * 弱勢角色補強（新招式）：給偏弱的角色一個符合原作形象的新機制——「自動追蹤」。
  *  · 博麗靈夢：靈符會追著敵人跑（東方 Project 的「誘導靈符」就是靈夢的招牌）。
  *  · 紅幽靈 Blinky：Pac-Man 裡最會追人的鬼——幽靈彈會死纏著目標。
- *  · 多鄰國貓頭鷹 Duo：追著你不放的推播通知。
- *  · 今汐：歲主之龍息會追蹤。
  *  · 魂魄妖夢：半靈追擊劍氣。
  * 追蹤型投射物只會「轉向」不會加速，所以閃躲、跳開仍然有效；威力保持原本數值，主要補的是命中率。
  */
 const HOMING: Record<string, number> = {
   'reimu.s1': 3.4,
   'blinky.s1': 4.4,
-  'duo.s1': 2.4,
   'jinhsi.s1': 2.6,
   'youmu.s1': 2.4,
   'kaoruko.s1': 2.8,
@@ -39,15 +37,16 @@ for (const [id, rate] of Object.entries(HOMING)) {
 
 /**
  * 多鄰國貓頭鷹 Duo：每次「每日提醒」都會隨機用一種語言攻擊——頭上飄出該語言的招呼語，並附帶不同效果：
- *  西班牙語（Spanish or Vanish！）快速追加彈／法語 三連扇形／日語 追蹤彈／韓語 大顆貫穿彈／德語 重型爆裂彈／義大利語 三發拋物彈。
+ *  西班牙語（Spanish or Vanish！）快速追加彈／法語 三連扇形／日語 直線連射彈／韓語 大顆貫穿彈／德語 重型爆裂彈／義大利語 三發拋物彈（不追蹤）。
  */
-import type { SkillContext } from '../types'
+import type { ClassmateStyle, SkillContext } from '../types'
 const DUO_MAX = 4
 const DUO_REGEN_MS = 1500
 const duoAmmo: Record<string, { n: number; t: number }> = {}
 {
   const d = getSkill('duo.s1')
   if (d) {
+    d.homing = undefined
     d.name = '「每日提醒」多國語言通知炸彈（隨機語言）'
     const prev = d.hooks?.onActive
     const LANGS = [
@@ -80,7 +79,7 @@ const duoAmmo: Record<string, { n: number; t: number }> = {}
           const dv = (i - (shots - 1) / 2) * 3.2
           if (L.kind === 'es') c.spawnProjectile({ pos: o, vel: [f * 30, dv * 0.5, 0], radius: 0.4, ttlMs: 900, color: L.color })
           else if (L.kind === 'fr') for (const a of [-0.22, 0.22]) c.spawnProjectile({ pos: o, vel: [f * 17 * Math.cos(a), 17 * Math.sin(a) + dv, 0], radius: 0.4, ttlMs: 900, color: L.color })
-          else if (L.kind === 'ja') c.spawnProjectile({ pos: o, vel: [f * 12, 3 + dv, 0], radius: 0.42, ttlMs: 1800, color: L.color, homing: 6, maxRange: 22 })
+          else if (L.kind === 'ja') c.spawnProjectile({ pos: o, vel: [f * 18, 2.5 + dv, 0], radius: 0.42, ttlMs: 1200, color: L.color, maxRange: 20 })
           else if (L.kind === 'ko') c.spawnProjectile({ pos: o, vel: [f * 13, dv * 0.6, 0], radius: 0.95, ttlMs: 1100, color: L.color, pierce: true })
           else if (L.kind === 'de') c.spawnProjectile({ pos: o, vel: [f * 14, 3 + dv, 0], radius: 0.6, ttlMs: 1200, color: L.color, explodeRadius: 3.2, gravity: -6 })
           else for (const vy of [7, 4, 1]) c.spawnProjectile({ pos: o, vel: [f * 13, vy + dv, 0], radius: 0.4, ttlMs: 1300, color: L.color, gravity: -14 })
@@ -226,52 +225,82 @@ const duoAmmo: Record<string, { n: number; t: number }> = {}
     rSide.knockback = { dir: [0, 0.45, 1], base: 13.5, scaling: 14 }
   }
 
-  const rDown = getSkill('rintaro.down')
-  if (rDown) {
-    rDown.name = '千鳥威壓・重踏碎地'
-    rDown.damage = 14.5
-    rDown.cooldownMs = 1150
-    if (rDown.hitbox) rDown.hitbox.radius = 2.3
-  }
-
-  const rS2 = getSkill('rintaro.s2')
-  if (rS2) {
-    rS2.name = '特製草莓鮮奶油蛋糕・暖心出爐'
-    rS2.cooldownMs = 1600
-    rS2.startupMs = 110
-    rS2.activeMs = 120
-    rS2.recoveryMs = 240
-    rS2.damage = 12
-    rS2.hitbox = { offset: [0, 0.2, 0], radius: 2.5 }
-    rS2.knockback = { dir: [0, 0.55, 1], base: 12.5, scaling: 12.5, radial: true }
-    rS2.hooks = {
+function configureClassmateSwapAndSummon(downId: string, s2Id: string, s2Name: string) {
+  const downDef = getSkill(downId)
+  if (downDef) {
+    downDef.name = '換人（切換要召喚的同學）'
+    downDef.cooldownMs = 220
+    downDef.startupMs = 35
+    downDef.activeMs = 65
+    downDef.recoveryMs = 75
+    downDef.damage = 0
+    delete (downDef as any).hitbox
+    downDef.hooks = {
       onActive(c: SkillContext) {
-        c.caster.damage = Math.max(0, c.caster.damage - 8)
-        for (const vx of [-7.5, 7.5]) {
-          c.spawnProjectile({
-            pos: [c.caster.pos[0], c.caster.pos[1] + 0.85, 0],
-            vel: [vx, 6.8, 0],
-            radius: 0.48,
-            ttlMs: 1050,
-            color: '#fda4af',
-            gravity: -17,
-            explodeRadius: 2.1,
-          })
-        }
-        c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#fda4af', ttl: 380, radius: 2.6, plane: 'vertical' })
-        c.fx({ kind: 'burst', pos: [...c.caster.pos], color: '#fde047', ttl: 320, count: 16, speed: 6.5, size: 0.16 })
-        c.shake(0.35)
+        const next = magicCycle(c.caster.id)
+        const col = next?.def.color ?? '#fde047'
+        c.fx({ kind: 'ring', pos: [...c.caster.pos], color: col, ttl: 260, radius: 1.5, plane: 'vertical' })
+        c.fx({ kind: 'burst', pos: [...c.caster.pos], color: col, ttl: 240, count: 8, speed: 4.5, size: 0.13 })
+        if (next) c.fx({ kind: 'text', pos: [c.caster.pos[0], c.caster.pos[1] + 1.55, 0], color: col, ttl: 750, text: next.def.icon })
       },
     }
   }
+
+  const s2Def = getSkill(s2Id)
+  if (s2Def) {
+    s2Def.name = s2Name
+    s2Def.cooldownMs = 1100
+    s2Def.startupMs = 95
+    s2Def.activeMs = 130
+    s2Def.recoveryMs = 200
+    s2Def.damage = 8
+    s2Def.hitbox = { offset: [0, 0.2, 0], radius: 2.1 }
+    s2Def.knockback = { dir: [0, 0.55, 1], base: 10.5, scaling: 11, radial: true }
+    s2Def.hooks = {
+      onActive(c: SkillContext) {
+        const picked = magicPicked(c.caster.id)
+        if (!picked?.def.summon || !magicTrySummon(c.caster.id, s2Id, picked.def.summon)) return
+        for (let i = runtime.summons.length - 1; i >= 0; i--) {
+          const su = runtime.summons[i]
+          if (su.owner === c.caster.id && su.kind === 'classmate' && su.durationMs >= 1e6) removeSummon(su.id)
+        }
+        c.caster.damage = Math.max(0, c.caster.damage - 4)
+        c.spawnSummon({
+          kind: 'classmate',
+          behavior: 'chase',
+          style: picked.def.key as ClassmateStyle,
+          label: picked.def.summon,
+          durationMs: 1e9,
+          fireIntervalMs: 1100,
+          damage: 7.5,
+          kbBase: 9.5,
+          kbScaling: 10.5,
+          speed: 7.8,
+          radius: 0.56,
+          color: picked.def.color,
+          offset: [c.forward[0] * 1.05, 0.25, 0],
+        })
+        c.fx({ kind: 'ring', pos: [...c.caster.pos], color: picked.def.color, ttl: 380, radius: 2.3, plane: 'vertical' })
+        c.fx({ kind: 'burst', pos: [...c.caster.pos], color: picked.def.color, ttl: 320, count: 16, speed: 6, size: 0.16 })
+        c.shake(0.28)
+      },
+    }
+  }
+}
+
+  configureClassmateSwapAndSummon(
+    'rintaro.down',
+    'rintaro.s2',
+    '呼叫千鳥死黨助陣（夏澤朔／宇佐美翔平／依田絢斗）',
+  )
 
   const rUlt = getSkill('rintaro.ult')
   if (rUlt) {
     rUlt.name = '「千鳥四天王總進擊・死黨全員助陣！」'
     rUlt.damage = 30
     rUlt.startupMs = 200
-    rUlt.activeMs = 520
-    rUlt.recoveryMs = 260
+    rUlt.activeMs = 1300
+    rUlt.recoveryMs = 220
     rUlt.hitbox = { offset: [0, 0.3, 0], radius: 4.5 }
     rUlt.knockback = { dir: [0, 0.72, 1], base: 18, scaling: 21, radial: true }
     rUlt.hooks = {
@@ -290,6 +319,9 @@ const duoAmmo: Record<string, { n: number; t: number }> = {}
         c.fx({ kind: 'ring', pos: [tx, ty, 0], color: '#4ade80', ttl: 420, radius: 3.6, plane: 'vertical' })
         c.fx({ kind: 'burst', pos: [tx, ty, 0], color: '#f87171', ttl: 460, count: 26, speed: 10, size: 0.2 })
         c.shake(0.85)
+      },
+      onEnd(c: SkillContext) {
+        endClassmateUltAssist(c.caster.id)
       },
     }
   }
@@ -328,47 +360,19 @@ const duoAmmo: Record<string, { n: number; t: number }> = {}
     kSide.cooldownMs = 1350
   }
 
-  const kDown = getSkill('kaoruko.down')
-  if (kDown) {
-    kDown.name = '凜然花瓣・優雅反擊波'
-    kDown.damage = 13
-    kDown.cooldownMs = 1050
-  }
-
-  const kS2 = getSkill('kaoruko.s2')
-  if (kS2) {
-    kS2.name = '暖心治癒花香結界'
-    kS2.cooldownMs = 1600
-    kS2.startupMs = 105
-    kS2.activeMs = 120
-    kS2.recoveryMs = 235
-    kS2.damage = 10.5
-    kS2.hitbox = { offset: [0, 0.2, 0], radius: 2.5 }
-    kS2.knockback = { dir: [0, 0.58, 1], base: 11.5, scaling: 12, radial: true }
-    kS2.hooks = {
-      onActive(c: SkillContext) {
-        c.caster.damage = Math.max(0, c.caster.damage - 8)
-        c.spawnZone([...c.caster.pos], {
-          radius: 3.1,
-          durationMs: 3600,
-          slowFactor: 0.46,
-          color: '#f9a8d4',
-          damagePerSec: 6.5,
-        })
-        c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#f9a8d4', ttl: 380, radius: 2.8, plane: 'vertical' })
-        c.fx({ kind: 'burst', pos: [...c.caster.pos], color: '#fbcfe8', ttl: 320, count: 16, speed: 6, size: 0.16 })
-        c.shake(0.32)
-      },
-    }
-  }
+  configureClassmateSwapAndSummon(
+    'kaoruko.down',
+    'kaoruko.s2',
+    '呼叫桔梗閨蜜助陣（保科昴／柚原圓／澤渡亞由美／源千紗／淺倉鈴香）',
+  )
 
   const kUlt = getSkill('kaoruko.ult')
   if (kUlt) {
     kUlt.name = '「桔梗五閨蜜全員護駕・凜然百花齊放！」'
     kUlt.damage = 30
     kUlt.startupMs = 200
-    kUlt.activeMs = 520
-    kUlt.recoveryMs = 260
+    kUlt.activeMs = 1300
+    kUlt.recoveryMs = 220
     kUlt.hitbox = { offset: [0, 0.3, 0], radius: 4.8 }
     kUlt.knockback = { dir: [0, 0.72, 1], base: 18, scaling: 21, radial: true }
     kUlt.hooks = {
@@ -387,6 +391,9 @@ const duoAmmo: Record<string, { n: number; t: number }> = {}
         c.fx({ kind: 'ring', pos: [tx, ty, 0], color: '#fbbf24', ttl: 420, radius: 3.8, plane: 'vertical' })
         c.fx({ kind: 'burst', pos: [tx, ty, 0], color: '#34d399', ttl: 460, count: 28, speed: 10, size: 0.2 })
         c.shake(0.85)
+      },
+      onEnd(c: SkillContext) {
+        endClassmateUltAssist(c.caster.id)
       },
     }
   }

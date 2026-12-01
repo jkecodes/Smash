@@ -3,7 +3,7 @@ import { registerSmashes, registerTilts } from './directionalSkills'
 import { STAGES, resolveStage } from '../stages'
 import { useGameStore } from '../store'
 import { BEN_POTIONS, benPotion, nextBenPotion } from '../benPotion'
-import { mineSteveStep, setSteveMining, tryPlaceSteveBlock } from './steveBlocks'
+import { isOnStageFloorForMining, mineSteveStep, setSteveMining, tryPlaceSteveBlock } from './steveBlocks'
 import type { FighterId, FighterState, SkillContext, SkillDef, Vec3 } from '../types'
 
 const reg = (d: SkillDef) => registerSkill(d)
@@ -594,7 +594,10 @@ reg({
     },
   },
 })
-reg(dashMove('kong.headbutt', '霸體鐵頭功', '#ef4444', { speed: 18, dmg: 10, base: 12, scaling: 15, cd: 2000, invuln: 260 }))
+reg({
+  ...dashMove('kong.headbutt', '霸體鐵頭功', '#ef4444', { speed: 18, dmg: 10, base: 12, scaling: 15, cd: 2000, invuln: 260 }),
+  crowdControl: { type: 'BURY', baseFrames: 38 },
+})
 reg(upRise('kong.spinningKong', '旋轉金剛升空', KNG, { dmg: 10, base: 13, scaling: 15, rise: 15.5 }))
 reg(slamMove('kong.earthSlap', '震地雙掌拍', '#fb923c', { dmg: 11.5, base: 14, scaling: 16, cd: 2200, radius: 1.6 }))
 reg({
@@ -1013,6 +1016,8 @@ reg({
   id: 'ryu.focus', name: '氣合崩拳', energyCost: 0, cooldownMs: 2100, startupMs: 180, activeMs: 130, recoveryMs: 290,
   hitbox: { offset: [0, 0.1, 0.95], radius: 1.4 }, damage: 11.5,
   knockback: { dir: [0, 0.25, 1], base: 11, scaling: 12, hitstunMs: 900 },
+  crowdControl: { type: 'STUN_PARALYZE', baseFrames: 40 },
+  bypassShield: true,
   hooks: {
     onStart(c) { c.setInvulnerable(70) },
     onActive(c) {
@@ -1153,19 +1158,21 @@ reg({
 registerSmashes('chunli', { color: CHN, names: ['發勁雙掌破', '天穹鶴翼腳', '雙龍旋風掃'] })
 reg({
   id: 'chunli.kikosho', name: '奧義「氣功掌」', energyCost: 0, requiresUlt: true, ultStyle: 'catch',
-  startupMs: 170, activeMs: 1350, recoveryMs: 360,
-  hitbox: { offset: [0, 0.2, 1.0], radius: 2.4, manual: true }, damage: 6,
-  knockback: { dir: [0, 0.2, 0.15], base: 2.0, scaling: 0.3, hitstunMs: 580 },
+  startupMs: 160, activeMs: 1850, recoveryMs: 360,
+  hitbox: { offset: [0, 0.2, 1.0], radius: 3.0, manual: true }, damage: 8,
+  knockback: { dir: [0, 0.2, 0.15], base: 2.0, scaling: 0.3, hitstunMs: 650 },
   hooks: {
     onStart(c) {
+      const e = c.nearestEnemy()
+      if (e) c.caster.facing = [e.pos[0] >= c.caster.pos[0] ? 1 : -1, 0]
       c.setGravityScale(0.15)
       c.setVelocity(0, 1.5, 0)
       c.scratch.caught = [] as FighterId[]
       c.scratch.stage = 'catch'
     },
     onActive(c) {
-      c.setLocalVelocity(0, 0.8, 21)
-      c.fx({ kind: 'ring', pos: at(c, 0.2, 0.9), color: CHN, ttl: 240, radius: 2.0, plane: 'vertical' })
+      c.setLocalVelocity(0, 0.8, 26)
+      c.fx({ kind: 'ring', pos: at(c, 0.2, 0.9), color: CHN, ttl: 240, radius: 2.4, plane: 'vertical' })
     },
     onHit(c, tgt) {
       if (c.scratch.stage !== 'catch') return
@@ -1184,10 +1191,10 @@ reg({
 
       const caughtIds = (c.scratch.caught ?? []) as FighterId[]
       if (c.scratch.stage === 'catch') {
-        if (c.phaseMs < 250) {
-          c.setLocalVelocity(0, 0.2, 21)
+        if (c.phaseMs < 320) {
+          c.setLocalVelocity(0, 0.2, 26)
           trail(c, 32, CHN, 220)
-          c.strike({ offset: [0, 0.2, 0.9], radius: 2.4 })
+          c.strike({ offset: [0, 0.2, 1.0], radius: 3.0 })
           const living = c.enemies()
           caughtIds.forEach((id, idx) => {
             const t = living.find((e) => e.id === id)
@@ -1217,7 +1224,7 @@ reg({
           const tx = clampStageX(ax + (idx - (caughtTargets.length - 1) / 2) * 0.8)
           c.holdTarget(t, [tx, ay, 0], 520)
         })
-        c.triggerUltCutin(caughtTargets.length)
+        c.triggerUltCutin(caughtTargets.length, caughtTargets.map((t) => t.id))
         return
       }
 
@@ -1952,9 +1959,13 @@ reg({
     onTick(c) {
       if (c.phase === 'startup' && !c.caster.skill?.released) {
         if (c.caster.grounded && c.scratch.bridgeY === undefined) {
-          c.scratch.mineMs = (c.scratch.mineMs ?? 0) + c.dt * 1000
-          mineSteveStep(c.caster.id, c.dt * 1000, c.caster.pos)
-          c.setVelocity(0, null, 0)
+          if (isOnStageFloorForMining(c.caster.pos)) {
+            c.scratch.mineMs = (c.scratch.mineMs ?? 0) + c.dt * 1000
+            mineSteveStep(c.caster.id, c.dt * 1000, c.caster.pos)
+            c.setVelocity(0, null, 0)
+          } else {
+            setSteveMining(c.caster.id, false)
+          }
         } else if (c.scratch.bridgeY !== undefined) {
           // 空中按住 B 鍵左右移動：沿鎖定網格高度 Y_grid 橫向連鋪方塊（Bridge Building）
           c.scratch.bridgeMs = (c.scratch.bridgeMs ?? 0) + c.dt * 1000

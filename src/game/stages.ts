@@ -123,7 +123,10 @@ export function gimmickPosAt(stage: { platforms: PlatformDef[]; gimmick?: StageG
 }
 
 /** 主地面實際存在的區段（扣掉缺口）：建築物屋頂場地用 */
+const groundSegmentsCache = new WeakMap<object, { x0: number; x1: number }[]>()
 export function groundSegments(st: { half: { x: number }; gaps?: { x0: number; x1: number }[] }): { x0: number; x1: number }[] {
+  const cached = typeof st === 'object' && st !== null ? groundSegmentsCache.get(st) : undefined
+  if (cached) return cached
   let segs = [{ x0: -st.half.x, x1: st.half.x }]
   for (const g of st.gaps ?? []) {
     const next: { x0: number; x1: number }[] = []
@@ -134,9 +137,16 @@ export function groundSegments(st: { half: { x: number }; gaps?: { x0: number; x
     }
     segs = next
   }
+  if (typeof st === 'object' && st !== null) groundSegmentsCache.set(st, segs)
   return segs
 }
-export const hasGround = (st: { half: { x: number }; gaps?: { x0: number; x1: number }[] }, x: number): boolean => groundSegments(st).some((g) => x >= g.x0 && x <= g.x1)
+export function hasGround(st: { half: { x: number }; gaps?: { x0: number; x1: number }[] }, x: number): boolean {
+  const segs = groundSegments(st)
+  for (let i = 0; i < segs.length; i++) {
+    if (x >= segs[i].x0 && x <= segs[i].x1) return true
+  }
+  return false
+}
 
 export interface StageDef {
   id: StageId
@@ -1283,8 +1293,15 @@ function withSafeBlast(st: StageDef): StageDef {
   const need = st.half.x + 15
   return st.blast.x >= need ? st : { ...st, blast: { ...st.blast, x: need } }
 }
+const resolvedStageCache = new Map<string, StageDef>()
 export function resolveStage(id: StageId, form: StageForm = 'normal'): StageDef {
-  return withSafeBlast(resolveStageRaw(id, form))
+  const key = `${id}:${form}`
+  let hit = resolvedStageCache.get(key)
+  if (!hit) {
+    hit = withSafeBlast(resolveStageRaw(id, form))
+    resolvedStageCache.set(key, hit)
+  }
+  return hit
 }
 /** 層板高度拉開：整體垂直拉高 1.3 倍（原本最低只離地 2.0，起跳／出生時頭會頂到層板），上下起伏的層板振幅一起放大 */
 const PLAT_STRETCH = 1.3

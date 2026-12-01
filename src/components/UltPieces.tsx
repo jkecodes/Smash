@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { ultScene } from '../game/ultScene'
+import { MalevolentShrine3D } from './MalevolentShrine3D'
 import { RaloudWheel3D } from './RaloudWheel3D'
 
 /**
@@ -142,6 +143,30 @@ function Shrine() {
       <M role="dark" op={0.92} geo={<circleGeometry args={[10, 40]} />} />
       {[8, 11, 14].map((r, i) => <M key={i} role={i === 1 ? 'white' : 'main'} op={0.85} geo={<torusGeometry args={[r, 0.16, 8, 90]} />} />)}
       {Array.from({ length: 12 }, (_, i) => <M key={`s${i}`} role="accent" op={0.7} rotation={[0, 0, (i / 12) * Math.PI * 2]} position={[0, 0, 0.1]} geo={<planeGeometry args={[24, 0.12]} />} />)}
+    </Piece>
+  )
+}
+
+/** 宿儺專屬・實體 3D 伏魔御廚子自舞台後方升起，並搭配領域血紅法陣旋轉 */
+function MalevolentShrinePiece() {
+  return (
+    <Piece
+      recipe="malevolentShrine"
+      position={[0, 0.35, -14.5]}
+      update={(g, t, _f, age) => {
+        const rise = Math.min(1, age / 520)
+        const ease = 1 - Math.pow(1 - rise, 3)
+        g.position.y = -4.2 + ease * 4.55
+        const ring = g.children[1]
+        if (ring) ring.rotation.z = t * 0.45
+      }}
+    >
+      <MalevolentShrine3D scale={2.15} />
+      <group position={[0, 4.6, -2.4]}>
+        <M role="main" op={0.72} geo={<torusGeometry args={[11, 0.18, 8, 72]} />} />
+        <M role="accent" op={0.62} rotation={[0, 0, 0.42]} geo={<planeGeometry args={[24, 0.16]} />} />
+        <M role="accent" op={0.62} rotation={[0, 0, -0.42]} geo={<planeGeometry args={[24, 0.16]} />} />
+      </group>
     </Piece>
   )
 }
@@ -331,10 +356,25 @@ function Cards() {
   )
 }
 
-/** 閃電：雷系 */
+/** 閃電：雷系（動態跳躍劈落的 3D 鋸齒電弧） */
 function Lightning() {
   return (
-    <Piece recipe="lightning" position={[0, 8, -13]} update={(g, t) => { g.children.forEach((c, i) => { c.visible = Math.sin(t * 13 + i * 2.1) > -0.1 }) }}>
+    <Piece recipe="lightning" position={[0, 8, -13]} update={(g, t) => {
+      const step = Math.floor(t * 24)
+      g.children.forEach((col, i) => {
+        const wave = (t * 2.8 + i * 0.27) % 1
+        col.visible = Math.sin(step * 7.3 + i * 2.1) > -0.45
+        col.position.y = Math.sin(step * 3.1 + i) * 0.4
+        col.children.forEach((seg, j) => {
+          const jx = Math.sin(step * 11.7 + i * 5.3 + j * 3.9) * 1.85
+          seg.position.x = jx
+          seg.rotation.z = (jx >= 0 ? 0.45 : -0.45) + Math.sin(step + j) * 0.22
+          const pulse = 0.75 + 0.55 * Math.sin(step * 4.9 + j * 1.7)
+          const casc = (j / 6) <= Math.min(1, wave * 2.2) ? 1 : 0.35
+          seg.scale.set(pulse * casc, 1, pulse * casc)
+        })
+      })
+    }}>
       {[-14, -7, 0, 7, 14].map((x, i) => (
         <group key={i} position={[x, 0, 0]}>
           {Array.from({ length: 6 }, (_, j) => (
@@ -421,7 +461,8 @@ assign('orb', 'ryu hakuri chunli rover josuke angelo lumine omnelle maomao chatg
 assign('wheel', 'raloud')
 assign('star', 'mario luigi cube nova gemini')
 assign('chomp', 'pacman blinky omnom')
-assign('shrine', 'sukuna jinshi')
+assign('shrine', 'jinshi')
+assign('malevolentShrine', 'sukuna')
 assign('blade', 'desscaras knight chihiro samura youmu erika zombie yodaka hibari')
 assign('fist', 'deku bakugo kong doh chuck tom ben rayman hajime umi')
 assign('cannon', 'marisa robot soldier rapi anis neon syuen vaus paddle pong invader grok')
@@ -509,6 +550,7 @@ export function UltPieces() {
       <Star />
       <Chomp />
       <Shrine />
+      <MalevolentShrinePiece />
       <Blade />
       <Fist />
       <Cannon />

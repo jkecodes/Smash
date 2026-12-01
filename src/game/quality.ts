@@ -36,7 +36,7 @@ export function qualityConfig(level: QualityLevel, playerCount: number): Quality
   if (level === 'high') return { shadows: !DEVICE.touch, aa: !DEVICE.touch, dprMin: Math.min(1.5, r), dprMax: Math.min(1.5, r) }
   // auto
   if (!DEVICE.touch) return { shadows: playerCount < 5, aa: true, dprMin: 1, dprMax: playerCount < 5 ? 1.35 : 1 }
-  // iPad / 平板與手機：關閉即時陰影節省大量 GPU pass，並用平滑動態 DPR（上限 <= 1.5）兼顧 60fps 與模型銳利度
-  if (DEVICE.tablet) return { shadows: false, aa: false, dprMin: 0.8, dprMax: Math.min(playerCount < 5 ? 1.35 : 1.0, r) }
+  // iPad / 平板與手機：關閉即時陰影節省大量 GPU pass，並控制平板 DPR 上限避免高解析螢幕吃滿頻寬掉幀
+  if (DEVICE.tablet) return { shadows: false, aa: false, dprMin: 0.65, dprMax: Math.min(playerCount < 5 ? 1.15 : 0.95, r) }
   return { shadows: false, aa: false, dprMin: 0.75, dprMax: Math.min(playerCount < 5 ? 1.2 : 0.95, r) }
 }

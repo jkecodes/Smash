@@ -207,6 +207,7 @@ const supportAt = (t: TerrainDef, hx: number, x: number): number => {
   return h
 }
 const conflicts = (t: TerrainDef, hx: number, platforms: PlatformDef[], gimmick?: { x: number; y: number }): boolean => {
+  if (gimmick && gimmick.y < supportAt(t, hx, gimmick.x) + 0.9) return true
   for (const p of platforms) {
     const ax = p.move?.ampX ?? 0, ay = p.move?.ampY ?? 0
     for (let k = 0; k < 8; k++) {
@@ -220,7 +221,6 @@ const conflicts = (t: TerrainDef, hx: number, platforms: PlatformDef[], gimmick?
       }
     }
   }
-  if (gimmick && gimmick.y < supportAt(t, hx, gimmick.x) + 0.9) return true
   return false
 }
 const scaleTerrain = (t: TerrainDef, sx: number, sy: number): TerrainDef => ({

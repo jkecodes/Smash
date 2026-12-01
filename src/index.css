@@ -71,6 +71,13 @@ canvas {
   touch-action: none;
 }
 
+/* 暫停時連同戰鬥層的 CSS animation / transition 一併完全凍結 */
+.battle-paused,
+.battle-paused * {
+  animation-play-state: paused !important;
+  transition: none !important;
+}
+
 .font-display {
   font-family: var(--font-display);
 }
@@ -805,4 +812,10 @@ canvas {
   20% { opacity: 1; }
   65% { transform: translateX(420%) skewX(-25deg); opacity: 0.9; }
   100% { transform: translateX(420%) skewX(-25deg); opacity: 0; }
+}
+
+@keyframes ultSpeedLines {
+  0% { opacity: 0; transform: scale(1.5); }
+  25% { opacity: 0.85; }
+  100% { opacity: 0.35; transform: scale(1); }
 }

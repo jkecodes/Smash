@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { RetroAvatar, isRetroAvatar } from './RetroAvatar'
+import { WebGLCanvasBoundary, detectWebGLMode } from './WebGLSafe'
+import { drawFighter2D } from './Fighter2DModel'
 import type { CharacterId, FighterId } from '../game/types'
 
 const CONFETTI_PALETTE = ['#fde047', '#f472b6', '#38bdf8', '#4ade80', '#fb923c', '#c084fc', '#ffffff']
@@ -87,9 +89,11 @@ function VictoryActor({ id, charId, color, stageColors, skipIntro }: { id: Fight
       const jumpArc = Math.sin(introT * Math.PI) * 0.75
       const idleBob = introT >= 1 ? Math.sin(t * 3.2) * 0.04 : 0
       rig.current.position.y = 0.28 + jumpArc + idleBob
+      const isFrontLogoAi = charId === 'chatgpt' || charId === 'gemini' || charId === 'grok'
+      const targetRy = isFrontLogoAi ? 0 : 0.25
       rig.current.rotation.y = introT < 1
-        ? THREE.MathUtils.lerp(-Math.PI * 1.2, 0.25, introT)
-        : 0.25 + Math.sin(t * 1.4) * 0.14
+        ? THREE.MathUtils.lerp(-Math.PI * 1.2, targetRy, introT)
+        : targetRy + Math.sin(t * 1.4) * (isFrontLogoAi ? 0.05 : 0.14)
       rig.current.rotation.z = introT >= 1 ? Math.sin(t * 2.4) * 0.04 : 0
     }
     if (ring.current) {
@@ -127,17 +131,112 @@ function VictoryActor({ id, charId, color, stageColors, skipIntro }: { id: Fight
   )
 }
 
+function VictoryPodium2D({ id: _id, charId, color, stageColors }: { id: FighterId; charId: CharacterId; color: string; stageColors?: { main: string; surface: string; edge: string } }) {
+  const cvsRef = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    let raf = 0
+    const t0 = performance.now()
+    const confetti = Array.from({ length: 28 }, (_, i) => ({
+      rx: (i * 0.37) % 1,
+      ry: (i * 0.61) % 1,
+      sp: 0.18 + (i % 5) * 0.06,
+      col: CONFETTI_PALETTE[i % CONFETTI_PALETTE.length],
+    }))
+    const draw = (now: number) => {
+      const cvs = cvsRef.current
+      if (cvs) {
+        const dpr = Math.min(1.5, window.devicePixelRatio || 1)
+        const w = cvs.clientWidth || 300
+        const h = cvs.clientHeight || 300
+        if (cvs.width !== Math.round(w * dpr) || cvs.height !== Math.round(h * dpr)) {
+          cvs.width = Math.round(w * dpr)
+          cvs.height = Math.round(h * dpr)
+        }
+        const g = cvs.getContext('2d')
+        if (g) {
+          g.setTransform(dpr, 0, 0, dpr, 0, 0)
+          g.clearRect(0, 0, w, h)
+          const t = (now - t0) / 1000
+          const unitPx = Math.min(w, h) * 0.28
+          const cx = w * 0.5
+          const cy = h * 0.54
+          for (const cf of confetti) {
+            const py = ((cf.ry + t * cf.sp) % 1) * h
+            const px = (cf.rx + Math.sin(t * 2 + cf.rx * 8) * 0.04) * w
+            g.fillStyle = cf.col
+            g.fillRect(px, py, 6, 4)
+          }
+          g.fillStyle = stageColors?.surface ?? '#1e293b'
+          g.beginPath(); g.ellipse(cx, cy + unitPx * 0.92, unitPx * 1.15, unitPx * 0.24, 0, 0, Math.PI * 2); g.fill()
+          g.strokeStyle = stageColors?.edge ?? color
+          g.lineWidth = 3; g.stroke()
+          drawFighter2D(g, { charId, x: cx, y: cy, unitPx, facing: 1, pose: 'victory', timeSec: t })
+        }
+      }
+      raf = window.requestAnimationFrame(draw)
+    }
+    raf = window.requestAnimationFrame(draw)
+    return () => window.cancelAnimationFrame(raf)
+  }, [charId, color, stageColors])
+  return <canvas ref={cvsRef} className="block h-full w-full" />
+}
+
 export function VictoryPodium3D({ id, charId, color, stageColors, skipIntro }: { id: FighterId; charId: CharacterId; color: string; stageColors?: { main: string; surface: string; edge: string }; skipIntro?: boolean }) {
+  const mode = detectWebGLMode()
+  const fallback = <VictoryPodium2D id={id} charId={charId} color={color} stageColors={stageColors} />
+  if (mode === 'none') return fallback
+  const isSoft = mode === 'software'
   return (
-    <Canvas camera={{ position: [0, 1.05, 4.75], fov: 40 }} gl={{ alpha: true, antialias: true }}>
-      <ambientLight intensity={0.95} />
-      <directionalLight position={[3, 6, 4]} intensity={1.7} color="#fffbeb" />
-      <directionalLight position={[-3, 4, -4]} intensity={1.25} color="#ffffff" />
-      <pointLight position={[-3, 2, 2]} intensity={1.2} color={color} />
-      <ConfettiParticles />
-      <VictoryActor id={id} charId={charId} color={color} stageColors={stageColors} skipIntro={skipIntro} />
-    </Canvas>
+    <WebGLCanvasBoundary fallback={fallback}>
+      <Canvas camera={{ position: [0, 1.05, 4.75], fov: 40 }} gl={{ alpha: true, antialias: !isSoft, powerPreference: isSoft ? 'default' : 'high-performance', failIfMajorPerformanceCaveat: false }}>
+        <ambientLight intensity={0.95} />
+        <directionalLight position={[3, 6, 4]} intensity={1.7} color="#fffbeb" />
+        <directionalLight position={[-3, 4, -4]} intensity={1.25} color="#ffffff" />
+        <pointLight position={[-3, 2, 2]} intensity={1.2} color={color} />
+        <ConfettiParticles />
+        <VictoryActor id={id} charId={charId} color={color} stageColors={stageColors} skipIntro={skipIntro} />
+      </Canvas>
+    </WebGLCanvasBoundary>
   )
+}
+
+function ClappingPodium2D({ charId }: { charId: CharacterId }) {
+  const cvsRef = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    let raf = 0
+    const t0 = performance.now()
+    const draw = (now: number) => {
+      const cvs = cvsRef.current
+      if (cvs) {
+        const dpr = Math.min(1.5, window.devicePixelRatio || 1)
+        const w = cvs.clientWidth || 120
+        const h = cvs.clientHeight || 120
+        if (cvs.width !== Math.round(w * dpr) || cvs.height !== Math.round(h * dpr)) {
+          cvs.width = Math.round(w * dpr)
+          cvs.height = Math.round(h * dpr)
+        }
+        const g = cvs.getContext('2d')
+        if (g) {
+          g.setTransform(dpr, 0, 0, dpr, 0, 0)
+          g.clearRect(0, 0, w, h)
+          drawFighter2D(g, {
+            charId,
+            x: w * 0.5,
+            y: h * 0.54,
+            unitPx: Math.min(w, h) * 0.34,
+            facing: 1,
+            pose: 'clap',
+            timeSec: (now - t0) / 1000,
+            hideWeapon: true,
+          })
+        }
+      }
+      raf = window.requestAnimationFrame(draw)
+    }
+    raf = window.requestAnimationFrame(draw)
+    return () => window.cancelAnimationFrame(raf)
+  }, [charId])
+  return <canvas ref={cvsRef} className="block h-full w-full" />
 }
 
 function ClappingActor({ id, charId }: { id: FighterId; charId: CharacterId }) {
@@ -165,11 +264,17 @@ function ClappingActor({ id, charId }: { id: FighterId; charId: CharacterId }) {
 }
 
 export function ClappingPodium3D({ id, charId }: { id: FighterId; charId: CharacterId }) {
+  const mode = detectWebGLMode()
+  const fallback = <ClappingPodium2D charId={charId} />
+  if (mode === 'none') return fallback
+  const isSoft = mode === 'software'
   return (
-    <Canvas camera={{ position: [0.14, 0.5, 2.45], fov: 34 }} dpr={1} gl={{ alpha: true, antialias: true }} onCreated={({ camera }) => camera.lookAt(0.14, 0.4, 0)}>
-      <ambientLight intensity={1.0} />
-      <directionalLight position={[2, 5, 4]} intensity={1.5} color="#ffffff" />
-      <ClappingActor id={id} charId={charId} />
-    </Canvas>
+    <WebGLCanvasBoundary fallback={fallback}>
+      <Canvas camera={{ position: [0.14, 0.5, 2.45], fov: 34 }} dpr={1} gl={{ alpha: true, antialias: !isSoft, powerPreference: isSoft ? 'default' : 'high-performance', failIfMajorPerformanceCaveat: false }} onCreated={({ camera }) => camera.lookAt(0.14, 0.4, 0)}>
+        <ambientLight intensity={1.0} />
+        <directionalLight position={[2, 5, 4]} intensity={1.5} color="#ffffff" />
+        <ClappingActor id={id} charId={charId} />
+      </Canvas>
+    </WebGLCanvasBoundary>
   )
 }

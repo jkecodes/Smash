@@ -4,7 +4,10 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { CHARACTERS } from '../game/characters'
+import { getProjHeat } from '../game/projHeat'
 import { useGameStore } from '../game/store'
+import { getUltActorPose } from '../game/ai/UltActorPose'
+import { ultTimelineClock } from '../game/ai/UltTimelineClock'
 import type { FighterId, FsmState } from '../game/types'
 
 /** 模型縮放到的目標身高（碰撞盒是 1x1x1，腳底對齊碰撞盒底部）。 */
@@ -60,14 +63,21 @@ export function ModelAvatar({ id, url, onReady }: { id: FighterId; url: string; 
   const gltf = useLoader(GLTFLoader, url)
   const built = useMemo(() => {
     const root = cloneSkinned(gltf.scene)
-    const mats: THREE.Material[] = []
+    const matSnaps: { mat: THREE.Material; baseTransparent: boolean; baseOpacity: number; baseDepthWrite: boolean }[] = []
     root.traverse((o) => {
       const m = o as THREE.Mesh
       if (!m.isMesh) return
       m.castShadow = true
       m.frustumCulled = false
       m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone()
-      mats.push(...[m.material].flat())
+      for (const mat of [m.material].flat()) {
+        matSnaps.push({
+          mat,
+          baseTransparent: mat.transparent,
+          baseOpacity: mat.opacity,
+          baseDepthWrite: mat.depthWrite,
+        })
+      }
     })
     const box = new THREE.Box3().setFromObject(root)
     const size = box.getSize(new THREE.Vector3())
@@ -80,7 +90,7 @@ export function ModelAvatar({ id, url, onReady }: { id: FighterId; url: string; 
     const inner = new THREE.Group()
     inner.rotation.y = MODEL_YAW_OFFSET
     inner.add(holder)
-    return { inner, holder, mats, root }
+    return { inner, holder, matSnaps, root }
   }, [gltf])
 
   // 動畫：模型若自帶動畫片段，依名稱對應到狀態機；沒有就用程序式晃動
@@ -110,15 +120,24 @@ export function ModelAvatar({ id, url, onReady }: { id: FighterId; url: string; 
   useEffect(() => { onReady() }, [built])
   const last = useRef<FsmState>('IDLE')
   const lastSkill = useRef<string | null>(null)
+  const animTimeRef = useRef(0)
   useEffect(() => () => { anim?.mixer.stopAllAction() }, [anim])
 
   useFrame((_, dt) => {
-    const f = useGameStore.getState().fighters[id]
-    const t = performance.now() / 1000
-    const { holder, mats } = built
+    const gs = useGameStore.getState()
+    const f = gs.fighters[id]
+    const now = performance.now()
+    const ultPose = getUltActorPose(id)
+    const timeScale = gs.paused || ultPose?.hitstopFreeze ? 0 : ultTimelineClock.getFighterTimeScale(id, now, gs.paused)
+    const scaledDt = Math.min(0.05, dt) * timeScale
+    animTimeRef.current += scaledDt
+    const t = animTimeRef.current
+    const cutin = gs.ultCutin
+    const isCutinCaster = !!cutin && now < cutin.until && (cutin.casterId ? cutin.casterId === id : cutin.charId === f.character)
+    const { holder, matSnaps } = built
 
     if (anim) {
-      anim.mixer.update(dt)
+      anim.mixer.update(scaledDt)
       const skillId = f.skill?.def.id ?? null
       const newSkill = skillId !== lastSkill.current // 連段換招時重播攻擊動作
       lastSkill.current = skillId
@@ -144,11 +163,17 @@ export function ModelAvatar({ id, url, onReady }: { id: FighterId; url: string; 
         holder.rotation.x += (0.16 - holder.rotation.x) * 0.35
         holder.position.x += (0 - holder.position.x) * 0.35
         holder.scale.y += (0.82 - holder.scale.y) * 0.35
+      } else if (f.fsm === 'HITSTUN') {
+        const hitFromBehind = f.vel[0] * (f.facing[0] || 1) > 1.5
+        holder.rotation.x += ((hitFromBehind ? 0.45 : -0.45) - holder.rotation.x) * 0.35
+        holder.position.x += (0 - holder.position.x) * 0.35
+        holder.scale.y += (1 - holder.scale.y) * 0.35
       } else {
         holder.rotation.x += (0 - holder.rotation.x) * 0.35
         holder.position.x += (0 - holder.position.x) * 0.35
         holder.scale.y += (1 - holder.scale.y) * 0.35
       }
+      holder.rotation.z = 0
     } else {
       // 程序式姿態（靜態模型）
       let lean = 0, bob = 0, sy = 1, z = 0
@@ -158,25 +183,37 @@ export function ModelAvatar({ id, url, onReady }: { id: FighterId; url: string; 
         case 'ATTACK_STARTUP': lean = -0.12; sy = 0.92; break
         case 'ATTACK_ACTIVE': lean = 0.35; z = 0.15; break
         case 'ATTACK_RECOVERY': lean = 0.1; break
-        case 'HITSTUN': lean = -0.45; break
+        case 'HITSTUN': lean = (f.vel[0] * (f.facing[0] || 1) > 1.5 ? 0.48 : -0.48); break
         case 'LEDGE': lean = 0; bob = 0.1; break
         case 'DODGE': lean = 0.35; sy = 0.85; break
         default: bob = Math.sin(t * 2.5) * 0.015
       }
       holder.rotation.x += (lean - holder.rotation.x) * 0.3
+      holder.rotation.z = 0
       holder.position.y += (bob - holder.position.y) * 0.5
       holder.position.z += (z - holder.position.z) * 0.4
       holder.scale.y += (sy - holder.scale.y) * 0.3
     }
 
-    // 受擊閃白、攻擊發光、無敵閃爍
-    const flash = f.flashMs > 0
-    const blink = f.invulnMs > 0 && Math.floor(performance.now() / 80) % 2 === 0
-    const glow = f.fsm === 'ATTACK_ACTIVE' ? 0.35 : 0
-    for (const m of mats as any[]) {
-      if (m.emissive) m.emissive.setScalar(flash ? 1 : glow)
-      m.transparent = true
-      m.opacity = blink ? 0.45 : 1
+    // 受擊閃白、過熱閃紅、攻擊發光、無敵閃爍
+    const flash = !isCutinCaster && f.flashMs > 0
+    const overheatRed = gs.phase === 'playing' && !isCutinCaster && (getProjHeat(id)?.overheatMs ?? 0) > 0
+    const overheatPulse = overheatRed ? 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(now * 0.022)) : 0
+    const blink = !isCutinCaster && f.invulnMs > 0 && Math.floor(now / 80) % 2 === 0
+    const glow = isCutinCaster ? 0.2 : f.fsm === 'ATTACK_ACTIVE' ? 0.35 : 0
+    for (const s of matSnaps) {
+      const m = s.mat as any
+      if (m.emissive) {
+        if (flash) m.emissive.setScalar(1)
+        else if (overheatRed) m.emissive.setRGB(overheatPulse, overheatPulse * 0.08, overheatPulse * 0.08)
+        else m.emissive.setScalar(glow)
+      }
+      const wantTrans = blink ? true : s.baseTransparent
+      if (s.mat.transparent !== wantTrans) {
+        s.mat.transparent = wantTrans
+      }
+      s.mat.depthWrite = blink ? false : s.baseDepthWrite
+      s.mat.opacity = blink ? 0.45 : s.baseOpacity
     }
   })
 

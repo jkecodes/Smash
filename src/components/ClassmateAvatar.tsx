@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import type { ClassmateUltActor } from '../game/classmateUltEffect'
 import type { ClassmateStyle, Summon } from '../game/types'
 
 interface ClassmateSpec {
@@ -34,6 +35,8 @@ export function ClassmateModel3D({
   attacking = false,
   hurt = false,
   seed = 0,
+  summon,
+  ultActor,
 }: {
   style: ClassmateStyle
   dir?: number
@@ -41,35 +44,75 @@ export function ClassmateModel3D({
   attacking?: boolean
   hurt?: boolean
   seed?: number
+  summon?: Summon
+  ultActor?: ClassmateUltActor
 }) {
   const st: ClassmateStyle = style
   const sp = SPECS[st]
   const root = useRef<THREE.Group>(null)
+  const torso = useRef<THREE.Group>(null)
+  const head = useRef<THREE.Group>(null)
   const legL = useRef<THREE.Group>(null)
   const legR = useRef<THREE.Group>(null)
   const armL = useRef<THREE.Group>(null)
   const armR = useRef<THREE.Group>(null)
+  const yawRef = useRef((dir >= 0 ? 1 : -1) * Math.PI / 2)
 
-  useFrame(() => {
+  useFrame((_, dt) => {
     const t = performance.now() * 0.001
-    const sw = running ? Math.sin(t * 14 + seed) * 0.72 : Math.sin(t * 3.5 + seed) * 0.1
-    const atkKick = attacking ? -1.15 : 0
+    // 每幀從動態實體（Summon / ClassmateUltActor）讀取最新狀態，避免掛在 spawn 瞬間的靜態 props 上
+    const liveDir = summon
+      ? (summon.dir ?? (Math.abs(summon.vel[0]) > 0.25 ? Math.sign(summon.vel[0]) : 1))
+      : ultActor
+        ? ultActor.dir
+        : dir
+    const liveRunning = summon ? (!!summon.grounded && Math.abs(summon.vel[0]) > 0.45) : ultActor ? ultActor.running : running
+    const liveAir = summon ? !summon.grounded : false
+    const liveHurt = summon ? summon.hitstunMs > 0 : hurt
+    const atkRatio = summon && summon.fireIntervalMs > 0 ? summon.fireCdMs / summon.fireIntervalMs : 0
+    const liveAttacking = summon ? atkRatio > 0.62 : ultActor ? ultActor.attacking : attacking
+    const atkPhase = summon ? Math.max(0, Math.min(1, (1 - atkRatio) / 0.38)) : (Math.sin(t * 14 + seed) * 0.5 + 0.5)
+
+    const sw = liveRunning ? Math.sin(t * 15 + seed) * 0.92 : Math.sin(t * 3.8 + seed) * 0.16
+    const targetYaw = liveDir >= 0 ? Math.PI / 2 : -Math.PI / 2
+    yawRef.current = THREE.MathUtils.lerp(yawRef.current, targetYaw, Math.min(1, dt * 16))
 
     if (root.current) {
-      root.current.rotation.y = dir >= 0 ? Math.PI / 2 : -Math.PI / 2
-      root.current.rotation.z = hurt ? 0.35 : running ? Math.sin(t * 14 + seed) * 0.05 : 0
-      root.current.position.y = running ? Math.abs(Math.sin(t * 14 + seed)) * 0.06 : 0
+      root.current.rotation.y = yawRef.current
+      root.current.rotation.z = liveHurt ? 0.42 : liveRunning ? Math.sin(t * 15 + seed) * 0.07 : Math.sin(t * 2.4 + seed) * 0.025
+      root.current.position.y = liveRunning ? Math.abs(Math.sin(t * 15 + seed)) * 0.1 : liveAir ? 0.04 : Math.sin(t * 3.2 + seed) * 0.025
     }
-    if (legL.current) legL.current.rotation.x = sw
-    if (legR.current) legR.current.rotation.x = -sw
-    if (armR.current) armR.current.rotation.x = atkKick || -sw * 0.85
-    if (armL.current) armL.current.rotation.x = atkKick ? -0.4 : sw * 0.85
+    if (torso.current) {
+      torso.current.rotation.x = liveHurt ? -0.25 : liveAttacking ? 0.28 : liveRunning ? 0.16 : liveAir ? Math.max(-0.2, Math.min(0.25, (summon?.vel[1] ?? 0) * -0.02)) : 0.04
+      torso.current.rotation.y = liveAttacking ? Math.sin(atkPhase * Math.PI) * 0.38 : liveRunning ? Math.sin(t * 15 + seed) * 0.14 : Math.sin(t * 2.1 + seed) * 0.06
+    }
+    if (head.current) {
+      head.current.rotation.x = liveAttacking ? -0.14 : liveRunning ? -0.08 + Math.sin(t * 30 + seed) * 0.04 : Math.sin(t * 2.6 + seed) * 0.05
+      head.current.rotation.y = liveRunning ? -Math.sin(t * 15 + seed) * 0.08 : Math.sin(t * 1.9 + seed) * 0.12
+    }
+    if (legL.current) legL.current.rotation.x = liveHurt ? -0.45 : liveAir ? -0.58 : sw
+    if (legR.current) legR.current.rotation.x = liveHurt ? 0.55 : liveAir ? 0.36 : -sw
+    if (armR.current) {
+      armR.current.rotation.x = liveHurt
+        ? -1.4
+        : liveAttacking
+          ? -1.75 + Math.sin(atkPhase * Math.PI) * 1.35
+          : liveAir
+            ? -0.78
+            : -sw * 0.95
+      armR.current.rotation.z = liveAttacking ? -0.22 : liveRunning ? 0.12 : 0.08
+    }
+    if (armL.current) {
+      armL.current.rotation.x = liveHurt ? -1.1 : liveAttacking ? 0.55 : liveAir ? -0.55 : sw * 0.95
+      armL.current.rotation.z = liveAttacking ? 0.24 : liveRunning ? -0.12 : -0.08
+    }
   })
 
   // 模型腳底在 y = -0.58，上移對齊 s.pos 中心並縮放成與正式角色同等身高
   const k = 1.52 * sp.scale
   return (
     <group ref={root} scale={k} position={[0, 0.34 * sp.scale, 0]}>
+      <group ref={torso}>
       {/* 身體：制服上衣／格紋西裝外套＋白襯衫領口＋腰帶／百褶裙＋頸部 */}
       <mesh position={[0, -0.13, 0]} castShadow>
         <cylinderGeometry args={[0.175, sp.isKikyo ? 0.275 : 0.22, 0.5, 12]} />
@@ -122,6 +165,7 @@ export function ClassmateModel3D({
       </group>
 
       {/* 頭部＋動漫五官＋前額瀏海＋兩側鬢角 */}
+      <group ref={head}>
       <mesh position={[0, 0.34, 0.02]} castShadow><sphereGeometry args={[0.2, 14, 14]} /><meshStandardMaterial color="#fde8d7" /></mesh>
       <mesh position={[0, 0.385, -0.02]}><sphereGeometry args={[0.222, 14, 12]} /><meshStandardMaterial color={sp.hair} /></mesh>
       <mesh position={[0, 0.455, 0.125]} rotation={[0.38, 0, 0]}><boxGeometry args={[0.31, 0.072, 0.11]} /><meshStandardMaterial color={sp.hair} /></mesh>
@@ -214,6 +258,7 @@ export function ClassmateModel3D({
           ))}
         </>
       )}
+      </group>
 
       {/* 左手 */}
       <group ref={armL} position={[-0.24, 0.06, 0]}>
@@ -273,14 +318,12 @@ export function ClassmateModel3D({
           </mesh>
         )}
       </group>
+      </group>
     </group>
   )
 }
 
 export function ClassmateAvatar({ s }: { s: Summon }) {
   const st: ClassmateStyle = s.style ?? 'shohei'
-  const dir = Math.abs(s.vel[0]) > 0.25 ? Math.sign(s.vel[0]) : 1
-  const running = !!s.grounded && Math.abs(s.vel[0]) > 0.6
-  const attacking = s.fireCdMs > s.fireIntervalMs * 0.72
-  return <ClassmateModel3D style={st} dir={dir} running={running} attacking={attacking} hurt={s.hitstunMs > 0} seed={s.id} />
+  return <ClassmateModel3D style={st} summon={s} seed={s.id} />
 }

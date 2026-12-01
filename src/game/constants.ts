@@ -32,7 +32,7 @@ export const PLATFORM_THICKNESS = 0.25
 export const DROP_THROUGH_MS = 300
 // 抓邊
 export const LEDGE_X = STAGE_HALF.x
-export const LEDGE_HANG_MS = 4000
+export const LEDGE_HANG_MS = 10000
 export const LEDGE_REGRAB_MS = 800
 export const SPAWN_X = { p1: -4, p2: 4 } as const
 

@@ -11,7 +11,7 @@ const SLOTS: { key: string; label: string; id: string }[] = [
   { key: 's1', label: '特招', id: 's1' },
   { key: 'side', label: '特招＋左右', id: 'side' },
   { key: 'up', label: '特招＋上', id: 'up' },
-  { key: 'down', label: '長按特招', id: 'down' },
+  { key: 'down', label: '蓄力特招', id: 'down' },
 ]
 const FORM_NAMES: Record<string, string[]> = {
   chess: ['兵', '騎士', '主教', '城堡', '皇后'],
@@ -40,7 +40,7 @@ const FULL_SLOTS: { label: string; id: string }[] = [
   { label: '特招＋左右', id: 'side' },
   { label: '特招＋上', id: 'up' },
   { label: '特招＋下', id: 'down' },
-  { label: '長按特招', id: 's2' },
+  { label: '蓄力特招', id: 's2' },
   { label: '大招', id: 'ult' },
 ]
 interface Mode { title: string; color: string; desc: string; prefix: string }
@@ -70,10 +70,10 @@ function keyRowsOf(s: Sword, skKey: string): [string, string][] {
   if (kit) {
     const lo = CHARACTERS[kit].loadout
     const pick = (key: string) => tc(getSkill(lo[key] ?? lo[key.startsWith('skill2') ? 'skill2' : 'skill1'])?.name ?? '—')
-    rows.push([tc('特招 {k}', { k: skKey }), pick('skill1')], [tc('左右＋{k}', { k: skKey }), pick('skill1:side')], [tc('上＋{k}', { k: skKey }), pick('skill1:up')], [tc('下＋{k}', { k: skKey }), pick('skill1:down')], [tc('長按 {k}', { k: skKey }), pick('skill2')])
+    rows.push([tc('特招 {k}', { k: skKey }), pick('skill1')], [tc('左右＋{k}', { k: skKey }), pick('skill1:side')], [tc('上＋{k}', { k: skKey }), pick('skill1:up')], [tc('下＋{k}', { k: skKey }), pick('skill1:down')], [tc('蓄力特招（長按 {k}）', { k: skKey }), pick('skill2')])
   } else {
     const n = (id: string) => tc(getSkill(`hakuri.${id}.${s.name}`)?.name ?? '—')
-    rows.push([tc('特招 {k}', { k: skKey }), n('s1')], [tc('左右＋{k}', { k: skKey }), n('side')], [tc('上＋{k}', { k: skKey }), tc('伯理自己的回場技（不變）')], [tc('下＋{k}', { k: skKey }), n('down')], [tc('長按 {k}', { k: skKey }), n('s2')])
+    rows.push([tc('特招 {k}', { k: skKey }), n('s1')], [tc('左右＋{k}', { k: skKey }), n('side')], [tc('上＋{k}', { k: skKey }), tc('伯理自己的回場技（不變）')], [tc('下＋{k}', { k: skKey }), n('down')], [tc('蓄力特招（長按 {k}）', { k: skKey }), n('s2')])
   }
   return rows
 }

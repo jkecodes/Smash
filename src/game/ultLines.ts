@@ -39,6 +39,7 @@ export const JP_ORIGIN_CHARS = new Set<CharacterId>([
   'tomori', 'anon', 'rana', 'soyo', 'taki',
   'uika', 'mutsumi', 'umiri', 'nyamu', 'sakiko',
   'taiki', 'chinatsu', 'hina',
+  'genichiro', 'isshin',
 ])
 
 type LocalizedLine = { zh: string; ja: string; en: string }
@@ -50,8 +51,8 @@ type LocalizedLine = { zh: string; ja: string; en: string }
 export const ULT_LINES: Record<CharacterId, LocalizedLine[]> = {
   // ── 經典街機與任天堂 ──
   tetro: [{
-    zh: '長條 I 型鎖定目標——接下來是『四行全消（TETRIS）』的審判時刻！',
-    ja: 'Iミノ、ロックオン――今こそ『テトリス（4ライン消し）』を叩き込む時だ！',
+    zh: '長條 I 型鎖定目標——接下來是『四行全消』的審判時刻！',
+    ja: 'Iミノ、ロックオン――今こそ『テトリス』を叩き込む時だ！',
     en: 'Line piece locked on — time for a four-line TETRIS judgment!',
   }],
   mino: [{
@@ -65,8 +66,8 @@ export const ULT_LINES: Record<CharacterId, LocalizedLine[]> = {
     en: 'Power Pellet charged — now it is my turn to chase you down!',
   }],
   blinky: [{
-    zh: '加速至極限狀態（Cruise Elroy）——紅色鬼影已經就在你身後！',
-    ja: '限界速度（クルーズ・エルロイ）突入――赤い影はもうお前の背後だ！',
+    zh: '加速至極限狀態——紅色鬼影已經就在你身後！',
+    ja: '限界速度突入――赤い影はもうお前の背後だ！',
     en: 'Entering Cruise Elroy overdrive — the red shadow is right behind you!',
   }],
   mario: [{
@@ -298,14 +299,14 @@ export const ULT_LINES: Record<CharacterId, LocalizedLine[]> = {
   }],
   sojo: [{
     zh: '這就是我追求的雲雷之力啊——『刳雲・鳴』，全部電焦吧！！',
-    ja: 'これが『刳雲』の真価だ――『鳴（めい）』、まとめて焼き焦がせ！！',
+    ja: 'これが『刳雲』の真価だ――『鳴』、まとめて焼き焦がせ！！',
     en: 'This is Kuregumo’s true worth — Mei, scorch them all!!',
   }],
 
   // ── 魔男伊奇（原作日文引用） ──
   ichi: [{
     zh: '捕獲獵物的儀式開始啦——『雷狐』降臨，一口氣貫穿吧！',
-    ja: '狩りの時間だ！来い、『雷狐（ウロロ）』――貫け！！',
+    ja: '狩りの時間だ！来い、『雷狐』――貫け！！',
     en: 'Hunting time! Come forth, Uroro — strike straight through!!',
   }],
   desscaras: [{
@@ -362,7 +363,7 @@ export const ULT_LINES: Record<CharacterId, LocalizedLine[]> = {
     en: 'One For All 100% — Go beyond, Plus Ultra!!',
   }],
   bakugo: [{
-    zh: '吃我這記極限迴轉爆破——『榴彈砲撞擊（Howitzer Impact）』！！',
+    zh: '吃我這記極限迴轉爆破——『榴彈砲撞擊』！！',
     ja: '消し飛べカス共――『ハウザーインパクト』！！',
     en: 'Get blasted to pieces — Howitzer Impact!!',
   }],
@@ -509,13 +510,13 @@ export const ULT_LINES: Record<CharacterId, LocalizedLine[]> = {
     en: 'You insulted my hair?! Crazy Diamond — DORARARARARA!!',
   }],
   angelo: [{
-    zh: '把你的體內變成水庫吧——『水項鍊（Aqua Necklace）』侵入！',
+    zh: '把你的體內變成水庫吧——『水項鍊』侵入！',
     ja: 'お前の体の中から食い破ってやる――『アクア・ネックレス』！！',
     en: 'Tearing you apart from the inside — Aqua Necklace!!',
   }],
   joseph: [{
-    zh: '見識波紋與戰術計算的極致吧——『波紋疾走（Overdrive）』！！',
-    ja: 'くらえ、ジョースター流の真骨頂――『波紋疾走（オーバードライブ）』！！',
+    zh: '見識波紋與戰術計算的極致吧——『波紋疾走』！！',
+    ja: 'くらえ、ジョースター流の真骨頂――『波紋疾走』！！',
     en: 'Feel the pinnacle of Hamon — Overdrive!!',
   }],
 
@@ -694,8 +695,8 @@ export const ULT_LINES: Record<CharacterId, LocalizedLine[]> = {
     en: 'Generating max-compute response — firing parallel token burst!',
   }],
   claude: [{
-    zh: '啟用『深度延伸思考（Extended Thinking）』——多層推理光束一齊鎖定！',
-    ja: '『拡張思考モード（Extended Thinking）』起動――多層推論ビーム一斉照射！',
+    zh: '啟用『深度延伸思考』——多層推理光束一齊鎖定！',
+    ja: '『拡張思考モード』起動――多層推論ビーム一斉照射！',
     en: 'Extended Thinking engaged — locking multi-step reasoning beams onto target!',
   }],
   gemini: [{
@@ -771,9 +772,9 @@ export const ULT_LINES: Record<CharacterId, LocalizedLine[]> = {
 
   // ── 空洞騎士 & 絲之歌 ──
   hkKnight: [{
-    zh: '……（體內深淵虛空全面沸騰，『深淵嘯叫』化作漆黑狂瀾席捲而上）',
-    ja: '……（内なる虚無が沸騰し、『アビスの叫び』が漆黒の奔流となって吹き上がる）',
-    en: '...(The Void boils within — Abyss Shreds surge skyward in a pitch-black storm)',
+    zh: '……體內深淵虛空全面沸騰，『深淵嘯叫』化作漆黑狂瀾席捲而上。',
+    ja: '……内なる虚無が沸騰し、『アビスの叫び』が漆黒の奔流となって吹き上がる。',
+    en: '...The Void boils within — Abyss Shriek surges skyward in a pitch-black storm.',
   }],
   hornet: [{
     zh: 'HEGALE！紡絲結網鎖住全場——嘗嘗絲之歌的凌厲針鋒吧！',
@@ -783,9 +784,9 @@ export const ULT_LINES: Record<CharacterId, LocalizedLine[]> = {
 
   // ── Blasphemous ──
   penitent: [{
-    zh: '……（舉起燃燒贖罪烈焰的「孽刃」，降下神聖奇蹟之懺悔雷光）',
-    ja: '……（贖罪の炎を纏う『メア・クルパ』を掲げ、奇蹟の聖雷を降らせる）',
-    en: '...(Raises Mea Culpa wreathed in penance, calling down Miraculous judgment)',
+    zh: '……高舉燃燒贖罪烈焰的「孽刃」，降下神聖奇蹟之懺悔雷光。',
+    ja: '……贖罪の炎を纏う『メア・クルパ』を掲げ、奇蹟の聖雷を降らせる。',
+    en: '...Mea Culpa rises wreathed in penance, calling down Miraculous judgment.',
   }],
 
   // ── 海綿寶寶 ──
@@ -847,6 +848,209 @@ export const ULT_LINES: Record<CharacterId, LocalizedLine[]> = {
     ja: '最後の巨大な黄金マッチに火を灯す――深井戸の闇を焼き払う炎よ、舞え！',
     en: 'Striking the giant golden match — blazing light scatters the deepest well!',
   }],
+
+  // ── 隻狼：暗影雙死（葦名弦一郎 / 葦名一心）──
+  genichiro: [
+    {
+      zh: '讓你見識見識，巴之雷吧。',
+      ja: '巴の雷、見せてやろう。',
+      en: 'Behold the lightning of Tomoe.',
+    },
+    {
+      zh: '為了守護這葦名，無論何等異端之力，我都會將其收為己用！',
+      ja: '俺は、この葦名を守るためならば、どのような異端の力であれ従えてみせる！',
+      en: 'For the sake of Ashina, I will seize any manner of heretical strength!',
+    },
+    {
+      zh: '忍者啊，可別說我卑鄙無恥！',
+      ja: '忍びよ、卑怯とは言うまいな！',
+      en: 'A shinobi would know the difference between honor and victory!',
+    },
+  ],
+  isshin: [
+    {
+      zh: '老夫必須讓這葦名，從黃泉歸來。',
+      ja: '儂はこの葦名を、黄泉帰らせねばならぬ。',
+      en: 'I must restore Ashina from the underworld.',
+    },
+    {
+      zh: '熱血沸騰起來了啊！來吧，一決勝負！',
+      ja: '血が、滾って来たわ！行くぞ、隻狼ぉっ！',
+      en: 'How my blood boils! Face me, Sekiro!',
+    },
+    {
+      zh: '可憐孫兒的最後遺願啊……放馬過來吧！',
+      ja: '哀れな孫の最後の願いじゃ……参れ、隻狼！',
+      en: 'Pitiful grandchild—this was your last wish. Come, Sekiro!',
+    },
+  ],
+
+  // ── 神魔之塔（五屬性主角：莫莉 / 肖恩 / 鄧肯 / 奈寶尼 / 安多）──
+  molly: [
+    {
+      zh: '水元素聽我號令——界限突破！讓冰海星河連消吞沒整個戰場！',
+      ja: '水エレメントよ、我が命に従え――限界突破・氷海星河！',
+      en: 'Water elements heed my call—Limit Break: Frost Sea Cascade!',
+    },
+    {
+      zh: '深海的智慧將化作無盡水符石——準備迎接冰晶之潮吧！',
+      ja: '深海の叡智が無数の水ルーンとなる――氷晶の波を受け止めなさい！',
+      en: 'Abyssal wisdom crystallizes into endless Water Runestones!',
+    },
+  ],
+  sean: [
+    {
+      zh: '燃燒吧，龍焰之魂——界限突破！火焰符石全盤解放！',
+      ja: '燃え上がれ、竜炎の魂――限界突破・業火の連斬！',
+      en: 'Burn bright, dragon flame—Limit Break: Blazing Runestone Slash!',
+    },
+    {
+      zh: '以龍焰騎士肖恩之名起誓——這記焚天斬擊絕不留情！',
+      ja: '竜炎騎士ショーンの名に誓う――この一撃、容赦はしない！',
+      en: 'On my honor as Flame Dragon Knight Sean—feel the inferno!',
+    },
+  ],
+  duncan: [
+    {
+      zh: '感受大地的咆哮吧——界限突破！森羅木符石天崩地裂！',
+      ja: '大地の咆哮を聞け――限界突破・森羅万象の天崩撃！',
+      en: 'Hear the earth roar—Limit Break: Verdant Cataclysm!',
+    },
+    {
+      zh: '在自然王者的戰斧面前，沒有任何敵人站得住腳！',
+      ja: '大地王者の戦斧の前では、何者も立ち尽くすことはできぬ！',
+      en: 'Before the Earth King’s axe, none can remain standing!',
+    },
+  ],
+  nathaniel: [
+    {
+      zh: '以聖言之名審判一切——界限突破！光輝符石天譴降臨！',
+      ja: '聖言の名のもとに裁きを下す――限界突破・光輝天罰！',
+      en: 'By the Holy Scriptures—Limit Break: Celestial Judgement!',
+    },
+    {
+      zh: '真理與聖光同在，破除虛妄的聖輝極光將於此刻綻放！',
+      ja: '真理と聖光は共にあり――虚妄を貫く極光よ、今こそ放て！',
+      en: 'Truth and holy light converge—shatter the darkness!',
+    },
+  ],
+  endor: [
+    {
+      zh: '深淵符文共鳴吧——界限突破！暗元素萬象寂滅！',
+      ja: '深淵のルーンよ共鳴せよ――限界突破・幽冥万象滅！',
+      en: 'Abyssal runes resonate—Limit Break: Umbral Annihilation!',
+    },
+    {
+      zh: '靈魂與暗影皆為吾之食糧……安多將帶你墜入無盡暗夜！',
+      ja: '魂も影もすべて我が糧となる……終わらぬ闇夜へ堕ちなさい！',
+      en: 'Soul and shadow alike sustain me—sink into endless night!',
+    },
+  ],
+
+  // ── Starblast Tier 7 終極星艦 ──
+  sbOdyssey: [
+    {
+      zh: 'Tier 7 重艦奧德賽——主砲能源充能 100%，發射毀滅級脈衝！',
+      ja: 'Tier 7 重艦オデッセイ――主砲充填100%、殲滅パルス発射！',
+      en: 'Tier 7 Odyssey—Main cannon at 100%! Firing mega pulse!',
+    },
+    {
+      zh: '見識 Vanilla 最強單發火力——在巨大電漿球面前灰飛煙滅吧！',
+      ja: '最強の一撃を思い知れ――巨大プラズマ砲で塵と化せ！',
+      en: 'Witness maximum vanilla firepower—vaporize before the mega pulse!',
+    },
+  ],
+  sbX3: [
+    {
+      zh: 'Shadow X-3 引擎極限加速——於音速軌跡中鎖定並貫穿目標！',
+      ja: 'Shadow X-3 フルブースト――音速の軌跡で標的を撃ち抜く！',
+      en: 'Shadow X-3 full boost—locking on and piercing at hyper-velocity!',
+    },
+    {
+      zh: '玻璃大砲？只要速度夠快，你連我的尾焰都觸碰不到！',
+      ja: 'スピードさえあれば、俺の残像にすら触れられまい！',
+      en: 'Glass cannon? You won’t even graze my thruster trail!',
+    },
+  ],
+  sbBastion: [
+    {
+      zh: 'Tier 7 堡壘全砲門解鎖——六連收斂火網，傾瀉無限彈幕！',
+      ja: 'Tier 7 バスティオン全砲門解放――六連収束弾幕、掃射開始！',
+      en: 'Tier 7 Bastion weapons free—unleashing the six-barrel bullet hose!',
+    },
+    {
+      zh: '這就是 Bullet Hose 的壓制力——把整片星域徹底打穿！',
+      ja: 'これぞ弾幕要塞の制圧力――宙域ごと撃ち抜くぞ！',
+      en: 'Feel true bullet-hose suppression—shredding the entire sector!',
+    },
+  ],
+  sbAries: [
+    {
+      zh: 'Tier 7 牡羊座超級裝甲啟動——滿載護盾，超新星轟炸全開！',
+      ja: 'Tier 7 アリエス超装甲展開――最大シールド、超新星砲撃！',
+      en: 'Tier 7 Aries heavy armor engaged—max shields, supernova barrage!',
+    },
+    {
+      zh: '無人能擊穿全遊戲最厚的防禦——準備迎接裝甲衝角與爆炎齊射！',
+      ja: '最強のシールドは誰にも抜けぬ――装甲衝角と爆炎を喰らえ！',
+      en: 'Unbreakable hull shields at maximum—brace for ramming speed!',
+    },
+  ],
+
+  // ── 神偷奶爸（維克特 Vector）──
+  vector: [
+    {
+      zh: '因為我叫做 Vector！同時具備『方向』與『大小』！OH YEAH!!',
+      ja: '俺の名はベクター！『方向』と『大きさ』を同時に備えた犯罪者だ！OH YEAH!!',
+      en: 'Because I am VECTOR—committing crimes with both DIRECTION and MAGNITUDE! OH YEAH!!',
+    },
+    {
+      zh: '食人魚發射槍、縮小光線、再加上偷來的月球——你剛才正式被 Vectored 啦！',
+      ja: 'ピラニア銃に縮小光線、そして盗んだ月――今お前はベクターされたぜ！',
+      en: 'Piranha gun, Shrink Ray, and the Moon—you just got VECTORED!',
+    },
+    {
+      zh: '看清楚這身橘色連帽運動服吧——月球歸我維克特啦！',
+      ja: 'このオレンジのジャージを見よ――月は俺ベクターのものだ！',
+      en: 'Feast your eyes on this orange tracksuit—the Moon belongs to Vector!',
+    },
+  ],
+
+  // ── Infinity Blade 不死神王 Raidriar ＆ 賽瑞斯 Siris ──
+  raidriar: [
+    {
+      zh: '表現得不錯，你擊敗了我的部下……但現在才是真正的考驗——迎接你的末日吧！',
+      ja: '見事だ、我が配下を倒したか……だが真の試練はここからだ――滅びを受けよ！',
+      en: 'Most impressive. You have defeated my champions, but now you face the true test. Prepare to meet your doom!',
+    },
+    {
+      zh: '跪伏於神王與無盡之劍面前——你不過是漫長輪迴中的又一具微塵！',
+      ja: '神王とインフィニティ・ブレイドの前に跪け――貴様は長き輪廻の塵に過ぎぬ！',
+      en: 'Kneel before the God King and the Infinity Blade—you are merely dust in the endless cycle!',
+    },
+    {
+      zh: '不死族的王權永恆不滅——以此無盡聖光賜你徹底的解脫！',
+      ja: '不死者の王権は永遠に滅びぬ――この無尽の光で永遠の眠りを授けよう！',
+      en: 'The reign of the Deathless is eternal—let the Infinity Blade grant you oblivion!',
+    },
+  ],
+  siris: [
+    {
+      zh: '為了終結代代相傳的血色犧牲——神王，今日我必將斬斷你的不朽王冠！',
+      ja: '代々続いた血の犠牲を終わらせるため――神王よ、今日ここで貴様の不死を断ち切る！',
+      en: 'To end generations of sacrifice—God King, today your immortality falls to my blade!',
+    },
+    {
+      zh: '寒冰魔戒與烈焰魔戒之力共鳴——在無盡之劍的連擊下化為灰燼吧！',
+      ja: '氷と炎の指輪が共鳴する――インフィニティ・ブレイドの連撃に散れ！',
+      en: 'The Ring of Ice and Fire resonates—crumble beneath the strikes of the Infinity Blade!',
+    },
+    {
+      zh: '無論多少次倒下與輪迴，這一次，沒有任何不死神明能阻止我的腳步！',
+      ja: '幾度倒れ輪廻しようとも、この一撃だけは誰にも止めさせない！',
+      en: 'No matter how many lives the cycle takes, not even the Deathless can stop this strike!',
+    },
+  ],
 }
 
 /** 解析勝利台詞（若為日系原作角色，附上原作日文句並以日文發聲） */
@@ -892,12 +1096,13 @@ const HIGH_VOICE_CHARS = new Set<CharacterId>([
   'tomori', 'anon', 'rana', 'soyo', 'taki', 'uika', 'mutsumi', 'umiri', 'nyamu', 'sakiko',
   'lumine', 'march7th', 'firefly', 'ellen', 'miyabi', 'jinhsi', 'nona', 'miramira',
   'kaoruko', 'akira', 'ruri', 'umi', 'miyo', 'maomao', 'neon', 'syuen', 'chinatsu', 'hina',
-  'erika', 'arisa', 'rapi', 'anis', 'ladyfrog', 'siren', 'hornet',
+  'erika', 'arisa', 'rapi', 'anis', 'ladyfrog', 'siren', 'hornet', 'molly', 'endor',
 ])
 
 const DEEP_VOICE_CHARS = new Set<CharacterId>([
   'kong', 'ryu', 'kaiba', 'sukuna', 'samura', 'zhongli', 'angelo', 'doh', 'jinshi',
-  'kiyoka', 'rintaro', 'raloud', 'sojo', 'penitent', 'joseph', 'dad', 'tedlutz', 'stsRegent',
+  'kiyoka', 'rintaro', 'raloud', 'sojo', 'penitent', 'joseph', 'dad', 'tedlutz', 'stsRegent', 'genichiro', 'isshin',
+  'duncan', 'sbOdyssey', 'sbBastion', 'sbAries',
 ])
 
 let cachedVoices: SpeechSynthesisVoice[] = []

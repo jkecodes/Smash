@@ -1,7 +1,8 @@
 import './animeGachaSkills'
 import { getSkill } from './registry'
 import { build, type Spec } from './chessSkills'
-import type { FighterId, SkillContext } from '../types'
+import { marchPath } from '../tortleBridge'
+import type { FighterId, FighterState, SkillContext } from '../types'
 
 /**
  * 《青春之箱》（Blue Box）榮明學園三人組 ＋ 《崩壞：星穹鐵道》三月七（三命途切換）專屬招式：
@@ -543,8 +544,15 @@ set('hina.ult', '#f472b6', {
   hooks: {
     onStart(c: SkillContext) {
       c.scratch.n = 0
+      c.scratch._hinaCutin = false
       c.caster.damage = Math.max(0, c.caster.damage - 10)
       c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#f472b6', ttl: 500, radius: 3.8, plane: 'vertical' })
+    },
+    onHit(c: SkillContext, tgt: FighterState) {
+      if (!c.scratch._hinaCutin) {
+        c.scratch._hinaCutin = true
+        c.triggerUltCutin(1, [tgt.id])
+      }
     },
     onTick(c: SkillContext) {
       if (c.phase !== 'active') return
@@ -552,6 +560,7 @@ set('hina.ult', '#f472b6', {
       if (c.scratch.t <= 0 && (c.scratch.n ?? 0) < 6) {
         c.scratch.t = 135
         c.scratch.n = (c.scratch.n ?? 0) + 1
+        c.resetHits()
         const tgt = c.nearestEnemy()
         if (tgt) {
           const side = c.scratch.n % 2 ? 1.15 : -1.15
@@ -575,8 +584,7 @@ set('hina.ult', '#f472b6', {
 //    1 = 巡獵・虛數（仙舟雙劍＆拜師強化）
 //    2 = 長夜月・記憶冰（召喚憶靈「長夜」！）
 // ============================================================================
-const marchPath: Partial<Record<FighterId, 0 | 1 | 2>> = {}
-const pathOf = (id: FighterId): 0 | 1 | 2 => marchPath[id] ?? 0
+const pathOf = (id: FighterId): 0 | 1 | 2 => ((marchPath[id] ?? 0) as 0 | 1 | 2)
 export const getMarchPath = pathOf
 const PATH_META = [
   { name: '❄ 存護・冰', color: '#38bdf8' },

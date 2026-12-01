@@ -26,6 +26,9 @@ export const STAGES_TSV = `
 空洞騎士 ||| ホロウナイト ||| Hollow Knight
 空洞騎士：絲之歌 ||| ホロウナイト：シルクソング ||| Hollow Knight: Silksong
 海綿寶寶 ||| スポンジ・ボブ ||| SpongeBob SquarePants
+神偷奶爸 ||| 怪盗グルー ||| Despicable Me
+隻狼：暗影雙死 ||| SEKIRO: SHADOWS DIE TWICE ||| Sekiro: Shadows Die Twice
+神魔之塔 ||| 神魔の塔 ||| Tower of Saviors
 
 # ---- 舞台名稱 (68) ----
 博麗神社 ||| 博麗神社 ||| Hakurei Shrine

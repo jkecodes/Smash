@@ -332,8 +332,8 @@ set('zhongli.down', '#d97706', {
 
 set('zhongli.s2', '#fbbf24', {
   k: 'custom',
-  name: '地心・玉璋護盾（安如磐石・霸體震退）',
-  cd: 2200,
+  name: '地心・玉璋護盾（安如磐石・減傷護盾）',
+  cd: 3000,
   startup: 95,
   active: 220,
   recovery: 220,
@@ -347,6 +347,10 @@ set('zhongli.s2', '#fbbf24', {
     },
     onActive(c: SkillContext) {
       c.setInvulnerable(550)
+      c.caster.jadeShieldMaxHp = 45
+      c.caster.jadeShieldHp = 45
+      c.caster.jadeShieldMaxMs = 10000
+      c.caster.jadeShieldMs = 10000
       c.fx({ kind: 'text', pos: [c.caster.pos[0], c.caster.pos[1] + 1.45, 0], color: '#fde047', ttl: 850, text: '安如磐石！' })
       c.fx({ kind: 'pillar', pos: [c.caster.pos[0], c.caster.pos[1] - 0.5, 0], color: '#fbbf24', ttl: 420, radius: 1.25 })
       c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#fde047', ttl: 380, radius: 3.1, plane: 'vertical' })
@@ -362,43 +366,59 @@ set('zhongli.s2', '#fbbf24', {
     Object.assign(u, {
       name: '天星！（天動萬象・巨型石化隕石）',
       ultStyle: 'barrage',
-      startupMs: 420,
-      activeMs: 1650,
-      recoveryMs: 360,
+      startupMs: 160,
+      activeMs: 1500,
+      recoveryMs: 340,
       damage: 28,
       applyStatus: { kind: 'freeze', ms: 2200 },
       knockback: { dir: [0, 0.55, 1], base: 18, scaling: 18, radial: true, hitstunMs: 420 },
       hooks: {
         onStart(c: SkillContext) {
           c.setInvulnerable(1900)
+          c.setGravityScale(0)
+          c.setVelocity(0, 0, 0)
           c.scratch.dropped = false
+          c.scratch.tx = 0
+          c.scratch.ty = 0
           c.fx({ kind: 'text', pos: [c.caster.pos[0], c.caster.pos[1] + 1.55, 0], color: '#fde047', ttl: 1200, text: '天動萬象！' })
-          c.fx({ kind: 'ring', pos: [c.caster.pos[0], c.caster.pos[1] + 6.5, 0], color: '#f59e0b', ttl: 700, radius: 4.5 })
+          c.fx({ kind: 'ring', pos: [c.caster.pos[0], c.caster.pos[1] + 8.5, 0], color: '#f59e0b', ttl: 750, radius: 4.8 })
         },
         onTick(c: SkillContext) {
+          if (c.phase === 'recovery') {
+            c.setGravityScale(1)
+            return
+          }
+          c.setVelocity(0, 0, 0)
           if (c.phase !== 'active') return
-          c.setLocalVelocity(0, 0, 0)
-          if (!c.scratch.dropped && c.phaseMs >= 160) {
+          const fallDir = (c.caster.facing[0] ?? 1) >= 0 ? 1 : -1
+          if (!c.scratch.dropped && c.phaseMs >= 40) {
             c.scratch.dropped = true
             const foe = c.nearestEnemy()
-            const tx = foe ? foe.pos[0] : c.caster.pos[0] + c.forward[0] * 3.8
+            const tx = foe ? foe.pos[0] : c.caster.pos[0] + fallDir * 4.5
             const ty = foe ? foe.pos[1] : c.caster.pos[1]
-            // 巨型八面岩星自高空斜砸而下
-            c.fx({ kind: 'pillar', pos: [tx, ty - 0.5, 0], color: '#f59e0b', ttl: 750, radius: 3.4 })
-            c.fx({ kind: 'ring', pos: [tx, ty, 0], color: '#fde047', ttl: 650, radius: 5.2 })
-            c.fx({ kind: 'burst', pos: [tx, ty + 0.5, 0], color: '#fbbf24', ttl: 700, count: 36, speed: 12, size: 0.26 })
+            c.scratch.tx = tx
+            c.scratch.ty = ty
+            const spawnX = tx - fallDir * 11.5
+            const spawnY = ty + 16.0
+            // 高空降下的巨型 3D 天星隕石本體（面朝右由左上往右下、面朝左由右上往左下持續俯衝）
+            c.fx({ kind: 'ring', pos: [spawnX, spawnY, 0], color: '#fde047', ttl: 520, radius: 4.2, plane: 'vertical' })
+            c.fx({ kind: 'burst', pos: [spawnX, spawnY, 0], color: '#fbbf24', ttl: 520, count: 22, speed: 9, size: 0.22 })
             c.spawnProjectile({
-              pos: [tx - c.forward[0] * 2.5, ty + 8.5, 0],
-              vel: [c.forward[0] * 7.5, -24, 0],
-              radius: 2.2,
-              ttlMs: 750,
+              pos: [spawnX, spawnY, 0],
+              vel: [fallDir * 14.5, -20.5, 0],
+              gravity: -5,
+              radius: 2.3,
+              ttlMs: 1300,
               pierce: true,
               color: '#f59e0b',
-              explodeRadius: 5.2,
-              maxRange: 20,
+              explodeRadius: 5.8,
+              maxRange: 40,
             })
-            c.shake(0.85)
+            c.shake(0.55)
           }
+        },
+        onEnd(c: SkillContext) {
+          c.setGravityScale(1)
         },
       },
     } as Partial<typeof u>)

@@ -1,7 +1,20 @@
 import { create } from 'zustand'
-import { finishUltSceneSmooth, startUltScene, ultScreenFxFor, type ScreenFxKind } from './ultScene'
-import { cancelUltSpeech, pickUltQuote, speakQuote } from './ultLines'
+import { finishUltSceneSmooth, shiftUltSceneTime, startUltScene, ultScreenFxFor, type ScreenFxKind } from './ultScene'
+import { ultCinematicStage, resolveUltCinematicProfile } from './ultCinematicStage'
+import { getUltimateStoryboard } from './ai/UltimateStoryboardManifest'
+import { isolatedStageManager } from './ai/IsolatedCinematicStageManager'
+import { cinematicTransitionBridge } from './ai/CharacterCameraChoreography'
+import { cinematicDualActorAnimator, resolveCharDualActorSpec } from './ai/CinematicDualActorAnimator'
+import { ultimateFlow } from './ai/UltimateFlowCoordinator'
+import type { UltimateArchetype } from './ai/ArchetypeUltimateCameraDirector'
+import { cancelUltSpeech, pickUltQuote } from './ultLines'
 import { sfx } from './audio'
+import { useLangStore } from './i18n'
+/** 大招特寫結束、招式爆發的瞬間通知（runtime 註冊畫面震動等，避免 store 反向依賴 runtime） */
+export const ultImpactListeners = new Set<() => void>()
+/** 最近一次大招特寫台詞（攝影棚字幕據此略過重複的第一句） */
+export let lastUltCutinLine = ''
+
 import { CHARACTERS, CHARACTER_IDS } from './characters'
 import { ENERGY_MAX, SHIELD_MAX, SPAWN_X, START_STOCKS } from './constants'
 import { STAGE_IDS, type StageForm, type StageId } from './stages'
@@ -34,6 +47,7 @@ export function createFighter(id: FighterId, character: CharacterId, stocks = ST
     facing: [faceRight ? 1 : -1, 0], grounded: false, jumpsLeft: 2, skill: null, cooldowns: {},
     comboBufferMs: 0, hitstunMs: 0, invulnMs: 0, respawnMs: 0, slowFactor: 1, flashMs: 0,
     alive: false, firstSpawn: true, ultReady: false, dodgeMs: 0, dodgeKind: null, dodgeDir: [0, 0], airDodgeUsed: false, caged: false, upSpecialUsed: 0, diveStartY: null, dropMs: 0, downMs: 0, ledgeSide: 0, ledgeMs: 0, ledgeCd: 0,
+    statusKind: null, statusMs: 0, statusBy: null, elementAura: null, elementAuraMs: 0, elementReactCdMs: 0,
     comboCount: 0, comboTimerMs: 0, lastHitBy: null, jumpBufferMs: 0, coyoteMs: 0,
     stats: { kos: 0, koList: [], damageDealt: 0, damageTaken: 0, maxCombo: 0, perfectShields: 0 },
   }
@@ -44,7 +58,7 @@ const emptyUi = (c: CharacterId): UiFighter => {
   return {
     name: ch.name, color: ch.color, damage: 0, stocks: START_STOCKS,
     energy: ENERGY_MAX, shield: SHIELD_MAX, fsm: 'IDLE', charge: 0, ultReady: false,
-    combo: 0, stats: { kos: 0, koList: [], damageDealt: 0, damageTaken: 0, maxCombo: 0, perfectShields: 0 },
+    combo: 0, elementAura: null, stats: { kos: 0, koList: [], damageDealt: 0, damageTaken: 0, maxCombo: 0, perfectShields: 0 },
     slots: [],
   }
 }
@@ -119,7 +133,8 @@ interface GameStore {
   setPaused(p: boolean): void
   /** 電腦玩家難度：0=真人，1~9=CPU 等級 */
   cpu: Record<FighterId, number>
-  setCpu(id: FighterId, lv: number): void
+  manualCpu: Partial<Record<FighterId, boolean>>
+  setCpu(id: FighterId, lv: number, manual?: boolean): void
   /** 玩家拖曳匯入的自訂模型（blob URL） */
   playerModel: Record<FighterId, { url: string; name: string } | null>
   setPlayerModel(id: FighterId, file: File | null): void
@@ -127,7 +142,7 @@ interface GameStore {
   zoneVersion: number
   summonVersion: number
   fxVersion: number
-  ultCutin: { charId: CharacterId; casterId?: FighterId; name: string; skillName: string; color: string; ultStyle?: 'catch' | 'barrage'; caughtCount?: number; line: string; origLine?: string; startedAt: number; until: number } | null
+  ultCutin: { charId: CharacterId; casterId?: FighterId; name: string; skillName: string; color: string; ultStyle?: 'catch' | 'barrage' | 'charge'; archetype?: UltimateArchetype; caughtCount?: number; victimIds?: FighterId[]; useDualTrack?: boolean; isolatedVictimsOnly?: boolean; line: string; origLine?: string; startedAt: number; until: number } | null
   fatalFlash: { until: number; startedAt: number; freezeMs: number; slowMs: number; x: number; y: number; ax?: number; ay?: number; kind: SpecialZoomKind } | null
   screenFx: { kind: ScreenFxKind; until: number; startedAt?: number; dissolvingAt?: number; letterbox?: boolean; local?: boolean; charId?: CharacterId; worldPos?: [number, number]; radius?: string } | null
   countdown: 'VS' | '3' | '2' | '1' | 'SMASH!!!' | 'SUDDEN DEATH' | null
@@ -135,7 +150,7 @@ interface GameStore {
   gameFinish: { winner: FighterId; until: number; x: number; y: number; attacker?: FighterId; ax?: number; ay?: number } | null
   /** 慢動作演出中（最後一擊／GAME 結束）：物理也要放慢，由 SimLoop 手動以縮小的時間步長推進 */
   slowMo: number
-  triggerUltCutin(data: { charId: CharacterId; casterId?: FighterId; name: string; skillName: string; color: string; ultStyle?: 'catch' | 'barrage'; caughtCount?: number; line?: string; origLine?: string }): void
+  triggerUltCutin(data: { charId: CharacterId; casterId?: FighterId; name: string; skillName: string; color: string; ultStyle?: 'catch' | 'barrage' | 'charge'; archetype?: UltimateArchetype; caughtCount?: number; victimIds?: FighterId[]; useDualTrack?: boolean; isolatedVictimsOnly?: boolean; line?: string; origLine?: string }): void
   triggerFatalFlash(x: number, y: number, ax?: number, ay?: number, kind?: SpecialZoomKind): void
   triggerScreenFx(kind: ScreenFxKind, durationMs: number, opts?: boolean | { letterbox?: boolean; local?: boolean; charId?: CharacterId; worldPos?: [number, number]; radius?: string }): void
   /** 大招結束時的 3 階段濾鏡空間收縮溶解退場（0.45 秒平滑還原舞台原色） */
@@ -150,12 +165,81 @@ interface GameStore {
 }
 
 let _matchSeqCounter = 0
+let _pausedAtMs: number | null = null
+const pauseShiftListeners: Array<(deltaMs: number) => void> = []
+export function registerPauseShiftListener(fn: (deltaMs: number) => void) {
+  pauseShiftListeners.push(fn)
+}
+
+interface PendingTimerEntry {
+  fn: () => void
+  remainingMs: number
+  startedAt: number
+  timerId: ReturnType<typeof setTimeout> | null
+}
+const _pendingTimers = new Set<PendingTimerEntry>()
+
+function schedulePauseAwareTimeout(fn: () => void, delayMs: number) {
+  const entry: PendingTimerEntry = {
+    fn,
+    remainingMs: Math.max(0, delayMs),
+    startedAt: performance.now(),
+    timerId: null,
+  }
+  const fire = () => {
+    _pendingTimers.delete(entry)
+    entry.fn()
+  }
+  _pendingTimers.add(entry)
+  if (_pausedAtMs === null) {
+    entry.timerId = setTimeout(fire, entry.remainingMs)
+  }
+}
+
+function pauseAllPendingTimers(now: number) {
+  _pendingTimers.forEach((entry) => {
+    if (entry.timerId !== null) {
+      clearTimeout(entry.timerId)
+      entry.timerId = null
+      entry.remainingMs = Math.max(0, entry.remainingMs - Math.max(0, now - entry.startedAt))
+    }
+  })
+}
+
+function resumeAllPendingTimers(now: number) {
+  _pendingTimers.forEach((entry) => {
+    if (entry.timerId === null) {
+      entry.startedAt = now
+      entry.timerId = setTimeout(() => {
+        _pendingTimers.delete(entry)
+        entry.fn()
+      }, Math.max(0, entry.remainingMs))
+    }
+  })
+}
+
+function clearAllPendingTimers() {
+  _pendingTimers.forEach((entry) => {
+    if (entry.timerId !== null) clearTimeout(entry.timerId)
+  })
+  _pendingTimers.clear()
+}
 
 export const useGameStore = create<GameStore>((set, get) => ({
   phase: 'menu',
   winner: null,
   playerCount: 2,
-  setPlayerCount: (n) => set({ playerCount: Math.max(2, Math.min(8, Math.round(n))) }),
+  setPlayerCount: (n) => set((s) => {
+    const next = Math.max(2, Math.min(8, Math.round(n)))
+    if (next >= s.playerCount) return { playerCount: next }
+    const nextCpu = { ...s.cpu }
+    const nextManual = { ...s.manualCpu }
+    for (const id of ALL_FIGHTER_IDS.slice(next)) {
+      nextCpu[id] = s.cpuDefault
+      delete nextManual[id]
+    }
+    return { playerCount: next, cpu: nextCpu, manualCpu: nextManual }
+  }),
   stockCount: START_STOCKS,
   setStockCount: (n) => set({ stockCount: Math.max(1, Math.min(8, Math.round(n))) }),
   teamMode: false,
@@ -217,10 +301,52 @@ export const useGameStore = create<GameStore>((set, get) => ({
   ui: buildUi(DEFAULT_SELECTION),
   showDebug: false,
   paused: false,
-  // 勝負已定（gameFinish 收尾演出中）或不在對戰中時不能暫停；取消暫停永遠允許
-  setPaused: (p) => set((s) => (p && (s.gameFinish || s.phase !== 'playing') ? {} : { paused: p })),
+  // 勝負已定（gameFinish 收尾演出中）或不在對戰中時不能暫停；暫停時凍結所有計時器與時間戳，解除時平移補回
+  setPaused: (p) => {
+    const cur = get()
+    if (p && (cur.gameFinish || cur.phase !== 'playing')) return
+    if (p === cur.paused) return
+    const now = performance.now()
+    if (p) {
+      _pausedAtMs = now
+      pauseAllPendingTimers(now)
+      set({ paused: true })
+      return
+    }
+    const deltaMs = _pausedAtMs !== null ? Math.max(0, now - _pausedAtMs) : 0
+    _pausedAtMs = null
+    if (deltaMs > 0) {
+      ultCinematicStage.shiftTime(deltaMs)
+      cinematicTransitionBridge.shiftTime(deltaMs)
+      shiftUltSceneTime(deltaMs)
+      for (let i = 0; i < pauseShiftListeners.length; i++) {
+        pauseShiftListeners[i](deltaMs)
+      }
+    }
+    set((s) => ({
+      paused: false,
+      ultCutin: s.ultCutin ? { ...s.ultCutin, startedAt: s.ultCutin.startedAt + deltaMs, until: s.ultCutin.until + deltaMs } : null,
+      fatalFlash: s.fatalFlash ? { ...s.fatalFlash, startedAt: s.fatalFlash.startedAt + deltaMs, until: s.fatalFlash.until + deltaMs } : null,
+      screenFx: s.screenFx
+        ? {
+          ...s.screenFx,
+          startedAt: s.screenFx.startedAt !== undefined ? s.screenFx.startedAt + deltaMs : undefined,
+          dissolvingAt: s.screenFx.dissolvingAt !== undefined ? s.screenFx.dissolvingAt + deltaMs : undefined,
+          until: s.screenFx.until + deltaMs,
+        }
+        : null,
+    }))
+    resumeAllPendingTimers(now)
+  },
   cpu: { ...DEFAULT_CPU },
-  setCpu: (id, lv) => set((s) => ({ cpu: { ...s.cpu, [id]: Math.max(0, Math.min(9, Math.round(lv))) } })),
+  manualCpu: {},
+  setCpu: (id, lv, manual = false) => set((s) => {
+    const nextLv = Math.max(0, Math.min(9, Math.round(lv)))
+    return {
+      cpu: { ...s.cpu, [id]: nextLv },
+      manualCpu: manual ? { ...s.manualCpu, [id]: nextLv > 0 } : s.manualCpu,
+    }
+  }),
   playerModel: { p1: null, p2: null, p3: null, p4: null, p5: null, p6: null, p7: null, p8: null },
   setPlayerModel: (id, file) => {
     const old = get().playerModel[id]
@@ -235,23 +361,71 @@ export const useGameStore = create<GameStore>((set, get) => ({
   gameFinish: null,
   slowMo: 1,
   triggerUltCutin: (data) => {
-    const cutinMs = 1750
+    const cutinMs = 1100
     const startedAt = performance.now()
     const until = startedAt + cutinMs
     const quote = pickUltQuote(data.charId)
-    const line = data.line ?? quote.main
-    const origLine = data.origLine ?? quote.orig
+    // 抓到對象進攝影棚的大招：特寫直接用分鏡第一句，攝影棚字幕從第二句接續，避免連讀兩句不同的話
+    let studioFirst: string | undefined
+    if (!data.line && data.useDualTrack && (data.victimIds?.length ?? 0) > 0) {
+      const d0 = getUltimateStoryboard(data.charId).shots.find((sh) => sh.dialogue)?.dialogue
+      if (d0) studioFirst = d0[useLangStore.getState().lang] || d0.zh
+    }
+    const line = data.line ?? studioFirst ?? quote.main
+    lastUltCutinLine = line
+    const origLine = data.origLine ?? (studioFirst ? undefined : quote.orig)
     // 特寫期間先不啟動全場背景與全域濾鏡，讓正臉特寫擁有專屬視覺效果；特寫結束接續招式爆發時再展開全場大招特效
     set({ ultCutin: { ...data, line, origLine, startedAt, until } })
-    speakQuote(data.charId, origLine ?? quote.speakText, quote.speakLang)
-    setTimeout(() => {
+    schedulePauseAwareTimeout(() => {
       const cur = get()
       if ((cur.ultCutin?.until ?? 0) <= performance.now()) {
         set({ ultCutin: null })
+        ultImpactListeners.forEach((fn) => fn())
         if (cur.phase === 'playing' && !cur.gameFinish) {
-          startUltScene(data.charId, data.color, 3400)
-          const fx = ultScreenFxFor(data.charId)
-          cur.triggerScreenFx(fx.kind, 3200, { letterbox: fx.letterbox, local: fx.local, charId: data.charId, radius: '42vmax' })
+          const activeIds = ALL_FIGHTER_IDS.slice(0, cur.playerCount)
+          const casterId = data.casterId ?? activeIds.find((fid) => cur.fighters[fid]?.alive && cur.fighters[fid]?.character === data.charId) ?? null
+          const casterPos = casterId ? cur.fighters[casterId]?.pos : undefined
+          const arch = data.archetype
+          const victims = data.victimIds ?? []
+          const useDualTrack = data.useDualTrack ?? (data.ultStyle === 'catch' && victims.length > 0)
+          const isolatedVictimsOnly = data.isolatedVictimsOnly ?? (data.ultStyle === 'catch' && victims.length > 0)
+          const sb = getUltimateStoryboard(data.charId)
+          const uniqueProfile = resolveUltCinematicProfile(data.charId)
+          const isIsolatedStudio = useDualTrack && isolatedVictimsOnly && victims.length > 0
+
+          if (isIsolatedStudio) {
+            // 抓到對象的必殺技：不更動原本戰鬥場地背景，僅帶入施放者＋受擊者前往獨立攝影棚演出
+            ultCinematicStage.enter({
+              charId: data.charId,
+              casterId,
+              victimIds: victims,
+              stageMode: 'FULL_SWAP',
+              isolatedVictimsOnly: true,
+              useDualTrack: true,
+              anchorX: casterPos?.[0] ?? 0,
+              anchorY: Math.max(0.8, casterPos?.[1] ?? 1),
+              durationMs: sb.totalDurationMs,
+              minShowMs: Math.max(1200, sb.totalDurationMs - 150),
+            })
+          } else {
+            // 非捕獲型大招：保留主場地即時戰鬥與過場字幕（不進獨立攝影棚遮蔽主場地）
+            const liveDur = Math.max(sb.totalDurationMs, uniqueProfile.durationMs)
+            startUltScene(data.charId, data.color, Math.min(4200, liveDur))
+            ultCinematicStage.enter({
+              charId: data.charId,
+              casterId,
+              victimIds: victims,
+              stageMode: 'OVERLAY',
+              isolatedVictimsOnly: false,
+              useDualTrack: false,
+              anchorX: casterPos?.[0] ?? 0,
+              anchorY: Math.max(0.8, casterPos?.[1] ?? 1),
+              durationMs: liveDur,
+              minShowMs: Math.min(liveDur, arch === 'TRANSFORMATION' ? 1600 : 2200),
+            })
+            const fx = ultScreenFxFor(data.charId)
+            cur.triggerScreenFx(fx.kind, Math.min(3600, liveDur), { letterbox: fx.letterbox, local: fx.local, charId: data.charId, radius: '42vmax' })
+          }
         }
       }
     }, cutinMs + 30)
@@ -263,7 +437,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const startedAt = performance.now()
     const until = startedAt + dur
     set({ fatalFlash: { until, startedAt, freezeMs, slowMs, x, y, ax, ay, kind } })
-    setTimeout(() => {
+    schedulePauseAwareTimeout(() => {
       if ((get().fatalFlash?.until ?? 0) <= performance.now()) set({ fatalFlash: null })
     }, dur + 25)
   },
@@ -272,18 +446,19 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const startedAt = performance.now()
     const until = startedAt + durationMs
     set({ screenFx: { kind, until, startedAt, ...cfg } })
-    setTimeout(() => {
+    schedulePauseAwareTimeout(() => {
       if ((get().screenFx?.until ?? 0) <= performance.now()) set({ screenFx: null })
     }, durationMs + 30)
   },
   dissolveScreenFx: (fadeMs = 450) => {
     finishUltSceneSmooth(fadeMs)
+    ultCinematicStage.finishSmooth(fadeMs)
     const cur = get().screenFx
     if (!cur) return
     const now = performance.now()
     const until = now + fadeMs
     set({ screenFx: { ...cur, dissolvingAt: now, until, letterbox: false } })
-    setTimeout(() => {
+    schedulePauseAwareTimeout(() => {
       if ((get().screenFx?.until ?? 0) <= performance.now()) set({ screenFx: null })
     }, fadeMs + 25)
   },
@@ -293,6 +468,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     randomSlots: { ...s.randomSlots, [id]: isRandom },
   })),
   startMatch: () => {
+    _pausedAtMs = null
+    clearAllPendingTimers()
     const { selection, randomSlots, randomStage, stageId, stockCount, teamMode, randomTeams, teamCount, playerCount, suddenDeath, killMode } = get()
     let nextTeams = get().teams
     if (teamMode && randomTeams) {
@@ -300,6 +477,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const shuffled = [...active].sort(() => Math.random() - 0.5)
       nextTeams = { ...nextTeams }
       shuffled.forEach((id, i) => { nextTeams[id] = i % teamCount })
+    }
+    if (teamMode && !randomTeams) {
+      const distinctTeams = new Set(ALL_FIGHTER_IDS.slice(0, playerCount).map((id) => nextTeams[id] ?? 0))
+      if (distinctTeams.size < 2) return
     }
     const nextStage = randomStage
       ? (STAGE_IDS[Math.floor(Math.random() * STAGE_IDS.length)] ?? STAGE_IDS[0])
@@ -353,7 +534,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   // 時間到平手 → Sudden Death：像重新開局一樣 3-2-1，最後顯示 SUDDEN DEATH（人物回到出生點、分數保留）
   startSuddenDeathCountdown: () => {
     const matchSeq = ++_matchSeqCounter
-    ; (useGameStore as any)._matchSeq = matchSeq
+      ; (useGameStore as any)._matchSeq = matchSeq
     set({ countdown: '3' })
     sfx('ui')
     let elapsed = 0, last = performance.now(), step = 0
@@ -375,11 +556,25 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }, 40)
   },
   endMatch: (w) => {
+    _pausedAtMs = null
+    clearAllPendingTimers()
     cancelUltSpeech()
+    cinematicTransitionBridge.reset()
+    cinematicDualActorAnimator.stop()
+    ultimateFlow.terminateUltimate(true)
+    isolatedStageManager.exitCinematicStage()
+    ultCinematicStage.exit()
     set({ phase: 'ended', winner: w, paused: false, ultCutin: null, fatalFlash: null, screenFx: null, countdown: null, gameFinish: null })
   },
   toMenu: () => {
+    _pausedAtMs = null
+    clearAllPendingTimers()
     cancelUltSpeech()
+    cinematicTransitionBridge.reset()
+    cinematicDualActorAnimator.stop()
+    ultimateFlow.terminateUltimate(true)
+    isolatedStageManager.exitCinematicStage()
+    ultCinematicStage.exit()
     set({ phase: 'menu', winner: null, paused: false, ultCutin: null, fatalFlash: null, screenFx: null, countdown: null, gameFinish: null })
   },
   publishUi: (ui) => set({ ui }),

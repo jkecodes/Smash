@@ -14,13 +14,29 @@ import { TIER_COLORS, TIER_STATS, getSteveBlocks, type BlockTier } from '../game
 import { StageDecor, StageParticles, useStageSurfaceTexture } from './StageArt'
 import { StageGimmickView } from './StageGimmicks'
 import { getMechanic } from '../game/mechanics'
+import { ELEMENT_INFO } from '../game/elements'
+import { getProjHeat } from '../game/projHeat'
 import { runtime } from '../game/runtime'
 import { ultScene, ultCamDist, ultCamStyle } from '../game/ultScene'
+import { ultCinematicStage } from '../game/ultCinematicStage'
+import { isolatedStageManager } from '../game/ai/IsolatedCinematicStageManager'
+import { cinematicTransitionBridge } from '../game/ai/CharacterCameraChoreography'
+import { cinematicDualActorAnimator } from '../game/ai/CinematicDualActorAnimator'
+import { ultimateFlow } from '../game/ai/UltimateFlowCoordinator'
+import { ultimateArbiter } from '../game/ai/UltimateTimeArbiter'
+import { captureSlowMoBridge } from '../game/ai/UltimateCaptureSlowMoBridge'
+import { ultimateCameraDirector, type CameraTargetSnapshot } from '../game/ai/ArchetypeUltimateCameraDirector'
+import { ultTimelineClock, type ActiveShotInfoOut } from '../game/ai/UltTimelineClock'
+import { sampleShotCamera, type ShotCameraContext, type ShotCameraSampleOut } from '../game/ai/UltimateShotCameraPresets'
+import { clearAllUltActorPoses, setUltActorPose } from '../game/ai/UltActorPose'
 import { stepSimulation } from '../game/sim'
+import { respawnPlatformSystem } from '../game/combat/RespawnPlatformSystem'
+import { DEFAULT_SMASH_CHARGE_CONFIG, smashChargeController } from '../game/combat/SmashChargeController'
+import { smashChargeAuraPool } from '../game/combat/SmashChargeAuraEffectPool'
 import { useProfileStore } from '../game/profile'
 import { useNetStore } from '../game/net'
 import { getActiveFighterIds, useGameStore } from '../game/store'
-import { ALL_FIGHTER_IDS, PLAYER_COLORS, type FighterId } from '../game/types'
+import { ALL_FIGHTER_IDS, PLAYER_COLORS, type CharacterId, type FighterId } from '../game/types'
 
 function PlatformView({ p, i, h, theme }: { p: PlatformDef; i: number; h: { x: number; y: number; z: number }; theme: StageTheme }) {
   const visRef = useRef<THREE.Group>(null)
@@ -353,22 +369,47 @@ export function Arena() {
   const h = stage.half
   const theme = stage.theme
   const surfaceTex = useStageSurfaceTexture(stage.id)
+  const arenaRef = useRef<THREE.Group>(null)
 
   useEffect(() => {
     return () => { runtime.platformBodies = [] }
   }, [stage.id, stageForm])
 
+  useFrame(() => {
+    if (!arenaRef.current) return
+    const now = performance.now()
+    const cutin = useGameStore.getState().ultCutin
+    const inCutin = !!(cutin && now < cutin.until)
+    arenaRef.current.visible = !(inCutin || ultCinematicStage.shouldHideMainStage(now))
+  })
+
   return (
-    <group key={`${stage.id}-${stageForm}`}>
+    <group key={`${stage.id}-${stageForm}`} ref={arenaRef}>
       {groundSegments(stage).map((sg, si) => {
         const cx = (sg.x0 + sg.x1) / 2, w = sg.x1 - sg.x0
         const pedH = stage.id === 'kaoruko' ? 16 : 2.7
         const pedW = stage.id === 'kaoruko' ? w : Math.max(0.8, w - 0.36)
+        const useBevel = stage.id !== 'kaoruko' && w > 2.4
+        const pedTopY = -h.y * 2
+        const pedBotY = pedTopY - pedH
+        const pedBotW = Math.max(0.6, w - 3.2)
+        const bevelVerts = useBevel
+          ? new Float32Array([
+              cx - pedW / 2, pedTopY, -h.z, cx + pedW / 2, pedTopY, -h.z,
+              cx + pedBotW / 2, pedBotY, -h.z, cx - pedBotW / 2, pedBotY, -h.z,
+              cx - pedW / 2, pedTopY, h.z, cx + pedW / 2, pedTopY, h.z,
+              cx + pedBotW / 2, pedBotY, h.z, cx - pedBotW / 2, pedBotY, h.z,
+            ])
+          : null
         return (
           <group key={`ground-${si}`}>
             <RigidBody type="fixed" colliders={false} friction={0} collisionGroups={interactionGroups(0, [1])}>
               <CuboidCollider args={[w / 2, h.y, h.z]} position={[cx, -h.y, 0]} friction={0} collisionGroups={interactionGroups(0, [1])} />
-              <CuboidCollider args={[pedW / 2, pedH / 2, h.z]} position={[cx, -h.y * 2 - pedH / 2, 0]} friction={0} collisionGroups={interactionGroups(0, [1])} />
+              {bevelVerts ? (
+                <ConvexHullCollider args={[bevelVerts]} friction={0} collisionGroups={interactionGroups(0, [1])} />
+              ) : (
+                <CuboidCollider args={[pedW / 2, pedH / 2, h.z]} position={[cx, -h.y * 2 - pedH / 2, 0]} friction={0} collisionGroups={interactionGroups(0, [1])} />
+              )}
             </RigidBody>
             <mesh position={[cx, -h.y, 0]} receiveShadow castShadow>
               <boxGeometry args={[w, h.y * 2, h.z * 2]} />
@@ -451,6 +492,42 @@ export function SimLoop() {
   return null
 }
 
+/** 發光復活圓盤（Angel Platform）3D 渲染層：進入獨立大招雙場景時自動隱藏避免穿幫 */
+export function RespawnPlatforms3D() {
+  useFrame(() => {
+    respawnPlatformSystem.setAllVisible(!isolatedStageManager.isActive)
+  })
+  return <primitive object={respawnPlatformSystem.rootGroup} />
+}
+
+const _smashAuraPos = new THREE.Vector3()
+
+/** 60Hz 猛擊蓄力金光光環池（第 60 幀滿蓄力瞬閃十字星芒＋清脆提示音，第 60~180 幀呼吸脈動） */
+export function SmashChargeAuras3D() {
+  useFrame((_, delta) => {
+    const st = useGameStore.getState()
+    const show = st.phase === 'playing' && !isolatedStageManager.isActive
+    smashChargeAuraPool.setAllVisible(show)
+    if (!show || st.paused) return
+    const safeDt = Math.min(delta, 1 / 30)
+    for (let i = 0; i < st.playerCount && i < ALL_FIGHTER_IDS.length; i++) {
+      const fid = ALL_FIGHTER_IDS[i]
+      const f = st.fighters[fid]
+      const cs = smashChargeController.getState(fid)
+      _smashAuraPos.set(f?.pos[0] ?? 0, f?.pos[1] ?? 0, 0)
+      smashChargeAuraPool.syncChargeVisuals(
+        i,
+        _smashAuraPos,
+        !!(f && f.alive && cs.isCharging),
+        cs.heldFrames,
+        DEFAULT_SMASH_CHARGE_CONFIG.fullPowerFrames,
+        safeDt,
+      )
+    }
+  })
+  return <primitive object={smashChargeAuraPool.rootGroup} />
+}
+
 const CHAR_SCALE = 1.4 // 角色視覺放大倍率（碰撞體不變）
 const TEAM_TAG_COLORS = ['#f87171', '#60a5fa', '#facc15', '#4ade80']
 function makeMarkTexture(label: string, color: string, textColor = '#ffffff') {
@@ -487,6 +564,9 @@ function PlayerMarker({ id }: { id: FighterId }) {
   const ref = useRef<THREE.Sprite>(null)
   useFrame(() => {
     if (!ref.current) return
+    const hideInStudio = isolatedStageManager.isActive && cinematicDualActorAnimator.currentMode === 'DUAL_TRACK'
+    ref.current.visible = !hideInStudio
+    if (hideInStudio) return
     ref.current.position.y = 1.9 * charScale + 0.55 + Math.sin(performance.now() / 300) * 0.06
     const f = useGameStore.getState().fighters[id]
     const invuln = !!f && ((f.revivalMs ?? 0) > 0 || f.invulnMs > 0)
@@ -520,7 +600,19 @@ function TetroAvatar({ id }: { id: FighterId }) {
   const matrixGroup = useRef<THREE.Group>(null)
 
   useFrame(() => {
-    const f = useGameStore.getState().fighters[id]
+    const gs = useGameStore.getState()
+    const f = gs.fighters[id]
+    const cutin = gs.ultCutin
+    const now = performance.now()
+    const isCutinCaster = !!cutin && now < cutin.until && (cutin.casterId ? cutin.casterId === id : cutin.charId === 'tetro')
+    if (nextGroup.current) {
+      nextGroup.current.visible = !isCutinCaster
+      nextGroup.current.userData.cutinIgnoreBounds = true
+    }
+    if (matrixGroup.current) {
+      matrixGroup.current.visible = !isCutinCaster
+      matrixGroup.current.userData.cutinIgnoreBounds = true
+    }
     const b = getTetroBoard(id)
     // 面板永遠正對鏡頭、位置用「世界座標偏移」固定在角色左上／右上方：
     // 不會因為角色轉身而繞到身體前後、也不會背面朝鏡頭（否則半透明底板會蓋住方塊、或和模型穿插）
@@ -551,8 +643,11 @@ function TetroAvatar({ id }: { id: FighterId }) {
       if (mat) {
         mat.color.set(flash ? '#ffffff' : piece.color)
         mat.emissive.set(piece.color).multiplyScalar(f.fsm === 'ATTACK_ACTIVE' ? 0.8 : 0.25)
+        if (mat.transparent !== blink) {
+          mat.transparent = blink
+        }
+        mat.depthWrite = !blink
         mat.opacity = blink ? 0.45 : 1
-        mat.transparent = true
       }
     })
 
@@ -639,13 +734,42 @@ function TetroAvatar({ id }: { id: FighterId }) {
 
 const _cBase = new THREE.Color()
 const _cWhite = new THREE.Color('#ffffff')
+const fighterAvatarGroups: Partial<Record<FighterId, THREE.Group | null>> = {}
+export const fighterVisualGroups: Partial<Record<FighterId, THREE.Group | null>> = {}
+const _cutinMeshBox = new THREE.Box3()
+const _cutinTotalBox = new THREE.Box3()
+
+function measureCutinVerticalBounds(root: THREE.Object3D): { minY: number; maxY: number } | null {
+  root.updateWorldMatrix(true, true)
+  _cutinTotalBox.makeEmpty()
+  let found = false
+  const walk = (obj: THREE.Object3D) => {
+    if (!obj.visible || obj.userData?.cutinIgnoreBounds) return
+    if ((obj as THREE.Mesh).isMesh) {
+      const m = obj as THREE.Mesh
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox()
+      if (m.geometry.boundingBox) {
+        _cutinMeshBox.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld)
+        _cutinTotalBox.union(_cutinMeshBox)
+        found = true
+      }
+    }
+    for (const ch of obj.children) walk(ch)
+  }
+  walk(root)
+  if (!found || !Number.isFinite(_cutinTotalBox.min.y) || !Number.isFinite(_cutinTotalBox.max.y)) return null
+  return { minY: _cutinTotalBox.min.y, maxY: _cutinTotalBox.max.y }
+}
 
 function FighterView({ id }: { id: FighterId }) {
   const group = useRef<THREE.Group>(null)
+  const avatarWrap = useRef<THREE.Group>(null)
   const body = useRef<THREE.Mesh>(null)
   const nose = useRef<THREE.Mesh>(null)
   const orb = useRef<THREE.Group>(null)
   const shield = useRef<THREE.Group>(null)
+  const jadeShield = useRef<THREE.Group>(null)
+  const jadeShieldMat = useRef<THREE.MeshBasicMaterial>(null)
   const aura = useRef<THREE.Mesh>(null)
   const mechAura = useRef<THREE.Group>(null)
   const samuraWings = useRef<THREE.Group>(null)
@@ -653,12 +777,29 @@ function FighterView({ id }: { id: FighterId }) {
   const wingR = useRef<THREE.Group>(null)
   const revivalPlat = useRef<THREE.Mesh>(null)
   const freezeIce = useRef<THREE.Mesh>(null)
+  const elemParticles = useRef<THREE.Group>(null)
+  const elemParticleRefs = useRef<Array<THREE.Mesh | null>>([])
+  const elemParticleMat = useMemo(
+    () => new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }),
+    [],
+  )
   const mat = useRef<THREE.MeshStandardMaterial>(null)
   const charId = useGameStore((s) => s.selection[id])
   const tint = CHARACTERS[charId].color
   const modelUrl = useModelUrl(id)
   // 已載入完成的模型網址；與目前要顯示的網址相同才隱藏備用方塊（不依賴 effect 執行順序）
   const readyUrl = useRef<string | null>(null)
+
+  useEffect(() => {
+    const gEl = group.current
+    fighterAvatarGroups[id] = avatarWrap.current
+    fighterVisualGroups[id] = gEl
+    return () => {
+      if (fighterAvatarGroups[id] === avatarWrap.current) fighterAvatarGroups[id] = null
+      if (fighterVisualGroups[id] === gEl) fighterVisualGroups[id] = null
+      isolatedStageManager.releaseActor(gEl)
+    }
+  }, [id])
 
   useFrame(() => {
     const gs = useGameStore.getState()
@@ -672,10 +813,9 @@ function FighterView({ id }: { id: FighterId }) {
       : null
     const isCutinCaster = !!inCutin && resolvedCasterId === id
     let vis = f.alive
-    if (inCutin && !isCutinCaster && resolvedCasterId && gs.fighters[resolvedCasterId]) {
-      const cf = gs.fighters[resolvedCasterId]
-      if (Math.hypot(f.pos[0] - cf.pos[0], f.pos[1] - cf.pos[1]) < 2.6) vis = false
-    }
+    if (inCutin && !isCutinCaster) vis = false
+    else if (isolatedStageManager.isActive && isolatedStageManager.hasActor(id)) vis = f.alive
+    else if (vis && ultCinematicStage.shouldHideMainStage(now) && !ultCinematicStage.isFighterVisibleInCinematic(id, now)) vis = false
     group.current.visible = vis
     const modelShown = !!modelUrl && readyUrl.current === modelUrl
     const isTetro = f.character === 'tetro' && !modelShown
@@ -685,40 +825,67 @@ function FighterView({ id }: { id: FighterId }) {
       body.current.rotation.x = f.fsm === 'DODGE' ? (f.stateMs / 340) * Math.PI * 2 : 0
     }
     if (nose.current) nose.current.visible = !modelShown && !isTetro && !isRetro
+    const isFrontLogoAi = f.character === 'chatgpt' || f.character === 'gemini' || f.character === 'grok'
+    group.current.rotation.order = 'YXZ'
     if (isCutinCaster) {
       const age = Math.max(0, now - cutin!.startedAt)
       const turnT = THREE.MathUtils.clamp(age / 170, 0, 1)
       const turnEase = 1 - Math.pow(1 - turnT, 3)
-      const startYaw = f.character === 'chatgpt' ? 0 : f.facing[0] >= 0 ? 0.65 : -0.65
-      group.current.rotation.y = THREE.MathUtils.lerp(startYaw, Math.sin(age * 0.0024) * 0.08, turnEase)
+      const startYaw = isFrontLogoAi ? 0 : f.character === 'invader' ? (f.facing[0] >= 0 ? 0.38 : -0.38) : f.facing[0] >= 0 ? 0.65 : -0.65
+      const zFallDir = (f.facing[0] ?? 1) >= 0 ? 1 : -1
+      group.current.rotation.y = f.character === 'zhongli'
+        ? THREE.MathUtils.lerp(startYaw, zFallDir * 0.42, turnEase)
+        : THREE.MathUtils.lerp(startYaw, Math.sin(age * 0.0024) * 0.08, turnEase)
     } else {
-      group.current.rotation.y = f.character === 'chatgpt' ? 0 : f.facing[0] >= 0 ? Math.PI / 2 : -Math.PI / 2
+      group.current.rotation.y = isFrontLogoAi ? 0 : f.character === 'invader' ? (f.facing[0] >= 0 ? 0.38 : -0.38) : f.facing[0] >= 0 ? Math.PI / 2 : -Math.PI / 2
     }
     const flash = f.flashMs > 0
+    const dualFlash = cinematicDualActorAnimator.getVictimFlashFactor(id)
+    const overheatRed = !isCutinCaster && !flash && dualFlash <= 0 && (getProjHeat(id)?.overheatMs ?? 0) > 0
     _cBase.set(tint)
-    mat.current.color.copy(flash ? _cWhite : _cBase)
-    mat.current.emissive.copy(_cBase).multiplyScalar(isCutinCaster ? 0.36 : f.fsm === 'ATTACK_ACTIVE' ? 0.9 : f.fsm === 'HITSTUN' ? 0.5 : 0.12)
-    mat.current.opacity = !isCutinCaster && f.invulnMs > 0 && Math.floor(now / 80) % 2 === 0 ? 0.45 : 1
-    mat.current.transparent = true
-    const squash = isCutinCaster ? 1 : f.fsm === 'ATTACK_STARTUP' ? 0.85 : f.fsm === 'SHIELD' ? 0.88 : 1
+    mat.current.color.copy(flash || dualFlash > 0.35 ? _cWhite : _cBase)
+    if (dualFlash > 0) {
+      mat.current.emissive.setHex(0xffffff)
+      mat.current.emissiveIntensity = 0.85 * dualFlash
+    } else if (overheatRed) {
+      const pulse = 0.5 + 0.5 * Math.sin(now * 0.022)
+      mat.current.emissive.setRGB(0.25 + pulse * 0.75, 0.04, 0.04)
+      mat.current.emissiveIntensity = 1
+    } else {
+      mat.current.emissive.copy(_cBase).multiplyScalar(isCutinCaster ? 0.36 : f.fsm === 'ATTACK_ACTIVE' ? 0.9 : f.fsm === 'HITSTUN' ? 0.5 : 0.12)
+      mat.current.emissiveIntensity = 1
+    }
+    const boxBlink = !isCutinCaster && f.invulnMs > 0 && Math.floor(now / 80) % 2 === 0
+    if (mat.current.transparent !== boxBlink) {
+      mat.current.transparent = boxBlink
+    }
+    mat.current.depthWrite = !boxBlink
+    mat.current.opacity = boxBlink ? 0.45 : 1
+    const squash = isCutinCaster ? 1 : (f.footstoolStunMs ?? 0) > 0 ? 0.84 : f.fsm === 'ATTACK_STARTUP' ? 0.85 : f.fsm === 'SHIELD' ? 0.88 : 1
     const cs = CHAR_SCALE * (CHARACTERS[f.character]?.scale ?? 1)
+    const isProne = !isCutinCaster && (f.techState === 'MISSED_TECH_BOUNCE' || f.techState === 'PRONE_IDLE' || f.techState === 'JAB_LOCKED')
+    const isBuried = !isCutinCaster && f.ccStatus === 'BURY'
+    const isStunned = !isCutinCaster && f.ccStatus === 'STUN_PARALYZE'
+    const isAsleep = !isCutinCaster && f.ccStatus === 'SLEEP'
     group.current.scale.set(cs, cs * squash, cs)
+    group.current.rotation.x = isProne ? -Math.PI * 0.46 : 0
+    group.current.rotation.z = isAsleep ? Math.sin(now * 0.005) * 0.22 : 0
     // 受擊頓幀高頻微幅震顫（Hitstop Micro-Jitter）：沿受擊方向每幀正負交替擺動，保留蓄勢待發的動能張力
     const inHitstopJitter = !isCutinCaster && runtime.hitstopMs > 0 && f.fsm === 'HITSTUN'
-    const jitterX = inHitstopJitter ? Math.sin(now * 0.24) * 0.14 : 0
+    const jitterX = inHitstopJitter ? Math.sin(now * 0.24) * 0.14 : isStunned ? Math.sin(now * 0.28) * 0.11 : 0
     const jitterY = inHitstopJitter ? Math.cos(now * 0.31) * 0.05 : 0
-    group.current.position.set(jitterX, (cs - 1) * 0.5 + jitterY, 0) // 腳底維持貼地，受擊頓幀時震顫
+    group.current.position.set(jitterX, (cs - 1) * 0.5 + jitterY + (isProne ? -0.22 : 0) + (isBuried ? -0.44 : 0), 0) // 腳底維持貼地，受擊頓幀/麻痺震顫；倒地貼平；埋地半截陷土
     if (aura.current) {
-      const holdMs = f.ultHoldMs ?? 18000
-      const warnBlink = f.ultReady && holdMs > 0 && holdMs <= 3000 && Math.floor(now / 75) % 2 === 0
+      const holdMs = f.ultHoldMs ?? 20000
+      const warnBlink = f.ultReady && holdMs > 0 && holdMs <= 4000 && Math.floor(now / 75) % 2 === 0
       aura.current.visible = !isCutinCaster && f.ultReady && !warnBlink
-      aura.current.scale.setScalar(1.35 + 0.12 * Math.sin(now / (holdMs <= 3000 ? 55 : 120)))
-        ; (aura.current.material as THREE.MeshBasicMaterial).color.setHSL((now / (holdMs <= 3000 ? 450 : 1500)) % 1, 1, holdMs <= 3000 ? 0.72 : 0.6)
+      aura.current.scale.setScalar(1.35 + 0.12 * Math.sin(now / (holdMs <= 4000 ? 55 : 120)))
+        ; (aura.current.material as THREE.MeshBasicMaterial).color.setHSL((now / (holdMs <= 4000 ? 450 : 1500)) % 1, 1, holdMs <= 4000 ? 0.72 : 0.6)
     }
     if (mechAura.current) {
       const m = getMechanic(id)
       const awakened = !!m && m.kind === 'awaken' && m.activeMs > 0
-      const ready = !!m && (
+      const ready = !isCutinCaster && !!m && (
         awakened ||
         (m.kind === 'mana' && m.gauge >= 75) ||
         ((m.kind === 'limit' || m.kind === 'ko' || m.kind === 'aura') && m.gauge >= 100)
@@ -747,24 +914,67 @@ function FighterView({ id }: { id: FighterId }) {
       }
     }
     if (shield.current) {
-      shield.current.visible = f.fsm === 'SHIELD'
+      shield.current.visible = !isCutinCaster && f.fsm === 'SHIELD'
       shield.current.scale.setScalar(0.65 + 0.45 * Math.max(0, f.shield) / 100) // 護盾耐久越低越小
       shield.current.rotation.y = performance.now() / 600
     }
+    if (jadeShield.current) {
+      const jMs = f.jadeShieldMs ?? 0
+      const jHp = f.jadeShieldHp ?? 0
+      const jMaxHp = Math.max(1, f.jadeShieldMaxHp ?? 45)
+      const hpRatio = THREE.MathUtils.clamp(jHp / jMaxHp, 0, 1)
+      const activeJade = !isCutinCaster && f.alive && jMs > 0 && jHp > 0
+      const lowWarn = jMs < 1800 || hpRatio <= 0.25
+      const blinkOff = lowWarn && Math.floor(now / 90) % 2 === 0
+      jadeShield.current.visible = activeJade && !blinkOff
+      if (activeJade) {
+        const pulse = 1 + 0.025 * Math.sin(now * 0.008)
+        jadeShield.current.scale.set(pulse, 1, pulse)
+        jadeShield.current.rotation.y = now * 0.0009
+        if (jadeShieldMat.current) {
+          jadeShieldMat.current.opacity = 0.22 + 0.16 * hpRatio
+        }
+      }
+    }
     if (orb.current) {
       const netChg = f.netCharge ?? -1 // 房客端：房主同步來的蓄力進度（房客本機沒有 skill 狀態）
-      const r = f.skill ? (f.skill.chargeRatio ?? 0) : Math.max(0, netChg) / 100
-      orb.current.visible = (!!f.skill && f.skill.def.charge !== undefined && !f.skill.def.charge.hidden && f.skill.phase === 'startup' && !f.skill.released) || (!f.skill && netChg >= 0)
-      orb.current.scale.setScalar(0.15 + r * 0.55)
+      const activeChg = (!!f.skill && f.skill.def.charge !== undefined && !f.skill.def.charge.hidden && f.skill.phase === 'startup' && !f.skill.released) || (!f.skill && netChg >= 0)
+      const bankedChg = (f.storedCharge ?? 0) > 0.1
+      const r = f.skill ? (f.skill.chargeRatio ?? 0) : bankedChg ? (f.storedCharge ?? 0) : Math.max(0, netChg) / 100
+      orb.current.visible = !isCutinCaster && (activeChg || bankedChg)
+      const pulseSc = bankedChg && !activeChg ? 0.22 + r * 0.24 + 0.04 * Math.sin(now * 0.015) : 0.15 + r * 0.55
+      orb.current.scale.setScalar(pulseSc)
       orb.current.rotation.y = performance.now() / 160
       orb.current.rotation.z = performance.now() / 220
     }
     if (revivalPlat.current) {
-      revivalPlat.current.visible = (f.revivalMs ?? 0) > 0
-      revivalPlat.current.rotation.y = performance.now() / 500
+      revivalPlat.current.visible = false
     }
     if (freezeIce.current) {
-      freezeIce.current.visible = f.statusKind === 'freeze' && (f.statusMs ?? 0) > 0
+      freezeIce.current.visible = !isCutinCaster && f.statusKind === 'freeze' && (f.statusMs ?? 0) > 0
+    }
+    if (elemParticles.current) {
+      const hasAura = !isCutinCaster && !!f.elementAura && (f.elementAuraMs ?? 0) > 0
+      elemParticles.current.visible = hasAura
+      if (hasAura && f.elementAura) {
+        const nowSec = performance.now() * 0.001
+        elemParticleMat.color.set(ELEMENT_INFO[f.elementAura].color)
+        for (let i = 0; i < 10; i++) {
+          const pm = elemParticleRefs.current[i]
+          if (!pm) continue
+          const phase = (nowSec * 0.9 + i * 0.1) % 1
+          const ang = nowSec * 2.2 + i * 1.88
+          const rad = 0.42 + (i % 3) * 0.14
+          pm.position.set(
+            Math.cos(ang) * rad,
+            -0.55 + phase * 1.55,
+            Math.sin(ang) * rad,
+          )
+          const sc = Math.sin(phase * Math.PI) * (0.75 + (i % 2) * 0.35)
+          pm.scale.setScalar(Math.max(0.05, sc))
+          pm.rotation.set(nowSec * 2 + i, nowSec * 1.5, 0)
+        }
+      }
     }
   })
 
@@ -773,23 +983,25 @@ function FighterView({ id }: { id: FighterId }) {
       <PlayerMarkerGate id={id} />
       <group ref={group}>
         <UltCutinVfx3D id={id} charId={charId} />
-        {modelUrl && (
-          <ModelBoundary resetKey={modelUrl}>
-            <Suspense fallback={null}>
-              <ModelAvatar id={id} url={modelUrl} onReady={() => { readyUrl.current = modelUrl }} />
-            </Suspense>
-          </ModelBoundary>
-        )}
-        {charId === 'tetro' && !modelUrl && <TetroAvatar id={id} />}
-        {isRetroAvatar(charId) && !modelUrl && <RetroAvatar id={id} charId={charId} />}
-        <mesh ref={body} castShadow>
-          <boxGeometry args={[1, 1, 1]} />
-          <meshStandardMaterial ref={mat} color={tint} />
-        </mesh>
-        <mesh ref={nose} position={[0, 0.12, 0.55]}>
-          <boxGeometry args={[0.5, 0.18, 0.12]} />
-          <meshBasicMaterial color="#ffffff" />
-        </mesh>
+        <group ref={avatarWrap}>
+          {modelUrl && (
+            <ModelBoundary resetKey={modelUrl}>
+              <Suspense fallback={null}>
+                <ModelAvatar id={id} url={modelUrl} onReady={() => { readyUrl.current = modelUrl }} />
+              </Suspense>
+            </ModelBoundary>
+          )}
+          {charId === 'tetro' && !modelUrl && <TetroAvatar id={id} />}
+          {isRetroAvatar(charId) && !modelUrl && <RetroAvatar id={id} charId={charId} />}
+          <mesh ref={body} castShadow>
+            <boxGeometry args={[1, 1, 1]} />
+            <meshStandardMaterial ref={mat} color={tint} />
+          </mesh>
+          <mesh ref={nose} position={[0, 0.12, 0.55]}>
+            <boxGeometry args={[0.5, 0.18, 0.12]} />
+            <meshBasicMaterial color="#ffffff" />
+          </mesh>
+        </group>
         <group ref={orb} position={[0, 0.1, 0.95]} visible={false}>
           <mesh>
             <octahedronGeometry args={[0.85, 0]} />
@@ -812,6 +1024,17 @@ function FighterView({ id }: { id: FighterId }) {
           <boxGeometry args={[1.25, 1.35, 1.25]} />
           <meshBasicMaterial color="#7dd3fc" transparent opacity={0.52} blending={THREE.AdditiveBlending} depthWrite={false} />
         </mesh>
+        <group ref={elemParticles} visible={false}>
+          {Array.from({ length: 10 }, (_, idx) => (
+            <mesh
+              key={idx}
+              ref={(el) => { elemParticleRefs.current[idx] = el }}
+              material={elemParticleMat}
+            >
+              <octahedronGeometry args={[0.065, 0]} />
+            </mesh>
+          ))}
+        </group>
         <group ref={samuraWings} position={[0, 0.28, -0.26]} visible={false}>
           <group ref={wingL} position={[-0.18, 0, 0]}>
             <mesh position={[-0.75, 0.22, -0.1]} rotation={[0, 0, 0.28]}><boxGeometry args={[1.35, 0.22, 0.08]} /><meshStandardMaterial color="#09090b" emissive="#1e293b" emissiveIntensity={0.4} /></mesh>
@@ -846,6 +1069,24 @@ function FighterView({ id }: { id: FighterId }) {
           <mesh>
             <icosahedronGeometry args={[1.05, 1]} />
             <meshBasicMaterial color="#bae6fd" wireframe transparent opacity={0.7} depthWrite={false} />
+          </mesh>
+        </group>
+        <group ref={jadeShield} position={[0, 0.22, 0]} visible={false}>
+          <mesh>
+            <cylinderGeometry args={[0.82, 0.82, 1.72, 24, 1, false]} />
+            <meshBasicMaterial ref={jadeShieldMat} color="#f97316" transparent opacity={0.34} side={THREE.DoubleSide} depthWrite={false} />
+          </mesh>
+          <mesh>
+            <cylinderGeometry args={[0.78, 0.78, 1.66, 20, 1, true]} />
+            <meshBasicMaterial color="#fbbf24" transparent opacity={0.16} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} depthWrite={false} />
+          </mesh>
+          <mesh position={[0, 0.85, 0]} rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.82, 0.032, 8, 28]} />
+            <meshBasicMaterial color="#fdba74" transparent opacity={0.85} blending={THREE.AdditiveBlending} depthWrite={false} />
+          </mesh>
+          <mesh position={[0, -0.85, 0]} rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.82, 0.032, 8, 28]} />
+            <meshBasicMaterial color="#f59e0b" transparent opacity={0.85} blending={THREE.AdditiveBlending} depthWrite={false} />
           </mesh>
         </group>
       </group>
@@ -917,6 +1158,63 @@ const _camLookTarget = new THREE.Vector3()
 const _projFx = new THREE.Vector3()
 const _rollAxis = new THREE.Vector3(0, 0, 1)
 const _rollQuat = new THREE.Quaternion()
+const _ultCasterSnap: CameraTargetSnapshot = { position: new THREE.Vector3(), facingSign: 1, isDead: false }
+const _ultVictimPool: CameraTargetSnapshot[] = Array.from({ length: 8 }, () => ({
+  position: new THREE.Vector3(),
+  facingSign: 1,
+  isDead: false,
+}))
+const _ultAlivePool: CameraTargetSnapshot[] = Array.from({ length: 8 }, () => ({
+  position: new THREE.Vector3(),
+  facingSign: 1,
+  isDead: false,
+}))
+const _ultVictimList: CameraTargetSnapshot[] = []
+const _ultAliveList: CameraTargetSnapshot[] = []
+
+const _liveShotOut: ActiveShotInfoOut = {
+  shotIdx: 0,
+  shotT01: 0,
+  shotDurationSec: 1,
+  shotElapsedSec: 0,
+  isFinalShot: false,
+  totalElapsedSec: 0,
+  shot: null,
+}
+const _liveCamCtx: ShotCameraContext = {
+  dirSign: 1,
+  aspect: 16 / 9,
+  shotDurationSec: 1,
+  shotElapsedSec: 0,
+  totalElapsedSec: 0,
+  isFinalShot: false,
+  liveStageMode: true,
+  anchorOrigin: new THREE.Vector3(),
+  casterPos: new THREE.Vector3(),
+  victimPos: new THREE.Vector3(),
+  bboxMid: new THREE.Vector3(),
+  spanX: 4,
+  spanY: 2.5,
+  prevAz: 0,
+  prevEl: 6,
+  prevDist: 10,
+  prevFov: 42,
+  hitPunch01: 0,
+}
+const _liveCamOut: ShotCameraSampleOut = {
+  pos: new THREE.Vector3(),
+  look: new THREE.Vector3(),
+  fov: 42,
+  roll: 0,
+  az: 0,
+  el: 6,
+  dist: 10,
+  handheldMult: 1,
+  isTwoShot: false,
+  maxDegPerSec: 60,
+  activePreset: 'two_shot_center',
+}
+const _livePrevSph = { az: 0, el: 6, dist: 12, fov: 42 }
 
 /** 輕量級平滑多頻偽雜訊函數（輸出範圍 -1.0 ~ 1.0，免引入外部 Noise 庫） */
 function pseudoNoise1D(t: number, seed: number): number {
@@ -934,11 +1232,14 @@ export function setScreenFxOverlayEl(el: HTMLDivElement | null) {
 
 /** 自動取景的側視攝影機（2.5D）＋ 非破壞性創傷值畫面震動控制器（CameraShakeRig） */
 export function CameraRig() {
-  const { camera } = useThree()
+  const { camera, size } = useThree()
   const basePos = useRef(new THREE.Vector3(0, 5.4, 15))
   const baseQuat = useRef(new THREE.Quaternion())
   const look = useRef(new THREE.Vector3(0, 2, 0))
   const shakeTime = useRef(0)
+  const seijaFlipProgress = useRef(0)
+  const liveLastShotIdx = useRef(-1)
+  const cutinBoundsRef = useRef<{ key: string; minY: number; maxY: number; tries: number } | null>(null)
   const finishSnap = useRef<{ until: number; startedAt: number; pos: THREE.Vector3; look: THREE.Vector3; fov: number } | null>(null)
   const stageId = useGameStore((s) => s.stageId)
   const stageForm = useGameStore((s) => s.stageForm)
@@ -988,8 +1289,31 @@ export function CameraRig() {
     const cutin = gs.ultCutin
     const now = performance.now()
     const finishZoom = finish && now < finish.until
-    const fatalZoom = fatal && now < fatal.until
-    const cutinCaster = !finishZoom && cutin && now < cutin.until
+    const fatalZoom = !!fatal && fatal.kind !== 'heavy' && now < fatal.until
+    ultTimelineClock.update(now, gs.paused)
+    const liveCinActive =
+      !finishZoom &&
+      !fatalZoom &&
+      !isolatedStageManager.isActive &&
+      !ultCinematicStage.isDualTrackStudioActive(now) &&
+      ultTimelineClock.isCinematicLiveCameraActive(now) &&
+      ultTimelineClock.charId !== 'zhongli'
+    if (!liveCinActive && liveLastShotIdx.current !== -1) {
+      liveLastShotIdx.current = -1
+      if (!isolatedStageManager.isActive && !ultCinematicStage.isDualTrackStudioActive(now)) {
+        clearAllUltActorPoses()
+      }
+    }
+    if (captureSlowMoBridge.isActive && !gs.paused) {
+      captureSlowMoBridge.update(dt, camera instanceof THREE.PerspectiveCamera ? camera : undefined)
+      basePos.current.copy(camera.position)
+      look.current.copy(captureSlowMoBridge.focusTarget)
+      baseQuat.current.copy(camera.quaternion)
+      return
+    }
+    _camNormalPos.set(cx * 0.9, cy + 3.4, 9.2 + spread * 0.88)
+    _camNormalLook.set(cx * 0.9, cy + 1, 0)
+    const cutinCaster = !finishZoom && !isolatedStageManager.isActive && !ultCinematicStage.isDualTrackStudioActive(now) && cutin && now < cutin.until
       ? ((cutin.casterId ? fs[cutin.casterId] : null) ??
         getActiveFighterIds().map((i) => fs[i]).find((f) => f?.alive && f.character === cutin.charId) ??
         null)
@@ -999,45 +1323,90 @@ export function CameraRig() {
       const age = Math.max(0, now - cutin.startedAt)
       const inT = THREE.MathUtils.clamp(age / 210, 0, 1)
       const easeIn = 1 - Math.pow(1 - inT, 3)
-      const faceY = cutinCaster.pos[1] + (cs - 1) * 0.5 + 0.21 * cs
-      const camX = cutinCaster.pos[0] + Math.sin(age * 0.002) * 0.08
-      const camY = faceY + 0.04 * cs
-      const camZ = THREE.MathUtils.lerp(4.4 * cs, 2.65 * cs, easeIn)
-      const fov = THREE.MathUtils.lerp(38, 28, easeIn)
-      basePos.current.set(camX, camY, camZ)
-      look.current.set(cutinCaster.pos[0], faceY - 0.02 * cs, 0)
+      const outT = THREE.MathUtils.clamp((now - (cutin.until - 220)) / 220, 0, 1)
+      const easeOut = outT * outT * (3 - 2 * outT)
+      const cutinKey = `${cutinCaster.id}:${cutin.startedAt}`
+      let cachedBounds = cutinBoundsRef.current?.key === cutinKey ? cutinBoundsRef.current : null
+      if (!cachedBounds || cachedBounds.tries < 2) {
+        const wrap = fighterAvatarGroups[cutinCaster.id]
+        const measured = wrap ? measureCutinVerticalBounds(wrap) : null
+        if (measured) {
+          const maxY = THREE.MathUtils.clamp(measured.maxY, cutinCaster.pos[1] + 0.25 * cs, cutinCaster.pos[1] + 2.15 * cs)
+          const minY = THREE.MathUtils.clamp(measured.minY, cutinCaster.pos[1] - 1.1 * cs, cutinCaster.pos[1] + 0.1 * cs)
+          cachedBounds = { key: cutinKey, minY, maxY, tries: (cachedBounds?.tries ?? 0) + 1 }
+          cutinBoundsRef.current = cachedBounds
+        }
+      }
+      const minY = cachedBounds?.minY ?? (cutinCaster.pos[1] - 0.5 * cs)
+      const maxY = cachedBounds?.maxY ?? (cutinCaster.pos[1] + (cs - 1) * 0.5 + 0.78 * cs)
+      const topBarFrac = Math.max(0.11, 56 / Math.max(320, size.height))
+      const topSafe = topBarFrac + 0.048
+      const botSafe = 0.215
+      const ndcTop = 1 - 2 * topSafe
+      const ndcBot = -1 + 2 * botSafe
+      const span = Math.max(0.6 * cs, maxY - minY)
+      const topWorldY = maxY + 0.12 * cs
+      const botWorldY = span > 1.22 * cs ? minY + span * 0.28 : minY - 0.06 * cs
+      const endFov = 32
+      const fovIn = THREE.MathUtils.lerp(40, endFov, easeIn)
+      const fov = THREE.MathUtils.lerp(fovIn, 42, easeOut)
+      const reqHalfH = (topWorldY - botWorldY) / Math.max(0.5, ndcTop - ndcBot)
+      const targetLookY = topWorldY - ndcTop * reqHalfH
+      const endCamZ = Math.max(3.8 * cs, reqHalfH / Math.tan(THREE.MathUtils.degToRad(endFov / 2)))
+      const isZhongliCutin = cutinCaster.character === 'zhongli'
+      const zFallDir = (cutinCaster.facing[0] ?? 1) >= 0 ? 1 : -1
+      const camZ = THREE.MathUtils.lerp(endCamZ * 1.45, isZhongliCutin ? endCamZ * 1.15 : endCamZ, easeIn)
+      if (isZhongliCutin) {
+        basePos.current.set(cutinCaster.pos[0] + zFallDir * 0.45 * cs, targetLookY - 0.28 * cs, camZ)
+        look.current.set(cutinCaster.pos[0] - zFallDir * 0.28 * cs, targetLookY + 0.24 * cs, 0)
+      } else {
+        const camX = cutinCaster.pos[0] + Math.sin(age * 0.002) * 0.08
+        basePos.current.set(camX, targetLookY + 0.02 * cs, camZ)
+        look.current.set(cutinCaster.pos[0], targetLookY, 0)
+      }
+      if (easeOut > 0) {
+        basePos.current.lerp(_camNormalPos, easeOut)
+        look.current.lerp(_camNormalLook, easeOut)
+      }
       if (camera instanceof THREE.PerspectiveCamera) {
         camera.fov = fov
         camera.updateProjectionMatrix()
       }
       camera.position.copy(basePos.current)
       camera.lookAt(look.current)
+      if (isZhongliCutin) {
+        _rollQuat.setFromAxisAngle(_rollAxis, -zFallDir * 0.26 * easeIn * (1 - easeOut))
+        camera.quaternion.multiply(_rollQuat)
+      }
       baseQuat.current.copy(camera.quaternion)
       return
     }
-    // 大招運鏡：依角色流派分三段動態運鏡與視角縮放（FOV punch），結束時平滑銜接回全域構圖
-    let ultZoom: { x: number; y: number; ageMs: number; dist: number; dir: number; style: ReturnType<typeof ultCamStyle> } | null = null
-    if (!finishZoom && !fatalZoom && ultScene && now < ultScene.startedAt + 2700) {
-      const owner = getActiveFighterIds().map((i) => fs[i]).find((f) => f?.alive && f.skill?.def.requiresUlt)
+    // 大招運鏡：鍾離Meteor收尾或交由 ArchetypeUltimateCameraDirector 統一接管
+    const zhongliHandoff = !!cutin && now >= cutin.until && cutin.charId === 'zhongli'
+    let ultZoom: { x: number; y: number; ageMs: number; dist: number; dir: number; charId: CharacterId; style: ReturnType<typeof ultCamStyle> } | null = null
+    if (!finishZoom && !fatalZoom && ((ultScene && ultScene.charId === 'zhongli' && now < ultScene.startedAt + 2700) || zhongliHandoff)) {
+      const owner = getActiveFighterIds().map((i) => fs[i]).find((f) => f?.alive && f.character === 'zhongli')
       if (owner) {
         ultZoom = {
           x: owner.pos[0],
           y: owner.pos[1],
-          ageMs: now - ultScene.startedAt,
-          dist: ultCamDist(ultScene.charId),
+          ageMs: ultScene ? Math.max(0, now - ultScene.startedAt) : 0,
+          dist: ultCamDist('zhongli'),
           dir: owner.facing[0] || 1,
-          style: ultCamStyle(ultScene.charId),
+          charId: 'zhongli',
+          style: ultCamStyle('zhongli'),
         }
       }
     }
 
     // 1. 先計算不含震動的乾淨基準座標（basePos / look），確保震動絕不污染插值狀態或造成鏡頭震偏
-    _camNormalPos.set(cx * 0.9, cy + 3.4, 9.2 + spread * 0.88)
-    _camNormalLook.set(cx * 0.9, cy + 1, 0)
     let target = _camNormalPos
     let lookTarget = _camNormalLook
     let targetFov = 42
 
+    let directorActive = false
+    let directorRoll = 0
+    let handoffActive = false
     if (finishZoom) {
       // GAME! 雙階段目標推進運鏡（Two-Stage Victory Focus Camera）：
       // Phase 1 (0 ~ 0.42s)：維持大廣角構圖不動（保留 Blast KO 光柱阻尼震動），讓玩家看清出界爆破光柱與 GAME! 字樣
@@ -1151,55 +1520,166 @@ export function CameraRig() {
         lookTarget = _camLookTarget.set(cx * 0.9, cy + 1.0, 0)
         targetFov = 39.5
       }
-    } else if (ultZoom) {
-      const { x, y, ageMs, dist, dir, style } = ultZoom
-      const inT = Math.min(1, ageMs / 420)
-      const easeIn = 1 - Math.pow(1 - inT, 3)
-      const outT = Math.max(0, (ageMs - 1900) / 800)
-      let camX = x + Math.sin(ageMs * 0.0019) * 4.0
-      let camY = y + 1.4 + dist * 0.07
-      let camZ = dist * 0.92
-      let lookX = x
-      let lookY = y + 0.45
-      let ultFov = 39
-
-      if (style === 'slashSnap') {
-        const pull = ageMs > 850 ? Math.min(1, (ageMs - 850) / 450) : 0
-        camX = x + dir * (1.2 + Math.sin(ageMs * 0.004) * 2.2)
-        camY = y + 0.85 - 0.25 * (1 - pull)
-        camZ = THREE.MathUtils.lerp(dist * 0.72, dist * 1.15, pull)
-        lookX = x + dir * 0.9
-        lookY = y + 0.4
-        ultFov = 36
-      } else if (style === 'domainPull') {
-        const pull = Math.min(1, ageMs / 1600)
-        camX = x + Math.sin(ageMs * 0.0014) * 2.4
-        camY = THREE.MathUtils.lerp(y + 0.6, y + 3.0, pull)
-        camZ = THREE.MathUtils.lerp(dist * 0.68, dist * 1.22, pull)
-        lookY = THREE.MathUtils.lerp(y + 0.4, y + 1.5, pull)
-        ultFov = THREE.MathUtils.lerp(40, 47, pull)
-      } else if (style === 'lowHeroic') {
-        camX = x + Math.sin(ageMs * 0.0022) * 4.2
-        camY = y + 0.45
-        camZ = dist * 0.88
-        lookY = y + 0.8
-        ultFov = 38
-      } else if (style === 'skyDive') {
-        camX = x + dir * (2.8 - easeIn * 0.8)
-        camY = y + 3.0
-        camZ = dist * 1.05
-        lookX = x + dir * 1.4
-        lookY = y + 0.5
-        ultFov = 40
+    } else if (cinematicTransitionBridge.isCameraHandoffActive(now)) {
+      const h = cinematicTransitionBridge.sampleCameraHandoff(now, _camNormalPos, _camNormalLook, 42)
+      basePos.current.copy(h.pos)
+      look.current.copy(h.look)
+      targetFov = h.fov
+      directorRoll = h.rollRad
+      if (camera instanceof THREE.PerspectiveCamera) {
+        camera.fov = targetFov
+        camera.updateProjectionMatrix()
       }
+      handoffActive = true
+    } else if (ultZoom?.charId === 'zhongli') {
+      const { x, y, ageMs, dir } = ultZoom
+      const zFallDir = dir >= 0 ? 1 : -1
+      const pullT = THREE.MathUtils.clamp(ageMs / 1350, 0, 1)
+      const pullEase = pullT * pullT * (3 - 2 * pullT)
+      const arc = Math.sin(pullT * Math.PI)
+      const startPosX = x + zFallDir * 0.65
+      const startPosY = y + 0.55
+      const startPosZ = Math.min(_camNormalPos.z * 0.45, 5.2)
+      const startLookX = x - zFallDir * 0.2
+      const startLookY = y + 0.95
+      target = _camTarget.set(
+        THREE.MathUtils.lerp(startPosX, _camNormalPos.x, pullEase),
+        THREE.MathUtils.lerp(startPosY, _camNormalPos.y, pullEase) + arc * 0.55,
+        THREE.MathUtils.lerp(startPosZ, _camNormalPos.z, pullEase),
+      )
+      lookTarget = _camLookTarget.set(
+        THREE.MathUtils.lerp(startLookX, _camNormalLook.x, pullEase),
+        THREE.MathUtils.lerp(startLookY, _camNormalLook.y, pullEase) + arc * 1.35,
+        0,
+      )
+      targetFov = THREE.MathUtils.lerp(28, 42, pullEase)
+    } else if (liveCinActive && ultTimelineClock.casterId && ultTimelineClock.getActiveShotInfo(now, _liveShotOut)) {
+      const lc = fs[ultTimelineClock.casterId]
+      if (lc?.alive) {
+        let minX = lc.pos[0], maxX = lc.pos[0]
+        let minY = lc.pos[1], maxY = lc.pos[1]
+        let vicRef = lc
+        let bestDist = Infinity
+        for (const fid of getActiveFighterIds()) {
+          const ff = fs[fid]
+          if (!ff || !ff.alive || fid === lc.id) continue
+          const d = Math.hypot(ff.pos[0] - lc.pos[0], ff.pos[1] - lc.pos[1])
+          if (d < bestDist) { bestDist = d; vicRef = ff }
+          minX = Math.min(minX, ff.pos[0]); maxX = Math.max(maxX, ff.pos[0])
+          minY = Math.min(minY, ff.pos[1]); maxY = Math.max(maxY, ff.pos[1])
+        }
+        _liveCamCtx.casterPos.set(lc.pos[0], lc.pos[1], 0)
+        _liveCamCtx.victimPos.set(vicRef.pos[0], vicRef.pos[1], 0)
+        _liveCamCtx.bboxMid.set((lc.pos[0] + vicRef.pos[0]) * 0.5, Math.max(0.8, (lc.pos[1] + vicRef.pos[1]) * 0.5 + 0.45), 0)
+        _liveCamCtx.anchorOrigin.copy(_liveCamCtx.bboxMid)
+        _liveCamCtx.dirSign = lc.facing[0] >= 0 ? 1 : -1
+        _liveCamCtx.aspect = size.width / Math.max(1, size.height)
+        _liveCamCtx.shotDurationSec = _liveShotOut.shotDurationSec
+        _liveCamCtx.shotElapsedSec = _liveShotOut.shotElapsedSec
+        _liveCamCtx.totalElapsedSec = _liveShotOut.totalElapsedSec
+        _liveCamCtx.isFinalShot = _liveShotOut.isFinalShot
+        _liveCamCtx.liveStageMode = true
+        _liveCamCtx.spanX = Math.max(3.6, Math.min(18, maxX - minX + 2.4))
+        _liveCamCtx.spanY = Math.max(2.2, Math.min(10, maxY - minY + 1.8))
+        _liveCamCtx.hitPunch01 = runtime.hitstopMs > 0 ? 1 : 0
 
-      target = _camTarget.set(camX, camY, camZ).lerp(_camNormalPos, outT)
-      lookTarget = _camLookTarget.set(lookX, lookY, 0).lerp(_camNormalLook, outT)
-      targetFov = THREE.MathUtils.lerp(ultFov, 45, outT)
+        const sameShot = liveLastShotIdx.current === _liveShotOut.shotIdx
+        _liveCamCtx.prevAz = sameShot ? _livePrevSph.az : 0
+        _liveCamCtx.prevEl = sameShot ? _livePrevSph.el : 6
+        _liveCamCtx.prevDist = sameShot ? _livePrevSph.dist : 10
+        _liveCamCtx.prevFov = sameShot ? _livePrevSph.fov : 42
+
+        if (_liveShotOut.shot) {
+          sampleShotCamera(_liveShotOut.shot, _liveShotOut.shotT01, _liveCamCtx, _liveCamOut)
+          _livePrevSph.az = _liveCamOut.az
+          _livePrevSph.el = _liveCamOut.el
+          _livePrevSph.dist = _liveCamOut.dist
+          _livePrevSph.fov = _liveCamOut.fov
+          _liveCamOut.pos.y = Math.max(0.45, _liveCamOut.pos.y)
+
+          if (!sameShot) {
+            liveLastShotIdx.current = _liveShotOut.shotIdx
+            basePos.current.copy(_liveCamOut.pos)
+            look.current.copy(_liveCamOut.look)
+            if (camera instanceof THREE.PerspectiveCamera) {
+              camera.fov = _liveCamOut.fov
+              camera.updateProjectionMatrix()
+            }
+          }
+          target = _liveCamOut.pos
+          lookTarget = _liveCamOut.look
+          targetFov = _liveCamOut.fov
+          directorRoll = _liveCamOut.roll
+          directorActive = true
+
+          setUltActorPose(lc.id, {
+            role: 'caster',
+            charId: ultTimelineClock.charId ?? lc.character,
+            motion: _liveShotOut.shot.motionStyle,
+            shotIdx: _liveShotOut.shotIdx,
+            shotT01: _liveShotOut.shotT01,
+            hitPulse01: _liveCamCtx.hitPunch01,
+            hitstopFreeze: runtime.hitstopMs > 0,
+            launchT01: 0,
+            elapsedSec: _liveShotOut.totalElapsedSec,
+          })
+        }
+      }
+    } else if (ultimateCameraDirector.isControllingCamera || ultimateFlow.getActiveArchetype() !== null) {
+      const casterId = ultimateArbiter.state.casterId ?? ultimateFlow.getActiveCasterId()
+      const cF = (casterId ? fs[casterId] : null) ?? getActiveFighterIds().map((i) => fs[i]).find((f) => f?.alive && f.skill?.def.requiresUlt)
+      if (cF) {
+        _ultCasterSnap.position.set(cF.pos[0], cF.pos[1], 0)
+        _ultCasterSnap.facingSign = cF.facing[0] >= 0 ? 1 : -1
+        _ultCasterSnap.isDead = !cF.alive
+        _ultVictimList.length = 0
+        _ultAliveList.length = 0
+        let vIdx = 0
+        let aIdx = 0
+        for (const fid of getActiveFighterIds()) {
+          const ff = fs[fid]
+          if (!ff) continue
+          if (ff.alive && aIdx < _ultAlivePool.length) {
+            const slot = _ultAlivePool[aIdx++]
+            slot.position.set(ff.pos[0], ff.pos[1], 0)
+            slot.facingSign = ff.facing[0] >= 0 ? 1 : -1
+            slot.isDead = false
+            _ultAliveList.push(slot)
+          }
+          if (
+            (ultimateCameraDirector.victimIds.has(fid) || ultimateArbiter.state.capturedVictimIds.has(fid)) &&
+            vIdx < _ultVictimPool.length
+          ) {
+            const vSlot = _ultVictimPool[vIdx++]
+            vSlot.position.set(ff.pos[0], ff.pos[1], 0)
+            vSlot.facingSign = ff.facing[0] >= 0 ? 1 : -1
+            vSlot.isDead = !ff.alive
+            _ultVictimList.push(vSlot)
+          }
+        }
+        directorActive = ultimateFlow.updateVisualsAndCamera(
+          dt,
+          _ultCasterSnap,
+          _ultVictimList,
+          _ultAliveList,
+          stage.half.x,
+          _camNormalPos,
+          _camNormalLook,
+          (hit) => { runtime.shake = Math.max(runtime.shake, hit.shake) },
+        )
+        if (directorActive) {
+          target = ultimateFlow.desiredCamPos
+          lookTarget = ultimateFlow.desiredLookAt
+          targetFov = ultimateFlow.desiredFov
+          directorRoll = ultimateFlow.desiredRollRad
+        }
+      } else {
+        ultimateFlow.terminateUltimate(false)
+      }
     }
 
-    if (!finishZoom) {
-      const zoomActive = !!(fatalZoom || ultZoom)
+    if (!finishZoom && !handoffActive) {
+      const zoomActive = !!(fatalZoom || ultZoom || directorActive)
       // 平常取景：拉遠快、拉近慢（有人被打飛時鏡頭快速拉遠，重新聚在一起時慢慢推近）
       const kPos = zoomActive ? Math.min(1, k * 2.5) : target.z > basePos.current.z ? Math.min(1, k * 1.6) : k * 0.55
       basePos.current.lerp(target, kPos)
@@ -1236,7 +1716,31 @@ export function CameraRig() {
     let offsetX = 0
     let offsetY = 0
     let offsetZ = 0
-    let rollAngle = 0
+    let rollAngle = directorRoll
+    if (ultZoom?.charId === 'zhongli') {
+      const zFallDir = ultZoom.dir >= 0 ? 1 : -1
+      const pullT = THREE.MathUtils.clamp(ultZoom.ageMs / 1350, 0, 1)
+      const pullEase = pullT * pullT * (3 - 2 * pullT)
+      rollAngle += -zFallDir * 0.26 * (1 - pullEase)
+    }
+    const cinSt = ultCinematicStage.getState(now)
+    if (gs.phase !== 'playing') {
+      seijaFlipProgress.current = 0
+    } else {
+      // 鬼人正邪大招「逆符・天地有用」：動畫期間限定 180° 上下顛倒反轉，無論自然結束或提早結束皆平滑轉回正位
+      const rem = cinSt ? Math.max(0, cinSt.startedAt + cinSt.durationMs - now) : 0
+      const wantSeijaFlip = !!(cinSt && cinSt.charId === 'seija' && !finishZoom && rem > 420)
+      if (wantSeijaFlip) {
+        seijaFlipProgress.current = Math.min(1, seijaFlipProgress.current + dt / 0.38)
+      } else if (seijaFlipProgress.current > 0) {
+        seijaFlipProgress.current = Math.max(0, seijaFlipProgress.current - dt / 0.48)
+      }
+      if (seijaFlipProgress.current > 0.0001) {
+        const sp = seijaFlipProgress.current
+        const seijaFlip = sp * sp * (3 - 2 * sp)
+        rollAngle += Math.PI * seijaFlip
+      }
+    }
 
     // A. 頓幀期間高頻方波微震（Hitstop Micro-Jitter，僅限 4 人以下對局避免 8 人混戰高頻閃動）
     const hj = runtime.hitstopJitter

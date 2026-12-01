@@ -1,3 +1,4 @@
+import { getAIDifficultyConfig } from './ai/AIDifficultyProfile'
 import type { FighterId, FighterState, Vec3 } from './types'
 
 export interface DISolveOutcome {
@@ -80,7 +81,8 @@ export function computeAiSurvivalStick(
   blast: { x: number; maxY: number },
   cpuLv: number,
 ): [number, number] {
-  if (cpuLv <= 3 || baseSpeed < 8.0) return [0, 0]
+  const acc = getAIDifficultyConfig(cpuLv).survivalDiAccuracy
+  if (acc <= 0 || baseSpeed < 8.0) return [0, 0]
   const len = Math.hypot(rawDir[0], rawDir[1]) || 1
   const kx = rawDir[0] / len
   const ky = rawDir[1] / len
@@ -96,8 +98,7 @@ export function computeAiSurvivalStick(
   const dy = desY - hitPos[1]
   const dLen = Math.hypot(dx, dy) || 1
   const sideSign = Math.sign((dx / dLen) * nx + (dy / dLen) * ny) || 1
-  const skillFactor = Math.max(0.2, Math.min(1.0, (cpuLv - 3) / 6))
-  return [nx * sideSign * skillFactor, ny * sideSign * skillFactor]
+  return [nx * sideSign * acc, ny * sideSign * acc]
 }
 
 /** 每次離地最多允許嘗試 1 次場外主動進攻（落地或抓邊時重置，避免兩個 CPU 在場外互揮雙雙墜崖） */

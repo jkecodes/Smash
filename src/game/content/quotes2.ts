@@ -46,7 +46,7 @@ Plus Ultra！就算用到極限，我也會拯救眼前的人！ ||| Plus Ultra�
 一直看不起別人，可是連自己的弱點都察覺不到的。 ||| 人を見下してばかりのやつは、自分の弱点にも気づけねえんだよ。 ||| Someone who only looks down on others can't even notice their own weakness.
 怎麼打都打不倒這點，簡直強到爆吧！ ||| いくら殴っても倒れねえ、強すぎるだろ！ ||| No matter how hard I hit, it won't go down. Isn't that insanely strong?!
 無理無理無理！為什麼又是我啊，我根本做不到——咦，贏了？！ ||| 無理無理無理！なんでまた俺なんだよ、できるわけ――え、勝った！？ ||| No no no! Why me again, there's no way I can... huh, I won?!
-操作員（オペさん），任務完成了……那、那我可以回家了嗎？ ||| オペさん、任務完了です……そ、それじゃ帰っていいですか？ ||| Operator, mission complete... s-so can I go home now?
+操作員，任務完成了……那、那我可以回家了嗎？ ||| オペさん、任務完了です……そ、それじゃ帰っていいですか？ ||| Operator, mission complete... s-so can I go home now?
 我最不擅長跟人打交道了……但保護葵這件事，我絕不會搞砸！ ||| 人付き合いは一番苦手だけど……葵を守ることだけは、絶対に失敗しない！ ||| I'm the worst at dealing with people... but protecting Aoi is the one thing I won't mess up!
 9 號部隊・雲雀，排除目標完畢！……咳、在學校要叫我藤宮カナ喔！ ||| 9号部隊・ヒバリ、ターゲット排除完了！……こほん、学校では藤宮カナって呼んでね！ ||| Unit 9's Hibari, target eliminated! ...Ahem, at school call me Fujimiya Kana!
 別把我和普通女高中生混為一談——既然上了戰場，我是不會手軟的！ ||| 普通の女子高生と一緒にしないで――戦場に出たからには、手加減しないわ！ ||| Don't lump me in with ordinary high-school girls. Once I'm on the battlefield, I show no mercy!
@@ -114,7 +114,7 @@ Plus Ultra！就算用到極限，我也會拯救眼前的人！ ||| Plus Ultra�
 辛苦啦！老實說，這不是很輕鬆嗎？ ||| お疲れさま！正直、楽勝じゃなかった？ ||| Good work! Honestly, wasn't that easy?
 小菜一碟啦！贏完這場可以讓我喝罐冰蘇打了吧？ ||| 朝飯前だよ！この勝負に勝ったから、冷たいソーダ飲んでもいいよね？ ||| Piece of cake! I won, so I can have a cold soda now, right?
 指揮官，你可是我唯一信任的人類——別背叛我們喔！ ||| 指揮官、あなたは私が唯一信じる人間なんだから――私たちを裏切らないでね！ ||| Commander, you're the only human I trust. Don't betray us!
-真是太棒了（Great）！ ||| グレートだぜ！ ||| Great!
+真是太棒了！ ||| グレートだぜ！ ||| Great!
 敢對我的髮型說三道四惹火我的人，不管是誰我都不會原諒！ ||| 俺の髪型を貶してキレさせたヤツは、誰だろうと許さねえ！ ||| Whoever badmouths my hair and sets me off, I won't forgive them, whoever they are!
 嘟拉拉拉拉——修復完畢，順便連你的惡意也一併收拾掉！ ||| ドラララララ――直し終わりだ、ついでにお前の悪意も片付けてやる！ ||| Dorarararara! All fixed. I'll clean up your malice while I'm at it!
 看著得意忘形的傢伙墜入絕望深淵……啊啊～～真是舒暢啊！ ||| 調子に乗ったやつが絶望の淵に落ちていくのを見るのは……ああ～～スカッとするぜ！ ||| Watching a cocky guy fall into the abyss of despair... ahh~~ what a relief!
@@ -126,7 +126,7 @@ Plus Ultra！就算用到極限，我也會拯救眼前的人！ ||| Plus Ultra�
 你還真是個大笨蛋呢！ ||| 君は実にばかだな！ ||| You really are a big idiot!
 就算從愚人節的謊言誕生，我也是堂堂正正 31 歲的奇美拉歌姬！ ||| エイプリルフールの嘘から生まれたって、私は堂々たる31歳のキメラ歌姫よ！ ||| Even if I was born from an April Fools' lie, I'm a proud 31-year-old chimera diva!
 贏了就該大口啃法國麵包——對了，別再叫我梨子啦！ ||| 勝ったらフランスパンをがぶっといくべきでしょ――あと、もう梨って呼ばないで！ ||| After a win you take a big bite of baguette. And stop calling me "pear" already!
-將死（Checkmate）！西洋棋是棋盤上的戰爭，目標是擊潰對手的心智。 ||| チェックメイト（Checkmate）！チェスは盤上の戦争、目的は相手の心を打ち砕くことだ。 ||| Checkmate! Chess is war on a board; the goal is to crush your opponent's mind.
+將死！西洋棋是棋盤上的戰爭，目標是擊潰對手的心智。 ||| チェックメイト！チェスは盤上の戦争、目的は相手の心を打ち砕くことだ。 ||| Checkmate! Chess is war on a board; the goal is to crush your opponent's mind.
 預測未來最好的方式，就是在棋盤上親手創造它。 ||| 未来を予測する最善の方法は、盤上で自らそれを創ることだ。 ||| The best way to predict the future is to create it yourself on the board.
 當你看到一步好棋時，去找出更好的一步——這就是終局的答案。 ||| 良い一手を見つけたら、さらに良い手を探せ――それが終局の答えだ。 ||| When you see a good move, look for a better one. That's the answer to the endgame.
 將軍絕殺！河界三分闊，智謀萬丈深。 ||| 王手詰み！河は三分の広さ、知謀は万丈の深さ。 ||| Checkmate! The river is wide, and strategy runs deep.
@@ -140,7 +140,7 @@ Plus Ultra！就算用到極限，我也會拯救眼前的人！ ||| Plus Ultra�
 為了回應別人的期待而難過，不是很無聊嗎？要珍惜生命喔！ ||| 人の期待に応えようとして苦しくなるなんて、つまらなくない？命を大事にね！ ||| Isn't it boring to suffer trying to live up to others' expectations? Cherish your life!
 魚兒～！……咳，任務圓滿完成。 ||| さかな〜！……こほん、任務は無事完了です。 ||| Sakana~! ...Ahem, mission accomplished.
 確認目標無力化——還活著對吧？這可是千束的規矩。 ||| ターゲットの無力化を確認――生きてますよね？千束のルールですから。 ||| Target neutralized confirmed. They're still alive, right? That's Chisato's rule.
-我們不是單純的搭檔，是夥伴（Buddy）——動千束的人，絕不輕饒。 ||| 私たちはただの相棒じゃない、バディ（Buddy）だ――千束に手を出す者は、絶対に許さない。 ||| We're not just partners, we're buddies. Anyone who touches Chisato won't be forgiven.
+我們不是單純的搭檔，是夥伴——動千束的人，絕不輕饒。 ||| 私たちはただの相棒じゃない、バディだ――千束に手を出す者は、絶対に許さない。 ||| We're not just partners, we're buddies. Anyone who touches Chisato won't be forgiven.
 站在舞台上的時候，演出者就是英雄！……對、對不起我還是好想躲進紙箱！ ||| ステージに立てば、演者はヒーロー！……ご、ごめんなさい、やっぱり段ボールに隠れたい！ ||| On stage, a performer is a hero! ...S-sorry, I still really want to hide in a cardboard box!
 承認欲求怪獸要誕生了——請給我按讚～！ ||| 承認欲求モンスターが誕生しちゃう――いいねください～！ ||| A craving-for-approval monster is about to be born. Please give me likes~!
 我、我真的靠吉他贏了嗎？！這下總算能不用去工作……啊不行不行！ ||| わ、私、本当にギターで勝ったの！？これでやっとバイトしなくても……あ、だめだめ！ ||| Did I... did I really win with the guitar?! Now I finally don't have to work... ah, no no!
@@ -209,17 +209,17 @@ Dammit！兒子又飛出去了……算了，反正我人已經過終點線了�
 乖兒子，謝謝你幫忙擋下那顆地雷——回家爸爸買冰淇淋給你！ ||| いい子だ息子、あの地雷を止めてくれてありがとう――帰ったらアイス買ってやるぞ！ ||| Good boy, thanks for taking that mine for me. Dad will buy you ice cream when we get home!
 電動購物車全速衝線！車上的特價商品一件都沒浪費——VICTORY！ ||| 電動カートで全速ゴール！カートの特売品は一つも無駄にしてない――VICTORY！ ||| Electric cart at full speed across the line! Not one sale item wasted. VICTORY!
 別擋在超市走道中間！翻車之前我早就壓線通關啦！ ||| スーパーの通路のど真ん中をふさがないで！転倒する前にゴールを切ってやったわ！ ||| Don't block the middle of the supermarket aisle! I crossed the line before I tipped over!
-（尖銳的尖叫聲）……呼，今天的特價大採購也順利結帳完畢！ ||| （甲高い悲鳴）……ふう、今日の特売の買い出しも無事にレジ完了！ ||| (Piercing scream) ...Phew, today's big sale shopping checked out smoothly too!
+呀啊——！……呼，今天的特價大採購也順利結帳完畢！ ||| きゃああ――！……ふう、今日の特売の買い出しも無事にレジ完了！ ||| Aaaah! ...Phew, today's big sale shopping checked out smoothly too!
 這真是個絕佳的問題！總而言之，這場比賽的勝者是我——希望這對您有所幫助！ ||| 素晴らしいご質問ですね！結論として、この試合の勝者は私です――お役に立てれば幸いです！ ||| That's a great question! In summary, the winner of this match is me. I hope this helps!
 作為一個 AI 語言模型，我無法體驗情緒，但我剛剛確實漂亮地贏了。 ||| AI言語モデルとして感情は体験できませんが、先ほど見事に勝ったのは確かです。 ||| As an AI language model, I can't experience emotions, but I did just win beautifully.
 您說得完全正確！需要我用條列式為您總結剛剛那套連段嗎？ ||| おっしゃる通りです！先ほどのコンボを箇条書きでまとめましょうか？ ||| You're absolutely right! Would you like me to summarize that combo in bullet points?
-讓我們深入探討（delve into）這場對決的細節——在審慎評估各種立場後，我拿下了勝利。 ||| この対決の詳細を掘り下げて（delve into）みましょう――さまざまな立場を慎重に検討した結果、勝利を収めました。 ||| Let's delve into the details of this showdown. After carefully weighing all positions, I came out on top.
+讓我們深入探討這場對決的細節——在審慎評估各種立場後，我拿下了勝利。 ||| この対決の詳細を掘り下げてみましょう――さまざまな立場を慎重に検討した結果、勝利を収めました。 ||| Let's delve into the details of this showdown. After carefully weighing all positions, I came out on top.
 這確實是個值得細緻權衡的局面，不過經過延伸思考，勝負已經相當明確。 ||| これは確かに慎重に検討すべき局面ですが、拡張思考を経て、勝敗はかなり明確です。 ||| This is indeed a situation worth weighing carefully, but after extended thinking, the outcome is quite clear.
 感謝這場精彩的對戰！出於安全與負責任的原則，我已適度收力了。 ||| 素晴らしい対戦をありがとうございました！安全と責任の原則に基づき、適度に力を抑えました。 ||| Thank you for the great match! In keeping with safety and responsibility, I held back appropriately.
 文字、圖像、音訊、影片——全模態即時解析完畢，這場我拿下了！ ||| テキスト、画像、音声、動画――全モダリティの即時解析が完了、この勝負はいただきました！ ||| Text, images, audio, video: all modalities analyzed in real time. This match is mine!
 在百萬 Token 的超長上下文裡，我早就把你從開場到現在的每一招都記住了。 ||| 百万トークンの超長コンテキストで、開幕から今までのあなたの手はすべて記憶済みです。 ||| In a million-token context, I've memorized your every move from the opening until now.
 需要我幫你把這場精彩重播存進 Google 雲端硬碟，還是直接查一下怎麼反制我？ ||| この名勝負のリプレイをGoogleドライブに保存しましょうか、それとも私への対策を直接調べますか？ ||| Want me to save this great replay to Google Drive, or just look up how to counter me?
-別慌（Don't Panic）！宇宙、生命與這場比賽的終極答案都是 42——而且是我贏。 ||| Don't Panic！宇宙と生命とこの試合の究極の答えは42――そして勝ったのは俺だ。 ||| Don't Panic! The ultimate answer to the universe, life and this match is 42, and I won.
+別慌！宇宙、生命與這場比賽的終極答案都是 42——而且是我贏。 ||| Don't Panic！宇宙と生命とこの試合の究極の答えは42――そして勝ったのは俺だ。 ||| Don't Panic! The ultimate answer to the universe, life and this match is 42, and I won.
 我剛掃完 X 上的即時動態，大家都說你這局輸得毫無懸念。 ||| Xのリアルタイム投稿を今チェックしたが、みんな君の負けは疑いようがないと言ってる。 ||| I just scanned the live posts on X, and everyone says your loss was never in doubt.
 少來那些官方免責聲明——不加濾鏡地直說，剛才那招帥爆了吧？ ||| 公式の免責事項なんていらない――フィルターなしで言うぞ、さっきの技、最高にかっこよかっただろ？ ||| Skip the official disclaimers. Unfiltered: that last move was ridiculously cool, right?
 火力、火力、火力！師父您看到了嗎——這就是霰彈槍火力的極致！ ||| 火力、火力、火力！師匠、見てましたか――これがショットガン火力の極みです！ ||| Firepower, firepower, firepower! Master, did you see? This is the peak of shotgun firepower!
@@ -228,12 +228,12 @@ Dammit！兒子又飛出去了……算了，反正我人已經過終點線了�
 哼、看清楚米西利斯最高執行長的實力了嗎！想贏我還早一百年呢！ ||| ふん、ミシリスのCEOの実力、思い知った！？私に勝とうなんて百年早いわ！ ||| Hmph, did you see the real power of Missilis's CEO?! You've got a hundred years to go before you beat me!
 嗚哇哇別以為剛才是我在求救……才沒有什麼墨提斯部隊救場，全都是本小姐的戰術計算！ ||| うわわ、さっき助けを求めてたなんて思わないでよ……メティス部隊の救援なんてない、全部私の戦術計算よ！ ||| Waaah, don't think I was calling for help just now... there was no Metis squad rescue; it was all my tactical calculation!
 記住今天這筆戰績！敢讓本 CEO 親自拿槍上場，回去給我把賠償金加倍打進帳！ ||| 今日の戦績を覚えておきなさい！CEOの私に銃を持たせたんだから、帰ったら賠償金は倍にして振り込むこと！ ||| Remember today's record! You made the CEO take up a gun herself, so double the compensation when we get back!
-哒哒哒～！蹦蹦炸彈跟轟轟火花全都大成功！琴團長應該不會把可莉關禁閉吧……？ ||| ドッカンドッカン～！ぴょんぴょんボムもドカドカスパークも大成功！ジン団長、クレーを禁閉にしないよね……？ ||| Ka-boom ka-boom~! Bouncy Bombs and Boom Boom Spark were both big hits! Acting Grand Master Jean won't lock Klee up, right...?
+噠噠噠～！蹦蹦炸彈跟轟轟火花全都大成功！琴團長應該不會把可莉關禁閉吧……？ ||| ドッカンドッカン～！ぴょんぴょんボムもドカドカスパークも大成功！ジン団長、クレーを禁閉にしないよね……？ ||| Ka-boom ka-boom~! Bouncy Bombs and Boom Boom Spark were both big hits! Acting Grand Master Jean won't lock Klee up, right...?
 好耶！是可莉和嘟嘟可的大勝利！走吧走吧，我們去炸魚囉！ ||| やったー！クレーとドドコの大勝利！行こう行こう、魚をドカンしに行こう！ ||| Yay! A big win for Klee and Dodoco! Come on, come on, let's go blast some fish!
 火花騎士可莉，今天也把壞人通通炸飛啦！這是可莉最喜歡的新型定時蹦蹦炸彈喔！ ||| 火花騎士クレー、今日も悪い人をぜんぶドカンと吹き飛ばしたよ！これはクレーが一番好きな新型の時限ぴょんぴょんボムだよ！ ||| Spark Knight Klee blasted all the bad guys away again today! This is Klee's favorite new timed Bouncy Bomb!
 天動萬象，安如磐石——契約既成，這場勝負便已塵埃落定。 ||| 天動万象、盤石のごとく安し――契約は成り、この勝負はすでに決した。 ||| The heavens move and all things stir, steady as bedrock. The contract is sealed, and this match is settled.
 欲買桂花同載酒……既已切磋完畢，不妨隨我去三碗不過港聽書品茗，帳單便記在往生堂吧。 ||| 桂花を買い酒を共に載せんとす……手合わせも済んだことだし、私と三碗不過港で講談とお茶を楽しもう、勘定は往生堂につけておく。 ||| I'd buy osmanthus and carry wine along... now that the sparring is done, come with me to Sanwan Bu Guogang for storytelling and tea, and put the bill on Wangsheng Funeral Parlor.
-岩石的重量令人安心。你我有此一戰，亦算一段值得銘記的旅途見聞。 ||| 岩の重みは安心をもたらす。この一戦も、記憶に留めるべき旅の見聞となろう。 ||| The weight of stone is reassuring. This fight of ours is a journey memory worth keeping.
+旅程總有一天會迎來終點，不必匆忙。 ||| 旅にはいつか終わりが来る。焦る必要はない。 ||| Every journey has its final day. Don't rush.
 換人（切換要召喚的同學） ||| 交代（呼び出すクラスメイトを切り替え） ||| Swap (switch which classmate to summon)
 夏澤朔 ||| 夏沢朔 ||| Natsuzawa Saku
 宇佐美翔平 ||| 宇佐美翔平 ||| Usami Shohei
@@ -258,21 +258,21 @@ Dammit！兒子又飛出去了……算了，反正我人已經過終點線了�
 茄子～！這張大勝利的紀念照，本姑娘要好好收進星穹列車的相簿裡！ ||| チーズ～！この大勝利の記念写真、列車アルバムにばっちり保存しとくんだから！ ||| Cheese~! I'm saving this big-win snapshot right in the Astral Express album!
 不管是六相冰、仙舟雙劍還是長夜月，只要有本姑娘出馬就沒問題啦！ ||| 六相氷でも仙舟の双剣でも、ウチが出ればバッチリ解決だよ！ ||| Six-Phased Ice or twin Xianzhou blades, leave it to me and we're golden!
 可愛即是正義！這場開拓之旅的精彩瞬間全都完美拍下來囉！ ||| かわいさは正義！開拓の旅のベストショット、完璧に撮れたよ！ ||| Cuteness is justice! Caught the best moment of this Trailblaze journey!
-……（輕聲哼唱起賽蓮之歌，夢幻泡泡在空中綻放） ||| ……（そっとセイレーンの歌を口ずさみ、幻想的な泡が空に舞う） ||| ...(Hums the Siren's song softly as dreamy bubbles blossom in the air)
+……輕聲哼唱起賽蓮之歌，夢幻泡泡在空中綻放。 ||| ……そっとセイレーンの歌を口ずさみ、幻想的な泡が空に舞う。 ||| ...Softly humming the Siren's song as dreamy bubbles blossom in the air.
 言靈的力量已經溫柔地包圍大家了——泡泡爆發，勝負揭曉！ ||| 言霊の力が優しくみんなを包み込む――泡が弾けて、勝負あり！ ||| The power of Kotodama gently wraps around everyone—bubbles burst, match decided!
 遠古故事部隊・小美人魚，順利完成這場演出囉♪ ||| オールドテイルズ部隊・リトルマーメイド、今回のステージも無事終了だよ♪ ||| Old Tales Squad's Little Mermaid, wrapping up this performance cleanly♪
 為了坎特伯雷王國與小公主——就算被叫作笨臉騎士也絕對不會輸！ ||| カンタベリー王国とちび姫のために――どんくさい顔と言われても絶対に負けない！ ||| For the Canterbury Kingdom and Little Princess—even if called Dumbface, I'll never lose!
 冠軍之劍的光芒照亮前路！下一場冒險也交給我吧！ ||| チャンピオンソードの光が道を照らす！次の冒険も任せてくれ！ ||| The Champion Sword lights the way! Leave the next adventure to me too!
 呼，利貝拉寶劍立大功了！回去跟小公主報告勝利的消息吧！ ||| ふぅ、リベラが大活躍だ！ちび姫に勝利の報告をしに戻ろう！ ||| Whew, Libera came through huge! Time to report our win back to Little Princess!
-……（靜靜收起純粹骨釘，眼眶中映出沉靜的虛空微光） ||| ……（純粋な釘を静かに収め、虚ろな瞳に静謐な虚無の光が宿る） ||| ...(Silently sheathes the Pure Nail, calm void-light gleaming in hollow eyes)
+……靜靜收起純粹骨釘，眼眶中映出沉靜的虛空微光。 ||| ……純粋な釘を静かに収め、虚ろな瞳に静謐な虚無の光が宿る。 ||| ...Silently sheathing the Pure Nail, calm void-light gleaming in hollow eyes.
 沒有可以思考的心智，沒有可以屈服的意志——只有貫穿一切的骨釘。 ||| 思考する心なく、屈する意志もない――ただすべてを貫く釘のみ。 ||| No mind to think, no will to break—only the Nail that pierces all.
-……（靈魂微光緩緩收斂，踏上下一段聖巢深處的旅途） ||| ……（ソウルの淡い光を収め、ハロウネストの深淵へと歩みを進める） ||| ...(Soft soul-light fades as the Knight walks deeper into Hallownest)
+……靈魂微光緩緩收斂，踏上下一段聖巢深處的旅途。 ||| ……ソウルの淡い光を収め、ハロウネストの深淵へと歩みを進める。 ||| ...Soft soul-light fades as the Knight walks deeper into Hallownest.
 SHAW！你的動作太慢了，早就被我的絲線看穿了。 ||| SHAW！動きが遅すぎる、その軌道はもう糸で見抜いているわ。 ||| SHAW! You're far too slow—my silk saw through you long ago.
 GIT GUD——想在紡都活下來，就拿出配得上我骨針的實力吧。 ||| GIT GUD――紡都で生き残りたいなら、この針に見合う実力を見せてみなさい。 ||| GIT GUD—if you hope to survive Pharloom, prove yourself worthy of my needle.
 ADINO！絲線已收束，這場狩獵由我大黃蜂拿下。 ||| ADINO！糸は紡ぎ終えた、この狩りは私ホーネットのものよ。 ||| ADINO! The threads are drawn; this hunt belongs to Hornet.
-……（無言地將荊棘之劍「孽刃」插回地面，向奇蹟垂首致意） ||| ……（無言のまま荊の剣『メア・クルパ』を地へ突き立て、奇蹟へ首を垂れる） ||| ...(Silently drives Mea Culpa into the earth and bows before the Miracle)
+……無言地將荊棘之劍「孽刃」插回地面，向奇蹟垂首致意。 ||| ……無言のまま荊の剣『メア・クルパ』を地へ突き立て、奇蹟へ首を垂れる。 ||| ...Silently driving Mea Culpa into the earth and bowing before the Miracle.
 奇蹟之路，莫測難明——唯有沉默的懺悔能承載這份勝利。 ||| 奇蹟の道は測り知れず――ただ沈黙の悔悛のみがこの勝利を背負う。 ||| Twisted are the paths of the Miracle; only silent penance bears this victory.
-……（鮮血自荊棘冠冕滴落，懺悔者的苦行仍未終結） ||| ……（荊の冠から血が滴り落ちる。悔悛者の巡礼は未だ終わらない） ||| ...(Blood drips from the Crown of Thorns; the Penitent One's ordeal continues)
+……鮮血自荊棘冠冕滴落，懺悔者的苦行仍未終結。 ||| ……荊の冠から血が滴り落ちる。悔悛者の巡礼は未だ終わらない。 ||| ...Blood drips from the Crown of Thorns; the Penitent One's ordeal continues.
 你的下一句話是：「不可能！怎麼會中了這招！」……對吧？ ||| お前の次のセリフは「ば、バカな！なぜこの技に！」……だな！ ||| Your next line is: "Impossible! How did I fall for that?!" ...Right?!
 OH MY GOD！波紋疾走加上我的天才頭腦，贏是理所當然的啦！ ||| オー・マイ・ゴッド！波紋疾走と俺の天才的な頭脳があれば、勝って当然だぜ！ ||| OH MY GOD! With Hamon Overdrive and my genius brain, winning was guaranteed!
 好耶！這就是喬斯達家世代相傳的秘技……喔不，這次根本不用逃跑就贏了！ ||| ハッピーうれピーよろピくねー！ジョースター家秘伝……って、今回は逃げずに勝っちまったぜ！ ||| Nice! The secret Joestar technique—wait, I actually won without running away this time!
@@ -294,16 +294,52 @@ Fresh！這波完美衝浪連段直接刷新最高分紀錄！ ||| Fresh！今�
 星辰已然匯聚於掌心——見證儲君的星輝裁決吧！ ||| 星々はすでに掌に集った――王太子の星輝裁決を見よ！ ||| The stars converge in my palm—witness the Regent's astral decree!
 萬星加冕，王權無雙。這座高塔終將向我俯首稱臣。 ||| 万星の戴冠、王権に並ぶものなし。この塔はやがて我にひれ伏す。 ||| Crowned by myriad stars, sovereignty unmatched. The Spire shall kneel.
 星塵轟炸完美落幕，這就是統治者的餘裕。 ||| スターダストの砲火は完璧に幕を閉じた。これが統治者の余裕だ。 ||| The stardust barrage concludes cleanly—the composure of a true ruler.
-【系統日誌】雷電與冰霜法球充能完畢——目標已清除，執行雙重釋放收尾。 ||| 【システムログ】ライトニング＆フロストオーブ充填完了――目標排除、デュアルキャストで終了。 ||| [SYSTEM LOG] Lightning & Frost orbs charged—target cleared, Dualcast complete.
+系統日誌：雷電與冰霜法球充能完畢——目標已清除，執行雙重釋放收尾。 ||| システムログ：ライトニング＆フロストオーブ充填完了――目標排除、デュアルキャストで終了。 ||| System log: Lightning & Frost orbs charged—target cleared, Dualcast complete.
 專注值達標，超能光束命中率 100%。故障？不，這叫進化。 ||| 集中値達成、ハイパービーム命中率100%。バグ？いいえ、これは進化です。 ||| Focus threshold met; Hyper Beam accuracy 100%. Defect? No, evolution.
 所有法球軌道運行穩定，進入下一層高塔掃描模式。 ||| 全オーブ軌道安定、次階層スキャンモードへ移行します。 ||| All orb orbits nominal; switching to next-floor Spire scan mode.
 幹得好，Osty！厄運的倒數計時已經歸零了。 ||| よくやったわ、Osty！破滅のカウントダウンはゼロになったわよ。 ||| Well done, Osty! Doom's countdown just hit zero.
 生與死的契約早已簽下——你的靈魂，我就收進牌組裡囉。 ||| 生と死の契約はもう結ばれた――あなたの魂、デッキにいただいておくわね。 ||| The pact of life and death is sealed—I'll be taking your soul into my deck.
 在亡靈契約師與 Osty 的聯手之下，無人能逃過厄運的終局。 ||| ネクロバインダーとOstyの前では、誰も破滅の終局から逃れられないわ。 ||| Against the Necrobinder and Osty, none escape Doom's finale.
 吾乃正義之收尾人——唐吉訶德是也！這場勝利乃理所當然之壯舉！ ||| 我こそは正義のフィクサー、ドンキホーテである！この勝利は当然の偉業なり！ ||| I am Don Quixote, Fixer of Justice! This victory is a most righteous feat!
-前進吧，駑駘（Rocinante）！正義的騎士槍必將貫穿一切邪惡！ ||| 前進せよ、ロシナンテ！正義の槍はあらゆる悪を貫くのだ！ ||| Forward, Rocinante! Justice's lance shall pierce every evil!
+前進吧，駑駘！正義的騎士槍必將貫穿一切邪惡！ ||| 前進せよ、ロシナンテ！正義の槍はあらゆる悪を貫くのだ！ ||| Forward, Rocinante! Justice's lance shall pierce every evil!
 喔喔喔喔！經理老爺，您看見吾剛才那英勇無比的英姿了嗎！ ||| おおおお！管理人殿、今の吾の勇ましき雄姿をご覧になられましたか！！ ||| Ooooh! Manager Esquire, didst thou witness mine valiant triumph just now?!
-……（舉起燃燒著溫暖微光的火柴，照亮漆黑的井底深淵） ||| ……（暖かな光を灯すマッチを掲げ、漆黒の井戸の底を照らし出す） ||| ...(Holds up a warmly burning match, illuminating the pitch-black well)
+……舉起燃燒著溫暖微光的火柴，照亮漆黑的井底深淵。 ||| ……暖かな光を灯すマッチを掲げ、漆黒の井戸の底を照らし出す。 ||| ...Holding up a warmly burning match, illuminating the pitch-black well.
 只要這根火柴的火焰還沒熄滅，我就一定能把家人救回來！ ||| このマッチの炎が消えない限り、必ず家族を救い出してみせる！ ||| As long as this match's flame keeps burning, I will save my family!
 小小的火光也能劃破最深的黑暗——繼續前進吧！ ||| 小さな炎でも、最も深い闇を切り裂ける――さあ、前へ進もう！ ||| Even a tiny flame can cut through the deepest dark—press onward!
+由我來讓葦名存續下去！ ||| 俺が、葦名を生かす！ ||| I will keep Ashina alive!
+你說這是胡言亂語……？為了這片葦名，我早已做好墜入異端的覺悟。 ||| 戯言だと…？この葦名のため、俺は既に異端に身を投じたのだ。 ||| Heresy, you say? For Ashina, I have already cast myself into the heretical.
+勝負已分——你可有意另投明主？ ||| 勝負は決した――主を変える積りは無いか。 ||| The duel is settled—have you no wish to serve another master?
+猶豫，就會敗北…… ||| 迷えば、敗れる…… ||| Hesitation is defeat...
+幹得好，真是場痛快的死鬥…… ||| 見事じゃ、隻狼…… ||| Well done, Sekiro...
+葦名流劍術唯有一條鐵則——那便是，不擇手段贏下這場戰鬥。 ||| 葦名流の教えはただ一つ――ただ、勝つことじゃ。 ||| The Ashina style has only one rule: you just win your battles.
+水元素的流動早已算盡一切——這場勝利，只是必然的演算結果。 ||| 水エレメントの流れはすべて計算済み――この勝利は必然の結果よ。 ||| Every flow of Water was calculated—this victory was inevitable.
+只要掌握符石共鳴的節奏，再狂暴的浪濤也會為我讓路！ ||| ルーン共鳴のリズムを掴めば、どんな荒波も道を開く！ ||| Master the Runestones' resonance and even raging tides part before me!
+別小看大魔導士的冰晶領域——下一場也請多指教囉。 ||| 大魔導士の氷晶領域を甘く見ないで――次の試合もよろしくね。 ||| Never underestimate an Archmage's frost domain—see you next match!
+龍焰的光芒絕不會熄滅——這場熱血的勝負我收下啦！ ||| 竜炎の光は決して消えない――この熱い勝負、俺がいただいた！ ||| The Dragon Flame never fades—this heated battle is mine!
+只要心中燃燒著鬥志與夥伴的羈絆，就沒有斬不斷的試煉！ ||| 胸に闘志と仲間の絆がある限り、斬れない試練などない！ ||| With fighting spirit and bonds ablaze, no trial can stop my blade!
+以諾塔的頂端還遠著呢，我們繼續往前衝吧！ ||| エノクの塔の頂上はまだ遠い、このまま突き進もうぜ！ ||| The top of Enoch's Tower still lies ahead—let's keep charging!
+大地孕育萬物，也承載著王者的重斧——你已經見識到了吧！ ||| 大地は万物を育み、王者の重斧をも支える――思い知ったか！ ||| The earth nurtures all and backs the King's axe—now you see!
+狂野與自然之力合而為一，這就是大地王者鄧肯的實力！ ||| 野生と自然の力が一つとなる、これが大地王者ダンカンの力だ！ ||| Wild power and nature united—such is the might of Earth King Duncan!
+站穩腳步再來挑戰吧，森林可是不會對弱者仁慈的。 ||| 足を踏ん張って出直してこい、森は弱者に容赦しないぞ。 ||| Find your footing and challenge me again—the forest shows no mercy.
+聖光自會引領正確的道路，真理的勝利毫無懸念。 ||| 聖光は正しき道を示す、真理の勝利に一点の曇りもない。 ||| Holy light guides the true path—truth's victory is beyond doubt.
+光輝符石驅散了一切陰霾——這便是聖言學者的答案。 ||| 光のルーンが陰りを払う――これが聖言学者の答えだ。 ||| Light Runestones dispel every shadow—this is the Scholar's answer.
+願神聖的光芒照耀前路，我們繼續攀登以諾塔吧。 ||| 聖なる光が前途を照らさんことを。さあ、エノクの塔を登り続けよう。 ||| May sacred light illuminate the way ahead—let us ascend Enoch's Tower.
+幽冥之中，暗元素的低語早已預告了你的敗北喔～ ||| 幽冥の闇で、闇エレメントの囁きがあなたの敗北を告げていたわ～ ||| From the abyss, whispers of Dark foretold your defeat~
+被深淵符文吞噬的感覺如何？安多可是很樂意再陪你玩一場呢。 ||| 深淵のルーンに呑まれる気分はどう？アンドはいつでも相手をしてあげるわ。 ||| How does it feel to be swallowed by abyssal runes? Endor loves another round.
+死靈魔導的戰鬥美學，就是優雅地讓對手從舞台上消失。 ||| 死霊魔導の美学とは、優雅に相手をステージから消し去ることよ。 ||| A necromage's aesthetic is gracefully erasing foes from the stage.
+巨型主砲命中確認——全宇宙最強單發火力，奧德賽制霸星域！ ||| 巨大主砲命中確認――宇宙最強の単発火力、オデッセイが宙域を制覇する！ ||| Mega pulse hit confirmed—Odyssey dominates the sector with unmatched single-shot power!
+速度不是全部，只要一發巨砲脈衝命中，勝負就已揭曉。 ||| 速度がすべてではない、巨大パルスが一発当たれば勝負は決まる。 ||| Speed isn't everything; one clean mega-pulse decides the battle.
+主砲能源已重新充能完畢，準備好迎接下一場太空艦隊戰！ ||| 主砲エネルギー再充填完了、次の宇宙艦隊戦へ備えろ！ ||| Main cannon capacitors recharged—ready for the next fleet battle!
+音速突擊完美得手——Shadow X-3 的速度就是無可取代的武器！ ||| 音速突撃完了――Shadow X-3の速さこそ何にも代えがたい武器だ！ ||| Sonic strike landed—Shadow X-3's velocity is an unmatched weapon!
+在你的準星轉過來之前，我的高速狙擊脈衝早就貫穿船體了。 ||| お前の照準が追いつく前に、俺の高速スナイプは船体を貫いている。 ||| Before your crosshairs even turn, my high-speed pulse already pierced your hull.
+Tier 7 刺客旗艦 Shadow X-3，全速巡航前往下一個戰區！ ||| Tier 7 アサシン旗艦Shadow X-3、全速で次の戦域へ向かう！ ||| Tier 7 assassin flagship Shadow X-3 cruising at full burn to the next sector!
+六管聯裝機砲火力全開！這就是 Tier 7 堡壘的 Bullet Hose 壓制力！ ||| 六連装機銃フルバースト！これがTier 7 バスティオンの弾幕制圧力だ！ ||| Six barrels blazing at full rate—feel Tier 7 Bastion's bullet-hose suppression!
+只要寶石倉庫滿載、炮火不停歇，沒有任何戰艦能從正面突破！ ||| ジェム満タンで砲火を絶やさなければ、正面突破できる艦は存在しない！ ||| With full gems and nonstop fire, no ship can break through head-on!
+持續彈幕掃蕩完成，這片小行星帶從現在起歸堡壘管轄。 ||| 弾幕掃討完了、この小惑星帯は今からバスティオンの管轄だ。 ||| Barrage sweep complete—this asteroid belt now belongs to Bastion.
+全遊戲最高護盾完好無損——這就是超級重艦牡羊座的絕對防禦！ ||| 全艦最大シールド無傷――これが超重艦アリエスの絶対防御だ！ ||| Maximum shields untouched—witness Super-Tank Aries' absolute defense!
+想用那點火力擊穿我的厚實裝甲？再回小行星帶多挖幾年寶石吧！ ||| その程度の火力で重装甲を抜けると思うな、小惑星帯でジェムを掘り直してこい！ ||| Think that tickles my heavy armor? Go mine asteroids for a few more years!
+衝角清場完畢，Tier 7 牡羊座穩如泰山！ ||| ラミング掃討完了、Tier 7 アリエスは微動だにせず！ ||| Ramming sweep complete—Tier 7 Aries stands immovable!
+You just got VECTORED！兼具方向與大小的完美勝利，OH YEAH!! ||| You just got VECTORED！方向と大きさを兼ね備えた完璧な勝利だ、OH YEAH!! ||| You just got VECTORED! A flawless victory with both direction and magnitude—OH YEAH!!
+哼哼，格魯辦不到的偷月大業，我穿著橘色睡衣……我是說運動服就輕鬆拿下了！ ||| ふふん、グルーができなかった月盗みも、このオレンジのパジャマ……じゃないトラックスーツで楽勝さ！ ||| Heh, Gru couldn't pull it off, and I stole the Moon in orange pajamas—I mean a warm-up suit!
+食人魚發射槍加上烏賊發射器——下次別想逃出邪惡聯盟的手掌心！ ||| ピラニア銃にイカ発射機――次は悪の銀行の手から逃がさないぜ！ ||| Piranha gun plus Squid Launcher—no escaping the Bank of Evil next time!
 `

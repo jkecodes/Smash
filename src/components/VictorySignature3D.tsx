@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { themeKeyFor } from '../game/ultScene'
 import type { CharacterId } from '../game/types'
+import { MalevolentShrine3D } from './MalevolentShrine3D'
 
 const SPECIAL_IDS = new Set<CharacterId>([
   'chihiro', 'samura', 'sojo', 'hakuri',
@@ -206,6 +207,7 @@ export function VictorySignature3D({ charId, color, instant }: { charId: Charact
 
       {charId === 'sukuna' && (
         <group>
+          <MalevolentShrine3D position={[0, -0.58, -1.65]} scale={0.27} />
           <group ref={spinFast} position={[0, 0.35, -0.25]}>
             <mesh rotation={[0.35, 0, 0]}><torusGeometry args={[1.45, 0.045, 8, 32]} /><meshBasicMaterial color="#ef4444" /></mesh>
             <mesh rotation={[0.1, 0, 0.65]}><boxGeometry args={[2.75, 0.045, 0.04]} /><meshBasicMaterial color="#ef4444" /></mesh>

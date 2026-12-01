@@ -1,9 +1,112 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { getCharVfxProfile } from '../game/charAttackVfx'
 import { useGameStore } from '../game/store'
-import type { CharacterId, FighterId } from '../game/types'
+import type { CharacterId, ClassmateStyle, FighterId } from '../game/types'
+import { ClassmateModel3D } from './ClassmateAvatar'
+import { ZhongliMeteor3D } from './ZhongliMeteor3D'
+
+/** 凜太郎／薰子大招特寫：同學們在主角身後兩側登場（局部座標，位於背景襯底 z=-0.92 之前、主角身後） */
+const CUTIN_SQUADS: Partial<Record<CharacterId, { style: ClassmateStyle; x: number; y: number; z: number; s: number }[]>> = {
+  rintaro: [
+    { style: 'saku', x: -0.95, y: -0.12, z: -0.5, s: 0.78 },
+    { style: 'shohei', x: 0.95, y: -0.12, z: -0.5, s: 0.78 },
+    { style: 'ayato', x: -0.55, y: -0.02, z: -0.72, s: 0.68 },
+  ],
+  kaoruko: [
+    { style: 'subaru', x: -1.12, y: -0.14, z: -0.48, s: 0.74 },
+    { style: 'madoka', x: 1.12, y: -0.14, z: -0.48, s: 0.74 },
+    { style: 'ayu', x: -0.68, y: -0.02, z: -0.7, s: 0.66 },
+    { style: 'chisa', x: 0.68, y: -0.02, z: -0.7, s: 0.66 },
+    { style: 'suzuka', x: 0, y: 0.12, z: -0.82, s: 0.6 },
+  ],
+}
+
+function CutinClassmates({ charId, active }: { charId: CharacterId; active: React.MutableRefObject<number | null> }) {
+  const squad = CUTIN_SQUADS[charId]
+  const grp = useRef<THREE.Group>(null)
+  const items = useRef<(THREE.Group | null)[]>([])
+  useEffect(() => { if (grp.current) grp.current.userData.cutinIgnoreBounds = true }, [])
+  useFrame(() => {
+    const startedAt = active.current
+    if (!squad || startedAt == null) return
+    const sec = Math.max(0, (performance.now() - startedAt) / 1000)
+    squad.forEach((m, i) => {
+      const g = items.current[i]
+      if (!g) return
+      const u = Math.min(1, Math.max(0, (sec - 0.08 - i * 0.07) / 0.26))
+      const e = 1 - Math.pow(1 - u, 3)
+      const side = m.x === 0 ? 0 : Math.sign(m.x)
+      g.position.set(m.x + side * (1 - e) * 1.4, m.y - (m.x === 0 ? (1 - e) * 0.8 : 0) + Math.sin(sec * 6 + i) * 0.015, m.z)
+      g.scale.setScalar(m.s * Math.max(0.0001, e))
+    })
+  })
+  if (!squad) return null
+  return (
+    <group ref={grp}>
+      {squad.map((m, i) => (
+        <group key={m.style} ref={(el) => { items.current[i] = el }} position={[m.x, m.y, m.z]} scale={0.0001}>
+          {/* ClassmateModel3D 內部以 dir 轉成側身；外層再轉回正面朝鏡頭 */}
+          <group rotation={[0, -Math.PI / 2 + (m.x < 0 ? 0.35 : m.x > 0 ? -0.35 : 0), 0]}>
+            <ClassmateModel3D style={m.style} dir={1} running={false} attacking={i % 2 === 0} seed={i * 3} />
+          </group>
+        </group>
+      ))}
+    </group>
+  )
+}
+
+/** 鍾離「天動萬象」特寫專用：持續斜向俯衝貫穿天際的 3D 岩王隕石與金色餘燼雲氣 */
+function CutinZhongliMeteor({ id, charId, active }: { id: FighterId; charId: CharacterId; active: React.MutableRefObject<number | null> }) {
+  const grp = useRef<THREE.Group>(null)
+  const meteorRef = useRef<THREE.Group>(null)
+  const glowRef = useRef<THREE.Group>(null)
+  useEffect(() => { if (grp.current) grp.current.userData.cutinIgnoreBounds = true }, [])
+  useFrame(() => {
+    const startedAt = active.current
+    if (charId !== 'zhongli' || !meteorRef.current || startedAt == null) return
+    const gs = useGameStore.getState()
+    const f = gs.fighters[id]
+    const cutin = gs.ultCutin
+    const fallDir = (f?.facing[0] ?? 1) >= 0 ? 1 : -1
+    const dur = Math.max(0.85, ((cutin?.until ?? startedAt + 1250) - startedAt) / 1000)
+    const sec = Math.max(0, (performance.now() - startedAt) / 1000)
+    const rawT = Math.max(0, sec / dur)
+    const prog = Math.min(1.4, rawT * 0.92 + rawT * rawT * 0.22)
+    const approach = Math.pow(Math.min(1, prog), 1.4)
+    meteorRef.current.position.set(
+      fallDir * (-3.4 + 5.5 * prog),
+      2.85 - 3.85 * prog,
+      THREE.MathUtils.lerp(-0.80, -0.34, approach),
+    )
+    meteorRef.current.rotation.z = fallDir * 0.92
+    meteorRef.current.scale.setScalar(THREE.MathUtils.lerp(0.14, 1.15, approach))
+    if (glowRef.current) glowRef.current.scale.x = fallDir
+  })
+  if (charId !== 'zhongli') return null
+  return (
+    <group ref={grp}>
+      <group ref={meteorRef} position={[-3.4, 2.85, -0.80]} rotation={[0, 0, 0.92]} scale={0.14}>
+        <ZhongliMeteor3D scale={1} tailRotation={[0, 0, 0]} spinSpeed={2.0} />
+      </group>
+      <group ref={glowRef}>
+        <mesh position={[-1.4, 1.4, -0.8]}>
+          <sphereGeometry args={[1.4, 12, 10]} />
+          <meshBasicMaterial color="#f59e0b" transparent opacity={0.14} blending={THREE.AdditiveBlending} depthWrite={false} fog={false} />
+        </mesh>
+        <mesh position={[0.75, 0.85, -0.78]}>
+          <sphereGeometry args={[0.16, 8, 8]} />
+          <meshBasicMaterial color="#fde047" transparent opacity={0.75} blending={THREE.AdditiveBlending} depthWrite={false} fog={false} />
+        </mesh>
+        <mesh position={[-0.35, 1.32, -0.76]}>
+          <sphereGeometry args={[0.11, 8, 8]} />
+          <meshBasicMaterial color="#fef08a" transparent opacity={0.7} blending={THREE.AdditiveBlending} depthWrite={false} fog={false} />
+        </mesh>
+      </group>
+    </group>
+  )
+}
 
 const SHARD_COUNT = 10
 const SLASH_THREADS = [
@@ -35,6 +138,7 @@ export function UltCutinVfx3D({ id, charId }: { id: FighterId; charId: Character
   const beatRing = useRef<THREE.Mesh>(null)
   const slashGrp = useRef<THREE.Group>(null)
   const shardRefs = useRef<(THREE.Mesh | null)[]>([])
+  const cutinStart = useRef<number | null>(null)
 
   const prof = useMemo(() => getCharVfxProfile(charId), [charId])
   const isBladeOrThunder = prof.motif === 'katana_moon' || prof.motif === 'thunder_zig' || prof.motif === 'impact_shock'
@@ -57,6 +161,7 @@ export function UltCutinVfx3D({ id, charId }: { id: FighterId; charId: Character
     }
     root.current.visible = active
     root.current.scale.setScalar(1)
+    cutinStart.current = active && cutin ? cutin.startedAt : null
     if (!active || !cutin) return
 
     const sec = Math.max(0, (now - cutin.startedAt) / 1000)
@@ -159,8 +264,8 @@ export function UltCutinVfx3D({ id, charId }: { id: FighterId; charId: Character
 
       {/* 戲劇化黑曜石切屏背景襯底 ＋ 斜向代表色分色光條 */}
       <mesh position={[0, 0.25, -0.92]}>
-        <planeGeometry args={[10, 8]} />
-        <meshBasicMaterial color="#05070f" transparent opacity={0.84} depthWrite={false} fog={false} />
+        <planeGeometry args={[18, 14]} />
+        <meshBasicMaterial color="#05070f" transparent opacity={0.94} depthWrite={false} fog={false} />
       </mesh>
       <mesh ref={barTop} position={[-0.1, 0.48, -0.84]} rotation={[0, 0, 0.22]}>
         <planeGeometry args={[11, 0.2]} />
@@ -170,6 +275,10 @@ export function UltCutinVfx3D({ id, charId }: { id: FighterId; charId: Character
         <planeGeometry args={[11, 0.11]} />
         <meshBasicMaterial color={prof.secondary} transparent opacity={0.72} blending={THREE.AdditiveBlending} depthWrite={false} fog={false} />
       </mesh>
+
+      {/* 凜太郎／薰子：同學們一起登場；鍾離：天星 3D 隕石從高空斜降 */}
+      <CutinClassmates charId={charId} active={cutinStart} />
+      <CutinZhongliMeteor id={id} charId={charId} active={cutinStart} />
 
       {/* 第二拍眼睛星芒閃光 ＋ 水平變形鏡頭耀斑（Anamorphic Flare） */}
       <group ref={eyeStar} position={[0.072, 0.348, 0.245]} visible={false}>

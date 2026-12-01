@@ -113,10 +113,35 @@ export function VirtualCursors({ active }: { active: boolean }) {
     const dead = (v: number) => (Math.abs(v) < 0.2 ? 0 : v)
     let raf = 0
     let last = performance.now()
+    let suppressUntil = 0
+    let modalGuard = false
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop)
       const dt = Math.min(0.05, (now - last) / 1000)
       last = now
+      const noCursor = !!document.querySelector('[data-no-cursor]')
+      const inAssign = !!document.querySelector('[data-pad-assign]')
+      if (noCursor) {
+        modalGuard = true
+        cursorHovering.active = false
+        for (const c of curs.values()) {
+          c.el.style.display = 'none'
+          c.down = true
+          c.init = false
+          c.dragRange = null
+        }
+        return
+      }
+      if (inAssign) modalGuard = true
+      else if (modalGuard) {
+        modalGuard = false
+        suppressUntil = now + 450
+        for (const c of curs.values()) {
+          c.down = true
+          c.init = false
+          c.dragRange = null
+        }
+      }
       const pads = (navigator.getGamepads?.() ?? []).filter((p): p is Gamepad => !!p && p.connected)
       const on = activeRef.current && pads.length > 0 // 沒有手把連接就不顯示游標（用滑鼠／觸控）
       const seen = new Set<string>(['kb'])
@@ -178,7 +203,7 @@ export function VirtualCursors({ active }: { active: boolean }) {
         if (sc) scrollAt(c, sc * 900 * dt)
         // 游標剛出現（例如從暫停選單用手把開教學）時，手把上還按著的鍵不算新的一次點擊，否則會連點到兩下
         if (!c.init) c.init = true
-        else if (pressed && !c.down) click(c)
+        else if (pressed && !c.down) { if (now >= suppressUntil) click(c) }
         c.down = pressed
         c.el.style.transform = `translate(${c.x}px,${c.y}px)`
         // 游標在可點擊的東西上：變大、反白、外圈發光並加上 ▶ 提示

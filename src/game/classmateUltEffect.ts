@@ -1,4 +1,4 @@
-import { addFx, addProjectile, addZone } from './runtime'
+import { addFx, addProjectile, addZone, runtime } from './runtime'
 import { resolveStage } from './stages'
 import { isAlly, useGameStore } from './store'
 import type { ClassmateStyle, FighterId, SkillDef, Vec3 } from './types'
@@ -61,11 +61,21 @@ function nearestEnemyOf(owner: FighterId) {
   return best
 }
 
+function bumpFxVersion() {
+  useGameStore.setState((s) => ({ fxVersion: s.fxVersion + 1 }))
+}
+
 export function startClassmateUltAssist(owner: FighterId, kind: 'rintaro' | 'kaoruko', sourceDef: SkillDef) {
   const s = useGameStore.getState()
   const ownerF = s.fighters[owner]
   if (!ownerF) return
-  const squad = kind === 'rintaro' ? RINTARO_SQUAD : KAORUKO_SQUAD
+  for (let i = activeClassmateUltBursts.length - 1; i >= 0; i--) {
+    if (activeClassmateUltBursts[i].owner === owner) activeClassmateUltBursts.splice(i, 1)
+  }
+  const squad = (kind === 'rintaro' ? RINTARO_SQUAD : KAORUKO_SQUAD).filter(
+    (m) => !runtime.summons.some((su) => su.owner === owner && su.kind === 'classmate' && su.style === m.style),
+  )
+  if (squad.length === 0) return
   const ox = ownerF.pos[0]
   const oy = Math.max(0, ownerF.pos[1])
   const facing = ownerF.facing[0] || 1
@@ -84,14 +94,31 @@ export function startClassmateUltAssist(owner: FighterId, kind: 'rintaro' | 'kao
     kind,
     sourceDef,
     elapsedMs: 0,
-    durationMs: kind === 'rintaro' ? 3100 : 3400,
+    durationMs: 1650,
     waveIdx: 0,
     actors,
   })
+  bumpFxVersion()
+}
+
+export function endClassmateUltAssist(owner: FighterId) {
+  let removed = false
+  for (let i = activeClassmateUltBursts.length - 1; i >= 0; i--) {
+    const b = activeClassmateUltBursts[i]
+    if (b.owner !== owner) continue
+    for (const a of b.actors) {
+      addFx({ kind: 'burst', pos: [...a.pos], color: a.color, ttl: 260, count: 10, speed: 5.5, size: 0.14 })
+    }
+    activeClassmateUltBursts.splice(i, 1)
+    removed = true
+  }
+  if (removed) bumpFxVersion()
 }
 
 export function clearClassmateUltAssists() {
+  if (activeClassmateUltBursts.length === 0) return
   activeClassmateUltBursts.length = 0
+  bumpFxVersion()
 }
 
 export function stepClassmateUltAssists(dt: number) {
@@ -105,11 +132,12 @@ export function stepClassmateUltAssists(dt: number) {
     const b = activeClassmateUltBursts[i]
     const owner = s.fighters[b.owner]
     b.elapsedMs += dtMs
-    if (!owner?.alive || b.elapsedMs >= b.durationMs) {
+    if (!owner?.alive || !owner.skill?.def.requiresUlt || b.elapsedMs >= b.durationMs) {
       for (const a of b.actors) {
         addFx({ kind: 'burst', pos: [...a.pos], color: a.color, ttl: 280, count: 10, speed: 5.5, size: 0.14 })
       }
       activeClassmateUltBursts.splice(i, 1)
+      bumpFxVersion()
       continue
     }
 
@@ -134,8 +162,8 @@ export function stepClassmateUltAssists(dt: number) {
 
     // 分波觸發原作聯手特效與投射物（無召喚實體、純大招技能傷害）
     const waveTimes = b.kind === 'rintaro'
-      ? [200, 750, 1300, 1900, 2550]
-      : [180, 680, 1180, 1680, 2220, 2800]
+      ? [160, 480, 820, 1180, 1480]
+      : [140, 420, 700, 980, 1260, 1500]
 
     while (b.waveIdx < waveTimes.length && b.elapsedMs >= waveTimes[b.waveIdx]) {
       const w = b.waveIdx

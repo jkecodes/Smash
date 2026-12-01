@@ -51,31 +51,91 @@ rewrite('raiden.s1', {
   applyStatus: { kind: 'shock', ms: 900 },
   hooks: {
     onActive(c: SkillContext) {
-      c.spawnProjectile({ pos: at(c, 0.2, 0.9), vel: [c.forward[0] * 25, 0, 0], radius: 0.8, ttlMs: 800, pierce: true, color: VIO, maxRange: 16 })
-      c.fx({ kind: 'slash', pos: at(c, 0.2, 1.0), yaw: yawOf(c), plane: 'vertical', color: VIO, ttl: 280, radius: 2.6 })
-      c.fx({ kind: 'beam', pos: at(c, 0.2, 0.9), yaw: yawOf(c), length: 7, radius: 0.2, color: LIGHT, ttl: 220 })
+      const eyeOn = (raidenEye[c.caster.id] ?? 0) > 0
+      c.spawnProjectile({
+        pos: at(c, 0.2, 0.9),
+        vel: [c.forward[0] * (eyeOn ? 29 : 25), 0, 0],
+        radius: eyeOn ? 1.15 : 0.8,
+        ttlMs: 850,
+        pierce: true,
+        color: eyeOn ? '#c084fc' : VIO,
+        maxRange: eyeOn ? 18 : 16,
+        dmgMult: eyeOn ? 1.25 : 1,
+        kbMult: eyeOn ? 1.12 : 1,
+      })
+      c.fx({ kind: 'slash', pos: at(c, 0.2, 1.0), yaw: yawOf(c), plane: 'vertical', color: VIO, ttl: 280, radius: eyeOn ? 3.2 : 2.6 })
+      c.fx({ kind: 'beam', pos: at(c, 0.2, 0.9), yaw: yawOf(c), length: eyeOn ? 9 : 7, radius: eyeOn ? 0.28 : 0.2, color: LIGHT, ttl: 240 })
+      if (eyeOn) {
+        c.fx({ kind: 'ring', pos: at(c, 0.2, 1.1), yaw: yawOf(c), color: GOLD, ttl: 280, radius: 2.2, plane: 'vertical' })
+        c.fx({ kind: 'burst', pos: at(c, 0.2, 1.2), color: '#c084fc', ttl: 320, count: 14, speed: 7.5, size: 0.16 })
+      }
     },
   },
 })
 
 rewrite('raiden.side', {
-  name: '雷速突刺（雷光裹身）',
-  energyCost: 0, cooldownMs: 1500, startupMs: 110, activeMs: 220, recoveryMs: 300,
+  name: '雷速突刺（雷光裹身・惡曜瞬步）',
+  energyCost: 0, cooldownMs: 1450, startupMs: 95, activeMs: 320, recoveryMs: 240,
   damage: 11, knockback: { dir: [0, 0.3, 1], base: 11, scaling: 12, hitstunMs: 300 },
   applyStatus: { kind: 'shock', ms: 900 },
-  hitbox: { offset: [0, 0.1, 1.3], radius: 1.6 },
+  hitbox: { offset: [0, 0.1, 1.45], radius: 1.85 },
   hooks: {
     onActive(c: SkillContext) {
-      c.setLocalVelocity(0, null, 24)
-      c.fx({ kind: 'afterimage', pos: [...c.caster.pos], yaw: yawOf(c), color: VIO, ttl: 360 })
-      c.fx({ kind: 'beam', pos: at(c, 0.1, 0.8), yaw: yawOf(c), length: 5, radius: 0.25, color: LIGHT, ttl: 240 })
+      const eyeOn = (raidenEye[c.caster.id] ?? 0) > 0
+      c.scratch.eyeDash = eyeOn
+      c.scratch.blinked = false
+      c.scratch.braked = false
+      c.scratch.tr = 0
+      c.setGravityScale(0)
+      c.setLocalVelocity(0, 0, eyeOn ? 38 : 30)
+      c.fx({ kind: 'afterimage', pos: [...c.caster.pos], yaw: yawOf(c), color: VIO, ttl: 380 })
+      c.fx({ kind: 'beam', pos: at(c, 0.1, 0.8), yaw: yawOf(c), length: eyeOn ? 8.5 : 6.5, radius: eyeOn ? 0.34 : 0.26, color: LIGHT, ttl: 280 })
+      c.fx({ kind: 'ring', pos: at(c, 0.15, 0.5), color: eyeOn ? GOLD : VIO, ttl: 280, radius: eyeOn ? 2.2 : 1.5, plane: 'vertical' })
+      if (eyeOn) {
+        c.fx({ kind: 'slash', pos: at(c, 0.2, 1.1), yaw: yawOf(c), plane: 'vertical', color: LIGHT, ttl: 260, radius: 2.6 })
+        c.fx({ kind: 'pillar', pos: [...c.caster.pos], color: VIO, ttl: 280, radius: 0.9 })
+        c.fx({ kind: 'burst', pos: at(c, 0.2, 0.8), color: GOLD, ttl: 320, count: 14, speed: 7.5, size: 0.16 })
+      }
+    },
+    onTick(c: SkillContext) {
+      const eyeOn = !!c.scratch.eyeDash
+      if (c.phase === 'active') {
+        c.setLocalVelocity(0, 0, eyeOn ? 38 : 30)
+        // 惡曜開眼啟動中：中段發動「雷閃瞬步」瞬間突進一段距離並補上二段紫金電斬！
+        if (eyeOn && !c.scratch.blinked && c.phaseMs >= 135) {
+          c.scratch.blinked = true
+          const nextX = Math.max(-22, Math.min(22, c.caster.pos[0] + c.forward[0] * 2.4))
+          c.teleport([nextX, c.caster.pos[1], 0])
+          c.setLocalVelocity(0, 0, 36)
+          c.resetHits()
+          c.strike()
+          c.fx({ kind: 'beam', pos: at(c, 0.2, -1.6), yaw: yawOf(c), length: 7.2, radius: 0.36, color: LIGHT, ttl: 260 })
+          c.fx({ kind: 'pillar', pos: [...c.caster.pos], color: LIGHT, ttl: 300, radius: 1.05 })
+          c.fx({ kind: 'slash', pos: at(c, 0.25, 1.2), yaw: yawOf(c), plane: 'vertical', tilt: 0.28, color: VIO, ttl: 260, radius: 3.1 })
+          c.fx({ kind: 'ring', pos: [...c.caster.pos], color: GOLD, ttl: 280, radius: 2.4, plane: 'vertical' })
+          c.fx({ kind: 'burst', pos: at(c, 0.25, 0.9), color: GOLD, ttl: 320, count: 16, speed: 8.5, size: 0.17 })
+        }
+        c.scratch.tr = (c.scratch.tr ?? 0) - c.dt * 1000
+        if (c.scratch.tr <= 0) {
+          c.scratch.tr = 55
+          c.fx({ kind: 'afterimage', pos: [...c.caster.pos], yaw: yawOf(c), color: eyeOn ? GOLD : VIO, ttl: 260 })
+          if (eyeOn) c.fx({ kind: 'burst', pos: [...c.caster.pos], color: '#c084fc', ttl: 220, count: 6, speed: 5, size: 0.14 })
+        }
+      } else if (c.phase === 'recovery' && !c.scratch.braked) {
+        c.scratch.braked = true
+        c.setGravityScale(1)
+        c.setLocalVelocity(0, null, 5)
+      }
+    },
+    onEnd(c: SkillContext) {
+      c.setGravityScale(1)
     },
   },
 })
 
 rewrite('raiden.s2', {
   name: '神變・惡曜開眼（雷眼落雷）',
-  energyCost: 0, cooldownMs: 3000, startupMs: 160, activeMs: 1000, recoveryMs: 300,
+  energyCost: 0, cooldownMs: 3000, startupMs: 140, activeMs: 720, recoveryMs: 180,
   damage: 8, knockback: { dir: [0, 0.6, 0.3], base: 8, scaling: 9, hitstunMs: 300 },
   applyStatus: { kind: 'shock', ms: 1100 },
   hooks: {
@@ -85,7 +145,7 @@ rewrite('raiden.s2', {
       c.setLocalVelocity(0, null, 0)
       c.scratch.t = (c.scratch.t ?? 0) - c.dt * 1000
       if (c.scratch.t > 0 || c.scratch.k >= 3) return
-      c.scratch.t = 300
+      c.scratch.t = 220
       c.scratch.k++
       const e = c.nearestEnemy()
       const x = e && Math.abs(e.pos[0] - c.caster.pos[0]) < 14 ? e.pos[0] : c.caster.pos[0] + c.forward[0] * (3 + c.scratch.k * 1.5)
@@ -163,9 +223,14 @@ rewrite('raiden.s2', {
             c.fx({ kind: 'burst', pos: at(c, 0.55, dist), color: VIO, ttl: 680, count: 24, speed: 12, size: 0.22 })
           }
           c.fx({ kind: 'ring', pos: [p[0], p[1] + 0.5, 0], color: LIGHT, ttl: 700, radius: 7.2 })
+          if ((raidenEye[c.caster.id] ?? 0) > 0) {
+            for (const dist of [3, 8, 13]) {
+              c.fx({ kind: 'pillar', pos: at(c, 0, dist), color: LIGHT, ttl: 420, radius: 1.1 })
+              c.fx({ kind: 'burst', pos: at(c, 0.55, dist), color: GOLD, ttl: 520, count: 14, speed: 9, size: 0.2 })
+            }
+          }
           c.shake(1.45)
           raidenBlade[c.caster.id] = 7000 // 拔出夢想一心：進入刀刃狀態
-          c.fx({ kind: 'text', pos: [p[0], p[1] + 1.8, 0], color: GOLD, ttl: 1200, text: '無想之一太刀' })
         },
         onEnd(c: SkillContext) { c.setGravityScale(1) },
       },

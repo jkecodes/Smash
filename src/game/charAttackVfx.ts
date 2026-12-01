@@ -167,6 +167,20 @@ const EXPLICIT_MOTIF: Partial<Record<CharacterId, { motif: CharSlashMotif; secon
   stsNecro: { motif: 'void_abyss', secondary: '#e9d5ff' },
   donquixote: { motif: 'katana_moon', secondary: '#ef4444' },
   glimmer: { motif: 'flame_spiral', secondary: '#fde047' },
+  genichiro: { motif: 'thunder_zig', secondary: '#ef4444' },
+  isshin: { motif: 'katana_moon', secondary: '#fde047' },
+  molly: { motif: 'frost_prism', secondary: '#bae6fd' },
+  sean: { motif: 'flame_spiral', secondary: '#fde047' },
+  duncan: { motif: 'impact_shock', secondary: '#bbf7d0' },
+  nathaniel: { motif: 'star_ribbon', secondary: '#fef08a' },
+  endor: { motif: 'void_abyss', secondary: '#e9d5ff' },
+  sbOdyssey: { motif: 'cyber_beam', secondary: '#e0f2fe' },
+  sbX3: { motif: 'cyber_beam', secondary: '#f0abfc' },
+  sbBastion: { motif: 'cyber_beam', secondary: '#bbf7d0' },
+  sbAries: { motif: 'flame_spiral', secondary: '#fde047' },
+  vector: { motif: 'cyber_beam', secondary: '#fef08a' },
+  raidriar: { motif: 'katana_moon', secondary: '#fef08a' },
+  siris: { motif: 'frost_prism', secondary: '#fb923c' },
 }
 
 const ALL_MOTIFS: CharSlashMotif[] = [

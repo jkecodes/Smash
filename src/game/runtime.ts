@@ -1,4 +1,5 @@
-import { useGameStore } from './store'
+import { registerPauseShiftListener, ultImpactListeners, useGameStore } from './store'
+import { ultTimelineClock } from './ai/UltTimelineClock'
 import { clearClassmateUltAssists } from './classmateUltEffect'
 import type { FxSpec, Runtime, Projectile, Zone, ZoneDef, Summon, FighterId, Vec3, HitSource } from './types'
 
@@ -26,6 +27,16 @@ export const runtime: Runtime = {
   gameMs: 0,
   hitstopMs: 0,
 }
+
+registerPauseShiftListener((deltaMs) => {
+  ultTimelineClock.shiftPause(deltaMs)
+  for (let i = 0; i < runtime.fx.length; i++) {
+    runtime.fx[i].createdAt += deltaMs
+  }
+  if (runtime.koKick) {
+    runtime.koKick.at += deltaMs
+  }
+})
 
 /**
  * 1. 觸發方向性打擊震動（內建 2～8 人多人混戰自動節流、輕招門檻過濾、AI 互打降權、邊際遞減與 110ms 最強衝擊波仲裁鎖）
@@ -103,6 +114,7 @@ export function addExplosionShake(rawTraumaAdd = 0.88) {
   runtime.trauma = Math.min(1.0, curTrauma + scaledAdd * headroom)
 }
 
+ultImpactListeners.add(() => addExplosionShake(0.5))
 /** 遊戲時鐘（暫停時不走） */
 export const gameNow = () => runtime.gameMs
 
@@ -126,8 +138,8 @@ const bump = (k: VersionKey) => {
   dirtyVersions.add(k)
   if (!flushScheduled) {
     flushScheduled = true
-    // 手機／iPad 改用 requestAnimationFrame 合併同一幀內的所有 FX／投射物異動，避免單幀觸發多次 React 重繪造成掉幀
-    if (IS_MOBILE_PERF && typeof requestAnimationFrame !== 'undefined') {
+    // 使用 requestAnimationFrame 合併同一幀內的所有 FX／投射物異動，避免單幀觸發多次 React 重繪造成掉幀
+    if (typeof requestAnimationFrame !== 'undefined') {
       requestAnimationFrame(flushBumps)
     } else {
       queueMicrotask(flushBumps)
@@ -151,6 +163,7 @@ export function addFx(spec: FxSpec, queueForNet = true) {
     if (!clean) return
     spec = { ...spec, text: clean }
   }
+  const pc = useGameStore.getState().playerCount
   if (IS_MOBILE_PERF) {
     // 手機／iPad 節流殘影特效：過於密集的殘影會觸發大量 Three.js 網格掛載卸載，是主要掉幀元凶
     if (spec.kind === 'afterimage') {
@@ -161,9 +174,13 @@ export function addFx(spec: FxSpec, queueForNet = true) {
     if (spec.kind === 'burst' && spec.count && spec.count > 8) {
       spec = { ...spec, count: Math.max(5, Math.round(spec.count * 0.45)) }
     }
+  } else if (pc >= 5 && spec.kind === 'afterimage' && runtime.fx.length >= 36) {
+    const now = performance.now()
+    if (now - lastMobileAfterimageAt < 60) return
+    lastMobileAfterimageAt = now
   }
-  // 畫面上的特效太多會讓渲染卡頓：超過上限就把最舊的一次性特效丟掉（手機／iPad 上限 28，電腦版 90）
-  const maxFx = IS_MOBILE_PERF ? 28 : 90
+  // 畫面上的特效太多會讓渲染卡頓：超過上限就把最舊的一次性特效丟掉
+  const maxFx = IS_MOBILE_PERF ? (pc >= 5 ? 20 : 28) : (pc >= 5 ? 55 : 90)
   if (runtime.fx.length >= maxFx) {
     const old = runtime.fx.findIndex((f) => f.ttl < 1e6)
     if (old >= 0) runtime.fx.splice(old, 1)
@@ -178,9 +195,25 @@ export function removeFx(id: number) {
 }
 export function addProjectile(p: Omit<Projectile, 'id' | 'trailMs' | 'gravity' | 'explodeRadius'> & { gravity?: number; explodeRadius?: number; maxRange?: number; steerable?: number; homing?: number; landZone?: import('./types').ZoneDef; timedBomb?: boolean }) {
   const gravity = p.gravity ?? 0
+  const explodeRadius = p.explodeRadius ?? 0
   const maxRange = p.maxRange ?? (p.source.def.requiresUlt ? 999 : p.timedBomb ? 32 : p.steerable ? 22 : gravity !== 0 ? 14 : p.pierce ? 12.5 : 11)
+  const isEnergyProjectile = p.isEnergyProjectile ?? (gravity === 0 && !p.timedBomb && explodeRadius === 0)
+  const canBeReflected = p.canBeReflected ?? !p.source.def.requiresUlt
   if (runtime.projectiles.length >= 60) runtime.projectiles.shift()
-  runtime.projectiles.push({ ...p, gravity, explodeRadius: p.explodeRadius ?? 0, traveled: 0, maxRange, steerable: p.steerable ?? 0, timedBomb: !!p.timedBomb, maxTtlMs: p.ttlMs, id: uid++, trailMs: 0 })
+  runtime.projectiles.push({
+    ...p,
+    gravity,
+    explodeRadius,
+    isEnergyProjectile,
+    canBeReflected,
+    traveled: 0,
+    maxRange,
+    steerable: p.steerable ?? 0,
+    timedBomb: !!p.timedBomb,
+    maxTtlMs: p.ttlMs,
+    id: uid++,
+    trailMs: 0,
+  })
   bump('projVersion')
 }
 export function removeProjectile(id: number) {

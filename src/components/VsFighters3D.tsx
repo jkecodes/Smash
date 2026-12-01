@@ -2,6 +2,8 @@ import { Component, type ReactNode, useEffect, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { RetroAvatar, isRetroAvatar } from './RetroAvatar'
+import { detectWebGLMode } from './WebGLSafe'
+import { drawFighter2D } from './Fighter2DModel'
 import type { CharacterId, FighterId } from '../game/types'
 
 interface VsFighter {
@@ -26,7 +28,8 @@ function VsActor({
   const rig = useRef<THREE.Group>(null)
   const startRef = useRef<number | null>(null)
   const baseScale = Math.min(1.65, Math.max(0.95, cellAspect * 1.45))
-  const baseRotY = f.charId === 'chatgpt' ? 0 : isLeft ? 0.36 : -0.36
+  const isFrontLogoAi = f.charId === 'chatgpt' || f.charId === 'gemini' || f.charId === 'grok'
+  const baseRotY = isFrontLogoAi ? 0 : isLeft ? 0.36 : -0.36
 
   useFrame(({ clock }) => {
     const t = clock.elapsedTime
@@ -40,7 +43,7 @@ function VsActor({
     const sway = Math.sin(t * 1.5 + index * 0.9) * 0.08
     if (rig.current) {
       rig.current.position.set(slideOffset, 0.16 + bob, 0)
-      rig.current.rotation.y = baseRotY + (f.charId === 'chatgpt' ? sway * 0.35 : sway)
+      rig.current.rotation.y = baseRotY + (isFrontLogoAi ? sway * 0.35 : sway)
       rig.current.scale.setScalar(baseScale * zoom)
     }
   })
@@ -148,21 +151,92 @@ function VsStage({ fighters }: { fighters: VsFighter[] }) {
   )
 }
 
-class VsCanvasBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false }
-  static getDerivedStateFromError() { return { failed: true } }
-  componentDidCatch(e: unknown) { console.warn('[smash] VS 3D 預覽建立失敗，改以過場背景繼續：', e) }
-  render() { return this.state.failed ? null : this.props.children }
+/** 2D VS 讀取過場模型渲染：無 WebGL 時仍於每位參戰者格子中央滑入全身像 */
+function VsFighters2D({ fighters }: { fighters: VsFighter[] }) {
+  const cvsRef = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    let raf = 0
+    const t0 = performance.now()
+    const total = fighters.length
+    const numRows = total <= 4 ? 1 : 2
+    const topCount = Math.ceil(total / 2)
+    const botCount = total - topCount
+    const draw = (now: number) => {
+      const cvs = cvsRef.current
+      if (cvs) {
+        const dpr = Math.min(1.5, window.devicePixelRatio || 1)
+        const w = cvs.clientWidth || window.innerWidth
+        const h = cvs.clientHeight || window.innerHeight
+        if (cvs.width !== Math.round(w * dpr) || cvs.height !== Math.round(h * dpr)) {
+          cvs.width = Math.round(w * dpr)
+          cvs.height = Math.round(h * dpr)
+        }
+        const g = cvs.getContext('2d')
+        if (g) {
+          g.setTransform(dpr, 0, 0, dpr, 0, 0)
+          g.clearRect(0, 0, w, h)
+          const elapsed = Math.max(0, (now - t0) / 1000)
+          const inT = Math.min(1, elapsed / 0.48)
+          const ease = 1 - Math.pow(1 - inT, 3)
+          const zoom = 1 + Math.min(1, elapsed / 2.2) * 0.08
+          for (let i = 0; i < total; i++) {
+            const f = fighters[i]
+            const row = total <= 4 ? 0 : i < topCount ? 0 : 1
+            const col = total <= 4 ? i : row === 0 ? i : i - topCount
+            const rowCols = total <= 4 ? total : row === 0 ? topCount : botCount
+            const cellW = w / Math.max(1, rowCols)
+            const cellH = h / numRows
+            const isLeft = col < Math.ceil(rowCols / 2)
+            const slidePx = (1 - ease) * cellW * 0.45 * (isLeft ? -1 : 1)
+            const cx = (col + 0.5) * cellW + slidePx
+            const cy = (row + 0.52) * cellH
+            const unitPx = Math.min(cellW * 0.42, cellH * 0.42) * zoom
+
+            g.save()
+            const halo = g.createRadialGradient(cx, cy, unitPx * 0.15, cx, cy, unitPx * 1.15)
+            halo.addColorStop(0, `${f.color}66`)
+            halo.addColorStop(1, 'transparent')
+            g.fillStyle = halo
+            g.beginPath(); g.arc(cx, cy, unitPx * 1.15, 0, Math.PI * 2); g.fill()
+            drawFighter2D(g, {
+              charId: f.charId,
+              x: cx,
+              y: cy,
+              unitPx,
+              facing: isLeft ? 1 : -1,
+              pose: 'vs',
+              timeSec: elapsed + i * 0.35,
+            })
+            g.restore()
+          }
+        }
+      }
+      raf = window.requestAnimationFrame(draw)
+    }
+    raf = window.requestAnimationFrame(draw)
+    return () => window.cancelAnimationFrame(raf)
+  }, [fighters])
+  return <canvas ref={cvsRef} className="pointer-events-none block h-full w-full" />
 }
 
-/** 戰前 VS 讀取過場：以單一透明底 WebGL Scissor Viewport 分格渲染，將每位參戰者的 3D 全身像嚴格裁切於各自方框內 */
+class VsCanvasBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  componentDidCatch(e: unknown) { console.warn('[smash] VS 3D 預覽建立失敗，改用 2D 人物顯示：', e) }
+  render() { return this.state.failed ? this.props.fallback : this.props.children }
+}
+
+/** 戰前 VS 讀取過場：有 WebGL 時以 Scissor Viewport 渲染 3D，無 WebGL 時自動使用 2D 向量全身像 */
 export function VsFighters3D({ fighters }: { fighters: VsFighter[] }) {
+  const mode = detectWebGLMode()
+  if (mode === 'none') return <VsFighters2D fighters={fighters} />
+  const isSoft = mode === 'software'
   return (
-    <VsCanvasBoundary>
+    <VsCanvasBoundary fallback={<VsFighters2D fighters={fighters} />}>
       <Canvas
         camera={{ position: [0, 0.25, 4.6], fov: 38, near: 0.5, far: 30 }}
         dpr={1}
-        gl={{ alpha: true, antialias: true, stencil: false, powerPreference: 'high-performance' }}
+        gl={{ alpha: true, antialias: !isSoft, stencil: false, powerPreference: isSoft ? 'default' : 'high-performance', failIfMajorPerformanceCaveat: false }}
         onCreated={({ gl }) => {
           gl.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault() }, false)
         }}

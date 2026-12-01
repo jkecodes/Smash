@@ -26,19 +26,63 @@ const ACCOUNTS_STORAGE_KEY = 'smash_accounts_v1';
 const SESSION_STORAGE_KEY = 'smash_session_uid_v1';
 const TOKEN_STORAGE_KEY = 'smash_session_token_v1';
 
+const WEAK_PW_LIST = new Set([
+  '12345678', '123456789', '1234567890', 'password', 'password1', 'passw0rd',
+  'qwerty123', 'qwertyui', '11111111', '00000000', '88888888', 'abcdefgh',
+  'iloveyou', 'admin123', 'letmein1', 'welcome1', 'aaaaaaaa',
+]);
+
+export function validatePasswordStrength(
+  pw: string,
+  username?: string
+): { ok: boolean; error?: string; level: 'weak' | 'medium' | 'strong' } {
+  if (typeof pw !== 'string' || pw.length < 8) {
+    return { ok: false, error: '密碼長度至少需要 8 個字元', level: 'weak' };
+  }
+  if (pw.length > 128) {
+    return { ok: false, error: '密碼長度不可超過 128 個字元', level: 'weak' };
+  }
+  const low = pw.toLowerCase();
+  if (username && username.trim() && low === username.trim().toLowerCase()) {
+    return { ok: false, error: '密碼不可與帳號相同', level: 'weak' };
+  }
+  if (WEAK_PW_LIST.has(low)) {
+    return { ok: false, error: '此密碼過於常見，請換一組更安全的密碼', level: 'weak' };
+  }
+  let kinds = 0;
+  if (/[a-z]/.test(pw)) kinds++;
+  if (/[A-Z]/.test(pw)) kinds++;
+  if (/[0-9]/.test(pw)) kinds++;
+  if (/[^a-zA-Z0-9]/.test(pw)) kinds++;
+  if (pw.length < 12 && kinds < 2) {
+    return { ok: false, error: '密碼需包含至少 2 種字元（例如英文＋數字）或滿 12 字元', level: 'weak' };
+  }
+  const level = pw.length >= 12 && kinds >= 3 ? 'strong' : 'medium';
+  return { ok: true, level };
+}
+
 function loadToken(): string | null {
   try { return localStorage.getItem(TOKEN_STORAGE_KEY); } catch { return null; }
+}
+export function getAuthToken(): string | null {
+  return loadToken();
 }
 function saveToken(t: string | null): void {
   try { if (t) localStorage.setItem(TOKEN_STORAGE_KEY, t); else localStorage.removeItem(TOKEN_STORAGE_KEY); } catch { /* ignore */ }
 }
 
-type ServerReply = { ok: true; uid: string; username: string; token?: string; profile: PlayerProfile } | { ok: false; error: string };
+type ServerReply =
+  | { ok: true; uid: string; username: string; token?: string; profile: PlayerProfile }
+  | { ok: true; token?: string }
+  | { ok: false; error: string };
+
 /** 呼叫遊戲伺服器的帳號 API；連不上伺服器（例如純靜態網頁）時丟出例外，由呼叫端退回本機帳號 */
-async function callServer(route: string, body: unknown): Promise<ServerReply> {
+async function callServer(route: string, body: unknown, token?: string | null): Promise<ServerReply> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch('/api/account' + route, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(body),
   });
   const type = res.headers.get('content-type') ?? '';
@@ -57,15 +101,15 @@ function cacheServerAccount(uid: string, username: string, profile: PlayerProfil
 }
 
 const DEFAULT_PROFILE: PlayerProfile = {
-  nickname: 'PLAYER 1',
+  nickname: 'Guest',
   avatarDataUrl: null,
   wins: 0,
   losses: 0,
   totalKos: 0,
 };
 
-/** Pure-JS salted password hash (works on non-HTTPS LAN origins where crypto.subtle is unavailable). */
-function hashPassword(password: string, salt: string): string {
+/** 舊版純 JS 鹽雜湊（僅供無法使用 Web Crypto 的極少數舊本機離線帳號升級相容） */
+function legacyHashPassword(password: string, salt: string): string {
   const input = `${salt}::${password}::smash_salt_v1`;
   let h1 = 0x811c9dc5;
   let h2 = 0x9e3779b9;
@@ -79,6 +123,58 @@ function hashPassword(password: string, salt: string): string {
   const p1 = (h1 >>> 0).toString(16).padStart(8, '0');
   const p2 = (h2 >>> 0).toString(16).padStart(8, '0');
   return `${p1}${p2}`;
+}
+
+function randomHex(bytes: number): string {
+  const arr = new Uint8Array(bytes);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(arr);
+  } else {
+    for (let i = 0; i < bytes; i++) arr[i] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(arr, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function derivePbkdf2(password: string, saltHex: string, iterations = 100_000): Promise<string | null> {
+  if (typeof crypto === 'undefined' || !crypto.subtle) return null;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const saltBytes = new Uint8Array(saltHex.length / 2);
+  for (let i = 0; i < saltBytes.length; i++) saltBytes[i] = parseInt(saltHex.slice(i * 2, i * 2 + 2), 16) || 0;
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: saltBytes, iterations, hash: 'SHA-256' }, key, 256);
+  const hashHex = Array.from(new Uint8Array(bits), (b) => b.toString(16).padStart(2, '0')).join('');
+  return `pbkdf2$${iterations}$${saltHex}$${hashHex}`;
+}
+
+async function hashLocalPassword(password: string, uid: string): Promise<string> {
+  const pbkdf2 = await derivePbkdf2(password, randomHex(16));
+  return pbkdf2 ?? legacyHashPassword(password, uid);
+}
+
+function constantTimeHexEq(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function verifyLocalPassword(
+  password: string,
+  uid: string,
+  storedHash: string
+): Promise<{ ok: boolean; upgradedHash?: string }> {
+  if (storedHash.startsWith('pbkdf2$')) {
+    const [, iterStr, saltHex, expectedHex] = storedHash.split('$');
+    const iterations = Number(iterStr) || 100_000;
+    const derived = await derivePbkdf2(password, saltHex, iterations);
+    if (!derived) return { ok: false };
+    const gotHex = derived.split('$')[3] ?? '';
+    return { ok: constantTimeHexEq(gotHex, expectedHex ?? '') };
+  }
+  const ok = constantTimeHexEq(storedHash, legacyHashPassword(password, uid));
+  if (!ok) return { ok: false };
+  const upgraded = await derivePbkdf2(password, randomHex(16));
+  return { ok: true, upgradedHash: upgraded ?? undefined };
 }
 
 function loadAccounts(): AccountRecord[] {
@@ -105,7 +201,10 @@ function loadGuestProfile(): PlayerProfile {
   try {
     const raw = localStorage.getItem(GUEST_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_PROFILE };
-    return { ...DEFAULT_PROFILE, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    const merged = { ...DEFAULT_PROFILE, ...parsed, avatarDataUrl: null };
+    if (!parsed?.nickname || parsed.nickname === 'PLAYER 1') merged.nickname = 'Guest';
+    return merged;
   } catch {
     return { ...DEFAULT_PROFILE };
   }
@@ -190,8 +289,8 @@ function persistActiveProfile(
   }
   const token = loadToken();
   if (token) {
-    // 同步到伺服器（失敗不影響遊戲，下次存檔會再試）
-    void callServer('/save', { token, profile }).catch(() => { /* offline */ });
+    // 同步到伺服器（使用 Authorization Bearer，失敗不影響遊戲，下次存檔會再試）
+    void callServer('/save', { profile }, token).catch(() => { /* offline */ });
   }
 }
 
@@ -205,6 +304,8 @@ interface ProfileStore extends PlayerProfile {
   username: string | null;
   register: (username: string, password: string, nickname?: string) => Promise<AuthResult>;
   login: (username: string, password: string) => Promise<AuthResult>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<{ ok: boolean; error?: string }>;
+  logoutAll: () => Promise<{ ok: boolean; error?: string }>;
   logout: () => void;
   setNickname: (nickname: string) => void;
   setAvatar: (dataUrl: string | null) => void;
@@ -225,12 +326,14 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
     if (!/^[a-zA-Z0-9_]{3,16}$/.test(username)) {
       return { ok: false, error: '帳號需為 3~16 位英文、數字或底線' };
     }
-    if (password.length < 4) {
-      return { ok: false, error: '密碼長度至少需要 4 個字元' };
+    const pwCheck = validatePasswordStrength(password, username);
+    if (!pwCheck.ok) {
+      return { ok: false, error: pwCheck.error! };
     }
     try {
       const r = await callServer('/register', { username, password, nickname: rawNickname?.trim() ?? '' });
       if (!r.ok) return { ok: false, error: r.error };
+      if (!('uid' in r)) return { ok: false, error: '伺服器回應格式錯誤' };
       const profile = { ...DEFAULT_PROFILE, ...r.profile };
       cacheServerAccount(r.uid, r.username, profile);
       saveToken(r.token ?? null);
@@ -256,7 +359,7 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
     const record: AccountRecord = {
       uid,
       username,
-      passwordHash: hashPassword(password, uid),
+      passwordHash: await hashLocalPassword(password, uid),
       profile,
       createdAt: Date.now(),
     };
@@ -277,6 +380,7 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
     try {
       const r = await callServer('/login', { username, password });
       if (!r.ok) return { ok: false, error: r.error };
+      if (!('uid' in r)) return { ok: false, error: '伺服器回應格式錯誤' };
       const profile = { ...DEFAULT_PROFILE, ...r.profile };
       cacheServerAccount(r.uid, r.username, profile);
       saveToken(r.token ?? null);
@@ -286,14 +390,20 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
       return { ok: true, uid: r.uid };
     } catch { /* 連不上帳號伺服器：試試這個瀏覽器裡的本機帳號 */ }
     const accounts = loadAccounts();
-    const account = accounts.find(
+    const accountIdx = accounts.findIndex(
       (a) => a.username.toLowerCase() === username.toLowerCase() && a.passwordHash
     );
-    if (!account) {
-      return { ok: false, error: '找不到此帳號' };
+    if (accountIdx < 0) {
+      return { ok: false, error: '帳號或密碼錯誤' };
     }
-    if (account.passwordHash !== hashPassword(password, account.uid)) {
-      return { ok: false, error: '密碼錯誤' };
+    const account = accounts[accountIdx];
+    const check = await verifyLocalPassword(password, account.uid, account.passwordHash);
+    if (!check.ok) {
+      return { ok: false, error: '帳號或密碼錯誤' };
+    }
+    if (check.upgradedHash) {
+      accounts[accountIdx] = { ...account, passwordHash: check.upgradedHash };
+      saveAccounts(accounts);
     }
     saveToken(null);
     saveSessionUid(account.uid);
@@ -303,9 +413,64 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
     return { ok: true, uid: account.uid };
   },
 
+  changePassword: async (currentPassword, newPassword) => {
+    const st = get();
+    if (!st.username || st.uid === 'GUEST') {
+      return { ok: false, error: '請先登入帳號' };
+    }
+    if (!currentPassword || !newPassword) {
+      return { ok: false, error: '請輸入目前密碼與新密碼' };
+    }
+    if (currentPassword === newPassword) {
+      return { ok: false, error: '新密碼不可與目前密碼相同' };
+    }
+    const pwCheck = validatePasswordStrength(newPassword, st.username);
+    if (!pwCheck.ok) {
+      return { ok: false, error: pwCheck.error! };
+    }
+    const token = loadToken();
+    if (token) {
+      try {
+        const r = await callServer('/change-password', { currentPassword, newPassword }, token);
+        if (!r.ok) return { ok: false, error: r.error };
+        if ('token' in r && r.token) saveToken(r.token);
+        return { ok: true };
+      } catch {
+        return { ok: false, error: '無法連線到帳號伺服器，請稍後再試' };
+      }
+    }
+    // 僅本機離線帳號：驗證並以 PBKDF2-SHA256 更新密碼雜湊
+    const accounts = loadAccounts();
+    const idx = accounts.findIndex((a) => a.uid === st.uid && a.passwordHash);
+    if (idx < 0) return { ok: false, error: '登入驗證已失效，請重新登入' };
+    const check = await verifyLocalPassword(currentPassword, st.uid, accounts[idx].passwordHash);
+    if (!check.ok) return { ok: false, error: '目前密碼錯誤' };
+    accounts[idx] = { ...accounts[idx], passwordHash: await hashLocalPassword(newPassword, st.uid) };
+    saveAccounts(accounts);
+    return { ok: true };
+  },
+
+  logoutAll: async () => {
+    const token = loadToken();
+    if (token) {
+      try {
+        const r = await callServer('/logout-all', {}, token);
+        if (!r.ok) return { ok: false, error: r.error };
+      } catch {
+        return { ok: false, error: '無法連線到帳號伺服器，請稍後再試' };
+      }
+    }
+    saveToken(null);
+    saveSessionUid(null);
+    const guest = loadGuestProfile();
+    set({ uid: 'GUEST', username: null, ...guest });
+    if (guest.controls) onControlsRestored?.(guest.controls);
+    return { ok: true };
+  },
+
   logout: () => {
     const token = loadToken();
-    if (token) void callServer('/logout', { token }).catch(() => { /* offline */ });
+    if (token) void callServer('/logout', {}, token).catch(() => { /* offline */ });
     saveToken(null);
     saveSessionUid(null);
     const guest = loadGuestProfile();
@@ -314,8 +479,8 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
   },
 
   setNickname: (nickname) => {
-    const clean = nickname.trim().slice(0, 16) || 'PLAYER 1';
     const state = get();
+    const clean = nickname.trim().slice(0, 16) || state.username || 'Guest';
     const next: PlayerProfile = {
       nickname: clean,
       avatarDataUrl: state.avatarDataUrl,
@@ -330,6 +495,7 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
 
   setAvatar: (avatarDataUrl) => {
     const state = get();
+    if (!state.username || state.uid === 'GUEST') return;
     const next: PlayerProfile = {
       nickname: state.nickname,
       avatarDataUrl,
@@ -385,26 +551,40 @@ export const useProfileStore = create<ProfileStore>((set, get) => ({
   },
 }));
 
+export const MAX_AVATAR_FILE_BYTES = 2 * 1024 * 1024;
+export const MAX_AVATAR_DATA_URL_LEN = 60_000;
+
 /** Resize an uploaded image file to a 128x128 square JPEG data URL for localStorage. */
 export function resizeAvatarFile(file: File): Promise<string> {
+  if (!file.type || !file.type.startsWith('image/')) {
+    return Promise.reject(new Error('請選擇圖片檔案（JPG / PNG / WebP）'));
+  }
+  if (file.size > MAX_AVATAR_FILE_BYTES) {
+    return Promise.reject(new Error('頭貼檔案不能超過 2 MB，請選擇較小的圖片'));
+  }
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Failed to read image'));
+    reader.onerror = () => reject(new Error('讀取圖片失敗'));
     reader.onload = () => {
       const img = new Image();
-      img.onerror = () => reject(new Error('Invalid image'));
+      img.onerror = () => reject(new Error('圖片格式無效'));
       img.onload = () => {
         const size = 128;
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
         const ctx = canvas.getContext('2d');
-        if (!ctx) return reject(new Error('No canvas context'));
+        if (!ctx) return reject(new Error('無法建立畫布'));
         const minSide = Math.min(img.width, img.height);
         const sx = (img.width - minSide) / 2;
         const sy = (img.height - minSide) / 2;
         ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
+        let out = canvas.toDataURL('image/jpeg', 0.82);
+        if (out.length > MAX_AVATAR_DATA_URL_LEN) out = canvas.toDataURL('image/jpeg', 0.65);
+        if (out.length > MAX_AVATAR_DATA_URL_LEN) {
+          return reject(new Error('壓縮後頭貼仍過大，請換一張圖片'));
+        }
+        resolve(out);
       };
       img.src = String(reader.result);
     };
@@ -416,8 +596,8 @@ export function resizeAvatarFile(file: File): Promise<string> {
 if (typeof window !== 'undefined') {
   const token = loadToken();
   if (token && useProfileStore.getState().uid !== 'GUEST') {
-    void callServer('/me', { token }).then((r) => {
-      if (r.ok) {
+    void callServer('/me', {}, token).then((r) => {
+      if (r.ok && 'uid' in r) {
         const profile = { ...DEFAULT_PROFILE, ...r.profile };
         cacheServerAccount(r.uid, r.username, profile);
         useProfileStore.setState({ uid: r.uid, username: r.username, ...profile });

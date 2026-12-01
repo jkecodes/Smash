@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { getActiveFighterIds, useGameStore } from './store'
+import { useGameStore } from './store'
 
 /**
  * 音效：部分用「小森平」音效（public/sfx，出處見 CREDITS.md），其餘用 Web Audio 即時合成；音檔還沒載入或載入失敗時自動退回合成音。
@@ -102,6 +102,26 @@ function routeDest(c: AudioContext): AudioNode {
     return panner
   }
   return targetBus
+}
+
+/** 供大招專屬音效合成器取得共用 Bus 1 輸出、噪聲緩衝與 BGM 側鏈避讓，享全域靜音／音量與防破音限制器保護 */
+export function getSharedAudioOutput(): {
+  ctx: AudioContext
+  dest: AudioNode
+  noiseBuf: AudioBuffer | null
+  duckBgm: (ms: number) => void
+} | null {
+  const { muted, volume } = useAudioStore.getState()
+  if (muted || volume <= 0.01) return null
+  const c = ensure()
+  if (!c || !master) return null
+  triggerBus1Sidechain(0.28)
+  return {
+    ctx: c,
+    dest: bus1 ?? master,
+    noiseBuf,
+    duckBgm,
+  }
 }
 
 /** 當 Bus 1 高優先級音效觸發時，自動將 Bus 2、Bus 3 瞬間壓低 45%～55% 持續 durSec 秒 */
@@ -634,15 +654,6 @@ useGameStore.subscribe((s, prev) => {
   if (s.paused !== prev.paused) sfx('pause')
 })
 
-// ---------------------------------------------------------------- 程序化背景音樂（Web Audio 即時合成 BGM）
-const MENU_BASS = [110, 87.31, 130.81, 98] // A2, F2, C3, G2
-const MENU_ARP = [220, 261.63, 329.63, 392, 329.63, 261.63, 246.94, 196]
-const BATTLE_BASS = [82.41, 65.41, 73.42, 61.74] // E2, C2, D2, B1
-const BATTLE_MELODY = [
-  329.63, 0, 392, 440, 493.88, 0, 392, 329.63,
-  293.66, 329.63, 392, 0, 440, 392, 329.63, 246.94,
-]
-
 // ---- 魔王魂 BGM 檔（public/bgm，出處見 CREDITS.md）：選單一首、戰鬥每場隨機一首、結算一首
 const BGM_BASE = ((import.meta as any).env?.BASE_URL ?? '/') + 'bgm/'
 const BGM_GAIN = 0.4 // 檔案平均音量約 -11 dB，比音效大很多，整體壓低（再乘上主音量）
@@ -661,28 +672,38 @@ const BGM_BATTLE = [
 const BGM_RESULT = 'bgm_neorock17'
 let bgmEl: HTMLAudioElement | null = null
 let bgmName = ''
-let bgmFail = false // 音檔載入失敗 → 退回原本的合成 BGM
+const bgmFailed = new Set<string>()
 let battlePick = ''
 let bgmFade = 0
 let battleStarted = false // 這場的 3-2-1 倒數是否已結束（結束後才開始放戰鬥音樂；之後的 Sudden Death 倒數不再停音樂）
 function bgmTarget(phase: string): string | null {
   if (phase === 'menu') return BGM_MENU
   if (phase === 'ended') return BGM_RESULT
-  if (phase === 'playing') return battlePick || BGM_BATTLE[0]
+  if (phase === 'playing') return battlePick || null
   return null
 }
 function stepFileBgm() {
-  const { muted, bgmMuted, bgmVolume: volume } = useAudioStore.getState()
+  const { bgmMuted, bgmVolume: volume } = useAudioStore.getState()
   const gs = useGameStore.getState()
   if (gs.phase !== 'playing') { battlePick = ''; battleStarted = false } // 下一場重新抽
   else if (gs.countdown === 'VS') { battlePick = ''; battleStarted = false } // 新的一局（含「重新開始」，phase 沒變）：重抽歌、倒數完才播
   else if (!battleStarted && (gs.countdown === null || gs.countdown === 'SMASH!!!')) battleStarted = true
-  if (gs.phase === 'playing' && !battlePick) battlePick = BGM_BATTLE[Math.floor(Math.random() * BGM_BATTLE.length)]
-  const want = muted || bgmMuted || (gs.phase === 'playing' && !battleStarted) ? null : bgmTarget(gs.phase)
-  if (!want) { if (bgmEl && !bgmEl.paused) bgmEl.pause(); return }
+  if (gs.phase === 'playing' && !battlePick) {
+    const pool = BGM_BATTLE.filter((t) => !bgmFailed.has(t))
+    if (pool.length > 0) battlePick = pool[Math.floor(Math.random() * pool.length)]
+  }
+  const want = bgmMuted || (gs.phase === 'playing' && !battleStarted) ? null : bgmTarget(gs.phase)
+  if (!want || bgmFailed.has(want)) { if (bgmEl && !bgmEl.paused) bgmEl.pause(); return }
   if (!bgmEl) {
     bgmEl = new Audio(); bgmEl.loop = true; bgmEl.preload = 'auto'
-    bgmEl.addEventListener('error', () => { bgmFail = true })
+    bgmEl.addEventListener('error', () => {
+      if (bgmName) bgmFailed.add(bgmName)
+      if (bgmEl && !bgmEl.paused) bgmEl.pause()
+      if (battlePick && bgmFailed.has(battlePick)) {
+        const avail = BGM_BATTLE.filter((t) => !bgmFailed.has(t))
+        battlePick = avail.length ? avail[Math.floor(Math.random() * avail.length)] : ''
+      }
+    })
   }
   if (bgmName !== want) { // 換曲：先淡出再換
     bgmFade = Math.max(0, bgmFade - 0.25)
@@ -693,40 +714,9 @@ function stepFileBgm() {
   if (bgmName === want && bgmEl.paused) void bgmEl.play().catch(() => { /* 還沒有使用者操作，等下次 */ })
 }
 
-let bgmStep = 0
 if (typeof window !== 'undefined') {
   setInterval(() => {
-    if (!bgmFail) { try { stepFileBgm() } catch { bgmFail = true } return }
-    if (!ctx || ctx.state !== 'running') return
-    const { muted, bgmMuted } = useAudioStore.getState()
-    if (muted || bgmMuted) return
-    const gs = useGameStore.getState()
-    if (gs.paused || gs.phase === 'ended') return
-
-    const step = bgmStep++
-    if (gs.phase === 'menu') {
-      if (step % 2 !== 0) return
-      const s = Math.floor(step / 2)
-      const root = MENU_BASS[Math.floor(s / 8) % MENU_BASS.length]
-      if (s % 4 === 0) tone(root, 0.45, { type: 'triangle', gain: 0.13, attack: 0.02 })
-      const arp = MENU_ARP[s % MENU_ARP.length]
-      tone(arp, 0.2, { type: 'sine', gain: 0.09, attack: 0.01 })
-    } else if (gs.phase === 'playing') {
-      const bar = Math.floor(step / 16) % BATTLE_BASS.length
-      const root = BATTLE_BASS[bar]
-      const bassNote = step % 2 === 0 ? root : root * 2
-      tone(bassNote, 0.11, { type: 'triangle', gain: 0.15, attack: 0.005 })
-
-      const mel = BATTLE_MELODY[step % BATTLE_MELODY.length]
-      if (mel > 0) {
-        tone(mel, 0.14, { type: 'triangle', gain: 0.12, attack: 0.006 })
-        const climax = getActiveFighterIds().some((id) => gs.fighters[id]?.ultReady || gs.fighters[id]?.stocks === 1)
-        if (climax) tone(mel * 2, 0.12, { type: 'sine', gain: 0.075, attack: 0.006 })
-      }
-      if (step % 4 === 2) {
-        noise(0.03, { type: 'highpass', from: 6000, gain: 0.05 })
-      }
-    }
+    try { stepFileBgm() } catch { /* ignore */ }
   }, 135)
 }
 

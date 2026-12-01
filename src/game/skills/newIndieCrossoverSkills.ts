@@ -1,6 +1,9 @@
-import { getSkill } from './registry'
+import { getSkill, registerSkill } from './registry'
 import { runtime, removeSummon } from '../runtime'
+import { guardianWeapon } from '../tortleBridge'
 import type { SkillContext, SkillDef, Vec3 } from '../types'
+
+export { guardianWeapon }
 
 /**
  * 16 位新角色專屬招牌機制強化：
@@ -40,17 +43,13 @@ export function isTedDogKo(ownerId: string, stocks: number, stageTime: number): 
       cooldownMs: 1400,
       hooks: {
         onActive(c: SkillContext) {
-          if (isTedDogKo(c.caster.id, c.caster.stocks, runtime.stageTime)) {
-            c.fx({ kind: 'text', pos: [c.caster.pos[0], c.caster.pos[1] + 1.5, 0], color: '#ef4444', ttl: 750, text: 'Dog 已陣亡！' })
-            return
-          }
+          if (isTedDogKo(c.caster.id, c.caster.stocks, runtime.stageTime)) return
           const existing = runtime.summons.find((s) => s.owner === c.caster.id && s.label === 'Dog')
           if (existing) {
-            // Dog 已在場上分離：吹哨讓 Dog 立刻高速撲向最近敵人！
+            // Dog 已在場上分離：吹哨讓 Dog 立刻撲向最近敵人！
             existing.ttlMs = Math.max(existing.ttlMs, 16000)
-            existing.vel = [c.forward[0] * 18, 6, 0]
+            existing.vel = [c.forward[0] * 16, 2.2, 0]
             c.fx({ kind: 'ring', pos: [...existing.pos], color: '#dc2626', ttl: 340, radius: 1.5, plane: 'vertical' })
-            c.fx({ kind: 'text', pos: [existing.pos[0], existing.pos[1] + 1.1, 0], color: '#f5efe0', ttl: 650, text: 'Dog 突擊！' })
           } else {
             c.spawnSummon({
               kind: 'puppet', behavior: 'chase', durationMs: 24000, explodeOnHit: false,
@@ -58,7 +57,6 @@ export function isTedDogKo(ownerId: string, stocks: number, stageTime: number): 
               color: '#f5efe0', label: 'Dog',
             })
             c.fx({ kind: 'ring', pos: at(c, 0.2, 0.8), color: '#dc2626', ttl: 380, radius: 1.6, plane: 'vertical' })
-            c.fx({ kind: 'text', pos: [c.caster.pos[0], c.caster.pos[1] + 1.6, 0], color: '#bef264', ttl: 800, text: 'Dog 分離作戰！' })
           }
         },
       },
@@ -73,10 +71,7 @@ export function isTedDogKo(ownerId: string, stocks: number, stageTime: number): 
       hitbox: { offset: [0, 0.1, 0], radius: 1.6 },
       hooks: {
         onActive(c: SkillContext) {
-          if (isTedDogKo(c.caster.id, c.caster.stocks, runtime.stageTime)) {
-            c.fx({ kind: 'text', pos: [c.caster.pos[0], c.caster.pos[1] + 1.5, 0], color: '#ef4444', ttl: 750, text: 'Dog 已陣亡！' })
-            return
-          }
+          if (isTedDogKo(c.caster.id, c.caster.stocks, runtime.stageTime)) return
           const existing = runtime.summons.find((s) => s.owner === c.caster.id && s.label === 'Dog')
           if (existing) {
             c.fx({ kind: 'ring', pos: [...existing.pos], color: '#65a30d', ttl: 340, radius: 1.4, plane: 'vertical' })
@@ -89,7 +84,6 @@ export function isTedDogKo(ownerId: string, stocks: number, stageTime: number): 
               color: '#f5efe0', label: 'Dog',
             })
             c.fx({ kind: 'ring', pos: at(c, 0.2, 0.8), color: '#dc2626', ttl: 360, radius: 1.5, plane: 'vertical' })
-            c.fx({ kind: 'text', pos: [c.caster.pos[0], c.caster.pos[1] + 1.6, 0], color: '#bef264', ttl: 800, text: 'Dog 分離作戰！' })
           }
         },
       },
@@ -316,14 +310,24 @@ export function isTedDogKo(ownerId: string, stocks: number, stageTime: number): 
   if (rSide) {
     Object.assign(rSide, {
       name: '高塔卡牌・君王之刃（Sovereign Blade）',
-      cooldownMs: 1500, startupMs: 95, activeMs: 220, recoveryMs: 230,
+      cooldownMs: 1500, startupMs: 95, activeMs: 320, recoveryMs: 210,
       damage: 12, knockback: { dir: [0, 0.35, 1], base: 11, scaling: 11.5, hitstunMs: 290 },
       hitbox: { offset: [0, 0.2, 1.6], radius: 1.8 },
       hooks: {
+        onStart(c: SkillContext) { c.scratch.trail = 0 },
         onActive(c: SkillContext) {
-          c.setLocalVelocity(0, 0, 27)
-          c.fx({ kind: 'beam', pos: at(c, 0.2, 0.6), yaw: c.forward[0] >= 0 ? Math.PI / 2 : -Math.PI / 2, length: 6.8, radius: 0.32, color: '#fde047', ttl: 300 })
-          c.fx({ kind: 'slash', pos: at(c, 0.25, 1.5), yaw: c.forward[0] >= 0 ? Math.PI / 2 : -Math.PI / 2, plane: 'vertical', color: '#f59e0b', ttl: 280, radius: 2.5 })
+          c.setLocalVelocity(0, 0.5, 34)
+          c.fx({ kind: 'beam', pos: at(c, 0.2, 0.6), yaw: c.forward[0] >= 0 ? Math.PI / 2 : -Math.PI / 2, length: 9.5, radius: 0.34, color: '#fde047', ttl: 340 })
+          c.fx({ kind: 'slash', pos: at(c, 0.25, 1.5), yaw: c.forward[0] >= 0 ? Math.PI / 2 : -Math.PI / 2, plane: 'vertical', color: '#f59e0b', ttl: 300, radius: 2.5 })
+        },
+        onTick(c: SkillContext) {
+          if (c.phase !== 'active') return
+          c.setLocalVelocity(0, 0.3, 32)
+          c.scratch.trail = (c.scratch.trail ?? 0) - c.dt * 1000
+          if (c.scratch.trail <= 0) {
+            c.scratch.trail = 45
+            c.fx({ kind: 'afterimage', pos: [...c.caster.pos], yaw: c.forward[0] >= 0 ? Math.PI / 2 : -Math.PI / 2, color: '#fde047', ttl: 260 })
+          }
         },
       },
     } as Partial<SkillDef>)
@@ -661,7 +665,6 @@ export function isTedDogKo(ownerId: string, stocks: number, stageTime: number): 
 }
 
 // ── 守望傳說（守護者騎士）：雙專屬武器型態切換（0 = 利貝拉單手劍＆盾，1 = 利貝拉 Type.B 雷霆長弓）──
-export const guardianWeapon: Partial<Record<string, 0 | 1>> = {}
 {
   // 下＋特招：切換武器型態（單手劍 ⇄ 弓）並釋放雷光震波
   const down = getSkill('guardian.down')
@@ -683,62 +686,341 @@ export const guardianWeapon: Partial<Record<string, 0 | 1>> = {}
     } as Partial<SkillDef>)
   }
 
-  // 特招（s1）：單手劍＝近中程雷霆劍氣斬；弓型態＝可蓄力射擊雷霆貫穿箭！
+  // 單手劍型態 特招（s1）：寬幅金色雷霆劍氣波＋近身斬擊
   const s1 = getSkill('guardian.s1')
   if (s1) {
     Object.assign(s1, {
-      name: '利貝拉・雷霆劍氣／Type.B 蓄力雷箭',
+      name: '利貝拉・雷霆劍氣',
       cooldownMs: 1150, startupMs: 100, activeMs: 110, recoveryMs: 220,
       damage: 10, knockback: { dir: [0, 0.25, 1], base: 9, scaling: 10, hitstunMs: 260 },
       charge: { maxMs: 950, damageMult: [1, 1.75], knockbackMult: [1, 1.45] },
       hooks: {
         onActive(c: SkillContext) {
-          const isBow = guardianWeapon[c.caster.id] === 1
           const cr = c.chargeRatio ?? 0
-          if (isBow) {
-            // 利貝拉 Type.B 弓型態：蓄力越久箭速越快、範圍與貫穿力越強，滿蓄再追加一道落雷
-            const spd = 24 + cr * 14
-            c.spawnProjectile({ pos: at(c, 0.25, 0.9), vel: [c.forward[0] * spd, 0, 0], radius: 0.45 + cr * 0.25, ttlMs: 800, pierce: true, color: '#38bdf8', maxRange: 18 + cr * 8 })
-            c.fx({ kind: 'ring', pos: at(c, 0.25, 0.8), color: '#fde047', ttl: 260, radius: 1.2 + cr * 0.8, plane: 'vertical' })
-            if (cr >= 0.65) {
-              c.spawnProjectile({ pos: at(c, 0.55, 0.9), vel: [c.forward[0] * (spd * 0.95), 2.5, 0], radius: 0.38, ttlMs: 700, pierce: true, color: '#facc15', maxRange: 18 })
-              c.spawnProjectile({ pos: at(c, -0.05, 0.9), vel: [c.forward[0] * (spd * 0.95), -2.5, 0], radius: 0.38, ttlMs: 700, pierce: true, color: '#facc15', maxRange: 18 })
-            }
-          } else {
-            // 利貝拉單手劍型態：寬幅金色雷霆劍氣波＋近身斬擊
-            c.spawnProjectile({ pos: at(c, 0.2, 0.95), vel: [c.forward[0] * (20 + cr * 6), 0, 0], radius: 0.65 + cr * 0.25, ttlMs: 620, pierce: true, color: '#facc15', maxRange: 12 })
-            c.fx({ kind: 'slash', pos: at(c, 0.25, 1.2), yaw: c.forward[0] >= 0 ? Math.PI / 2 : -Math.PI / 2, plane: 'vertical', color: '#fde047', ttl: 280, radius: 2.3 })
+          c.spawnProjectile({ pos: at(c, 0.2, 0.95), vel: [c.forward[0] * (20 + cr * 6), 0, 0], radius: 0.65 + cr * 0.25, ttlMs: 620, pierce: true, color: '#facc15', maxRange: 12 })
+          c.fx({ kind: 'slash', pos: at(c, 0.25, 1.2), yaw: c.forward[0] >= 0 ? Math.PI / 2 : -Math.PI / 2, plane: 'vertical', color: '#fde047', ttl: 280, radius: 2.3 })
+        },
+      },
+    } as Partial<SkillDef>)
+  }
+
+  // 單手劍型態 左右＋特招（side）：舉盾突進衝鋒（長距離突進）
+  const side = getSkill('guardian.side')
+  if (side) {
+    Object.assign(side, {
+      name: '守護者衝鋒盾擊',
+      cooldownMs: 1350, startupMs: 90, activeMs: 340, recoveryMs: 220,
+      damage: 10, knockback: { dir: [0, 0.3, 1], base: 10, scaling: 10, hitstunMs: 260 },
+      hitbox: { offset: [0, 0.15, 1.2], radius: 1.6 },
+      hooks: {
+        onActive(c: SkillContext) {
+          c.setLocalVelocity(0, 0.3, 32)
+          c.scratch.dashFxT = 0
+          c.fx({ kind: 'afterimage', pos: [...c.caster.pos], yaw: c.forward[0] >= 0 ? Math.PI / 2 : -Math.PI / 2, color: '#facc15', ttl: 340 })
+          c.fx({ kind: 'slash', pos: at(c, 0.2, 1.3), yaw: c.forward[0] >= 0 ? Math.PI / 2 : -Math.PI / 2, plane: 'horizontal', color: '#fde047', ttl: 260, radius: 2.2 })
+        },
+        onTick(c: SkillContext) {
+          if (c.phase !== 'active') return
+          c.setLocalVelocity(0, 0.15, 31)
+          c.scratch.dashFxT = (c.scratch.dashFxT ?? 0) - c.dt * 1000
+          if (c.scratch.dashFxT <= 0) {
+            c.scratch.dashFxT = 75
+            c.fx({ kind: 'afterimage', pos: [...c.caster.pos], yaw: c.forward[0] >= 0 ? Math.PI / 2 : -Math.PI / 2, color: '#facc15', ttl: 260 })
           }
         },
       },
     } as Partial<SkillDef>)
   }
 
-  // 左右＋特招（side）：單手劍＝舉盾突進衝鋒；弓型態＝後撤步三連雷箭散射！
-  const side = getSkill('guardian.side')
-  if (side) {
-    Object.assign(side, {
-      name: '守護者盾衝／Type.B 閃步散射',
-      cooldownMs: 1350, startupMs: 90, activeMs: 210, recoveryMs: 230,
-      damage: 10, knockback: { dir: [0, 0.3, 1], base: 10, scaling: 10, hitstunMs: 260 },
-      hitbox: { offset: [0, 0.15, 1.1], radius: 1.5 },
-      hooks: {
-        onActive(c: SkillContext) {
-          if (guardianWeapon[c.caster.id] === 1) {
-            c.setLocalVelocity(0, 3.5, -11) // 弓箭手靈活後撤拉開距離並連射 3 支雷箭
-            for (const vy of [-3.2, 0, 3.2]) {
-              c.spawnProjectile({ pos: at(c, 0.25, 0.8), vel: [c.forward[0] * 25, vy, 0], radius: 0.36, ttlMs: 650, pierce: false, color: '#38bdf8', maxRange: 14 })
-            }
-            c.fx({ kind: 'burst', pos: at(c, 0.2, 0.8), color: '#fde047', ttl: 320, count: 12, speed: 5, size: 0.14 })
-          } else {
-            c.setLocalVelocity(0, null, 25)
-            c.fx({ kind: 'afterimage', pos: [...c.caster.pos], yaw: c.forward[0] >= 0 ? Math.PI / 2 : -Math.PI / 2, color: '#facc15', ttl: 340 })
-            c.fx({ kind: 'slash', pos: at(c, 0.2, 1.3), yaw: c.forward[0] >= 0 ? Math.PI / 2 : -Math.PI / 2, plane: 'horizontal', color: '#fde047', ttl: 260, radius: 2.2 })
-          }
-        },
+  // ════ 利貝拉 Type.B（長弓型態）全套獨立招式（共 14 招：普攻3段／橫上下強／橫上下重／特招／側／上／技2／大招）════
+  const bowYaw = (c: SkillContext) => (c.forward[0] >= 0 ? Math.PI / 2 : -Math.PI / 2)
+
+  // 1. 普攻1：Type.B 速射雷箭
+  registerSkill({
+    id: 'guardian.a1.bow', name: 'Type.B 速射雷箭', energyCost: 0, chain: 'guardian.a2.bow',
+    startupMs: 55, activeMs: 75, recoveryMs: 135,
+    damage: 3.4, knockback: { dir: [0, 0.18, 1], base: 4.8, scaling: 4.5 },
+    hooks: {
+      onActive(c) {
+        c.spawnProjectile({ pos: at(c, 0.25, 0.9), vel: [c.forward[0] * 26, 0, 0], radius: 0.26, ttlMs: 420, pierce: false, color: '#38bdf8', maxRange: 11 })
+        c.fx({ kind: 'ring', pos: at(c, 0.25, 0.85), color: '#38bdf8', ttl: 180, radius: 0.75, plane: 'vertical' })
       },
-    } as Partial<SkillDef>)
-  }
+    },
+  })
+
+  // 2. 普攻2：Type.B 雙發電弧箭
+  registerSkill({
+    id: 'guardian.a2.bow', name: 'Type.B 雙發電弧箭', energyCost: 0, chain: 'guardian.a3.bow',
+    startupMs: 60, activeMs: 85, recoveryMs: 160,
+    damage: 3.0, knockback: { dir: [0, 0.28, 1], base: 5.5, scaling: 5.2 },
+    hooks: {
+      onActive(c) {
+        for (const vy of [-1.6, 1.6]) {
+          c.spawnProjectile({ pos: at(c, 0.25, 0.9), vel: [c.forward[0] * 25, vy, 0], radius: 0.26, ttlMs: 440, pierce: false, color: '#fde047', maxRange: 11 })
+        }
+        c.fx({ kind: 'burst', pos: at(c, 0.25, 0.85), color: '#38bdf8', ttl: 180, count: 6, speed: 4.5, size: 0.11 })
+      },
+    },
+  })
+
+  // 3. 普攻3：Type.B 三連扇形雷箭＋後跳
+  registerSkill({
+    id: 'guardian.a3.bow', name: 'Type.B 三連扇形雷箭', energyCost: 0,
+    startupMs: 70, activeMs: 100, recoveryMs: 215,
+    damage: 4.0, knockback: { dir: [0, 0.42, 1], base: 10.5, scaling: 10.5, hitstunMs: 240 },
+    hooks: {
+      onActive(c) {
+        c.setLocalVelocity(0, null, -3.5)
+        for (const vy of [-3.2, 0, 3.2]) {
+          c.spawnProjectile({ pos: at(c, 0.28, 0.95), vel: [c.forward[0] * 27, vy, 0], radius: 0.3, ttlMs: 480, pierce: false, color: '#38bdf8', maxRange: 13 })
+        }
+        c.fx({ kind: 'burst', pos: at(c, 0.25, 0.9), color: '#fde047', ttl: 240, count: 12, speed: 6, size: 0.14 })
+        c.fx({ kind: 'ring', pos: at(c, 0.25, 0.9), color: '#38bdf8', ttl: 240, radius: 1.35, plane: 'vertical' })
+      },
+    },
+  })
+
+  // 4. 橫強：Type.B 貫穿平射雷箭
+  registerSkill({
+    id: 'guardian.fTilt.bow', name: 'Type.B 貫穿平射雷箭', energyCost: 0, cooldownMs: 420,
+    startupMs: 85, activeMs: 100, recoveryMs: 195,
+    damage: 7.5, knockback: { dir: [0, 0.22, 1], base: 8.5, scaling: 9.0, hitstunMs: 220 },
+    hooks: {
+      onActive(c) {
+        c.spawnProjectile({ pos: at(c, 0.25, 1.0), vel: [c.forward[0] * 28, 0, 0], radius: 0.34, ttlMs: 560, pierce: true, color: '#38bdf8', maxRange: 15 })
+        c.fx({ kind: 'beam', pos: at(c, 0.25, 1.0), yaw: bowYaw(c), length: 3.6, radius: 0.16, color: '#38bdf8', ttl: 180 })
+      },
+    },
+  })
+
+  // 5. 上強：Type.B 對空三叉雷矢
+  registerSkill({
+    id: 'guardian.uTilt.bow', name: 'Type.B 對空三叉雷矢', energyCost: 0, cooldownMs: 420,
+    startupMs: 80, activeMs: 110, recoveryMs: 205,
+    damage: 6.2, knockback: { dir: [0, 0.92, 0.35], base: 9.5, scaling: 9.5, hitstunMs: 240 },
+    hooks: {
+      onActive(c) {
+        for (const deg of [45, 75, 105]) {
+          const rad = (deg * Math.PI) / 180
+          c.spawnProjectile({
+            pos: at(c, 0.55, 0.35),
+            vel: [c.forward[0] * Math.cos(rad) * 24, Math.sin(rad) * 24, 0],
+            radius: 0.3, ttlMs: 540, pierce: true, color: '#fde047', maxRange: 13,
+          })
+        }
+        c.fx({ kind: 'burst', pos: at(c, 0.55, 0.3), color: '#38bdf8', ttl: 220, count: 10, speed: 6, size: 0.13 })
+      },
+    },
+  })
+
+  // 6. 下強：Type.B 滑步低射雷箭
+  registerSkill({
+    id: 'guardian.dTilt.bow', name: 'Type.B 滑步低射雷箭', energyCost: 0, cooldownMs: 420,
+    startupMs: 70, activeMs: 110, recoveryMs: 195,
+    damage: 6.8, knockback: { dir: [0, 0.75, 0.6], base: 9.0, scaling: 8.5, hitstunMs: 230 },
+    hooks: {
+      onActive(c) {
+        c.setLocalVelocity(0, null, 7)
+        c.spawnProjectile({ pos: at(c, -0.15, 0.9), vel: [c.forward[0] * 24, -1.8, 0], radius: 0.32, ttlMs: 480, pierce: false, color: '#fde047', maxRange: 11 })
+        c.fx({ kind: 'afterimage', pos: [...c.caster.pos], yaw: bowYaw(c), color: '#38bdf8', ttl: 220 })
+      },
+    },
+  })
+
+  // 7. 橫重擊：Type.B 超電磁雷槍箭
+  registerSkill({
+    id: 'guardian.fSmash.bow', name: 'Type.B 超電磁雷槍箭', energyCost: 0, cooldownMs: 650,
+    startupMs: 145, activeMs: 120, recoveryMs: 280,
+    damage: 14, knockback: { dir: [0, 0.28, 1], base: 14.5, scaling: 15.5, hitstunMs: 320 },
+    charge: { maxMs: 750, damageMult: [1, 1.9], knockbackMult: [1, 1.55] },
+    hooks: {
+      onActive(c) {
+        const cr = c.chargeRatio ?? 0
+        c.spawnProjectile({ pos: at(c, 0.25, 1.05), vel: [c.forward[0] * (34 + cr * 12), 0, 0], radius: 0.44 + cr * 0.2, ttlMs: 660, pierce: true, color: '#38bdf8', maxRange: 20 })
+        c.fx({ kind: 'beam', pos: at(c, 0.25, 1.0), yaw: bowYaw(c), length: 6.5 + cr * 3, radius: 0.26, color: '#fde047', ttl: 240 })
+        c.fx({ kind: 'ring', pos: at(c, 0.25, 0.9), color: '#38bdf8', ttl: 300, radius: 1.8, plane: 'vertical' })
+        c.shake(0.32 + cr * 0.22)
+      },
+    },
+  })
+
+  // 8. 上重擊：Type.B 天雷齊射
+  registerSkill({
+    id: 'guardian.uSmash.bow', name: 'Type.B 天雷齊射', energyCost: 0, cooldownMs: 650,
+    startupMs: 135, activeMs: 130, recoveryMs: 280,
+    hitbox: { offset: [0, 2.2, 0.4], radius: 1.8, manual: true },
+    damage: 12.5, knockback: { dir: [0, 0.95, 0.22], base: 14.0, scaling: 15.0, hitstunMs: 310 },
+    charge: { maxMs: 750, damageMult: [1, 1.85], knockbackMult: [1, 1.5] },
+    hooks: {
+      onActive(c) {
+        c.strike()
+        for (const deg of [68, 86, 104]) {
+          const rad = (deg * Math.PI) / 180
+          c.spawnProjectile({
+            pos: at(c, 0.7, 0.35),
+            vel: [c.forward[0] * Math.cos(rad) * 28, Math.sin(rad) * 28, 0],
+            radius: 0.36, ttlMs: 620, pierce: true, color: '#fde047', maxRange: 17,
+          })
+        }
+        c.fx({ kind: 'pillar', pos: at(c, 0.1, 0.45), color: '#38bdf8', ttl: 340, radius: 1.55 })
+        c.fx({ kind: 'burst', pos: at(c, 1.2, 0.45), color: '#fde047', ttl: 300, count: 16, speed: 7, size: 0.16 })
+        c.shake(0.34)
+      },
+    },
+  })
+
+  // 9. 下重擊：Type.B 雙向爆裂雷箭
+  registerSkill({
+    id: 'guardian.dSmash.bow', name: 'Type.B 雙向爆裂雷箭', energyCost: 0, cooldownMs: 650,
+    startupMs: 135, activeMs: 120, recoveryMs: 280,
+    damage: 12.5, knockback: { dir: [0, 0.55, 0.9], base: 13.5, scaling: 14.5, radial: true, hitstunMs: 300 },
+    charge: { maxMs: 750, damageMult: [1, 1.85], knockbackMult: [1, 1.5] },
+    noAim: true,
+    hooks: {
+      onActive(c) {
+        const cr = c.chargeRatio ?? 0
+        for (const dir of [-1, 1]) {
+          c.spawnProjectile({
+            pos: [c.caster.pos[0] + dir * 0.7, c.caster.pos[1] + 0.25, 0],
+            vel: [dir * (20 + cr * 5), -4.5, 0],
+            radius: 0.4, ttlMs: 560, pierce: false, color: '#38bdf8', explodeRadius: 2.1 + cr * 0.4, maxRange: 11,
+          })
+        }
+        c.fx({ kind: 'ring', pos: [c.caster.pos[0], c.caster.pos[1] - 0.25, 0], color: '#fde047', ttl: 320, radius: 2.5 })
+        c.shake(0.35)
+      },
+    },
+  })
+
+  // 10. 特招（s1）：Type.B 蓄力雷霆貫穿箭
+  registerSkill({
+    id: 'guardian.s1.bow', name: 'Type.B 蓄力雷霆貫穿箭', energyCost: 0,
+    cooldownMs: 1150, startupMs: 100, activeMs: 110, recoveryMs: 220,
+    damage: 10.5, knockback: { dir: [0, 0.25, 1], base: 9.5, scaling: 10.5, hitstunMs: 260 },
+    charge: { maxMs: 950, damageMult: [1, 1.85], knockbackMult: [1, 1.5] },
+    hooks: {
+      onActive(c) {
+        const cr = c.chargeRatio ?? 0
+        const spd = 25 + cr * 14
+        c.spawnProjectile({ pos: at(c, 0.25, 0.95), vel: [c.forward[0] * spd, 0, 0], radius: 0.45 + cr * 0.25, ttlMs: 800, pierce: true, color: '#38bdf8', maxRange: 19 + cr * 8 })
+        c.fx({ kind: 'ring', pos: at(c, 0.25, 0.8), color: '#fde047', ttl: 260, radius: 1.2 + cr * 0.8, plane: 'vertical' })
+        if (cr >= 0.65) {
+          c.spawnProjectile({ pos: at(c, 0.55, 0.9), vel: [c.forward[0] * (spd * 0.95), 2.6, 0], radius: 0.38, ttlMs: 700, pierce: true, color: '#facc15', maxRange: 18 })
+          c.spawnProjectile({ pos: at(c, -0.05, 0.9), vel: [c.forward[0] * (spd * 0.95), -2.6, 0], radius: 0.38, ttlMs: 700, pierce: true, color: '#facc15', maxRange: 18 })
+        }
+      },
+    },
+  })
+
+  // 11. 左右＋特招（side）：Type.B 閃步散射（加長閃避距離）
+  registerSkill({
+    id: 'guardian.side.bow', name: 'Type.B 閃步散射', energyCost: 0,
+    cooldownMs: 1250, startupMs: 75, activeMs: 220, recoveryMs: 200,
+    damage: 5.2, knockback: { dir: [0, 0.32, 1], base: 8.5, scaling: 9.0, hitstunMs: 240 },
+    hooks: {
+      onActive(c) {
+        c.setLocalVelocity(0, 3.8, -19)
+        for (const vy of [-3.2, 0, 3.2]) {
+          c.spawnProjectile({ pos: at(c, 0.25, 0.85), vel: [c.forward[0] * 26, vy, 0], radius: 0.36, ttlMs: 650, pierce: false, color: '#38bdf8', maxRange: 14 })
+        }
+        c.fx({ kind: 'afterimage', pos: [...c.caster.pos], yaw: bowYaw(c), color: '#38bdf8', ttl: 260 })
+        c.fx({ kind: 'burst', pos: at(c, 0.2, 0.85), color: '#fde047', ttl: 300, count: 12, speed: 5.5, size: 0.14 })
+      },
+      onTick(c) {
+        if (c.phase === 'active' && c.phaseMs < 130) {
+          c.setLocalVelocity(0, null, -16)
+        }
+      },
+    },
+  })
+
+  // 12. 上＋特招（up）：Type.B 雷箭反衝躍升
+  registerSkill({
+    id: 'guardian.up.bow', name: 'Type.B 雷箭反衝躍升', energyCost: 0,
+    cooldownMs: 1150, startupMs: 75, activeMs: 280, recoveryMs: 210,
+    damage: 6.5, knockback: { dir: [0, -0.45, 0.8], base: 9.0, scaling: 9.5, hitstunMs: 240 },
+    noAim: true,
+    hooks: {
+      onActive(c) {
+        c.setLocalVelocity(0, 19, 3.5)
+        for (const vx of [-5, 0, 5]) {
+          c.spawnProjectile({ pos: [c.caster.pos[0], c.caster.pos[1] - 0.1, 0], vel: [c.forward[0] * vx, -15, 0], radius: 0.34, ttlMs: 560, pierce: true, color: '#38bdf8', maxRange: 14 })
+        }
+        c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#fde047', ttl: 300, radius: 1.7 })
+        c.fx({ kind: 'afterimage', pos: [...c.caster.pos], yaw: bowYaw(c), color: '#38bdf8', ttl: 280 })
+      },
+    },
+  })
+
+  // 13. 長按特招／技能 2（s2）：Type.B 雷霆箭雨領域
+  registerSkill({
+    id: 'guardian.s2.bow', name: 'Type.B 雷霆箭雨領域', energyCost: 0,
+    cooldownMs: 2200, startupMs: 120, activeMs: 160, recoveryMs: 240,
+    damage: 5.5, knockback: { dir: [0, 0.65, 0.6], base: 8.5, scaling: 9.0, hitstunMs: 240 },
+    noAim: true,
+    hooks: {
+      onActive(c) {
+        const center = at(c, -0.2, 4.5)
+        c.spawnZone(center, { radius: 3.0, durationMs: 2800, slowFactor: 0.68, color: '#38bdf8', damagePerSec: 9 })
+        for (const dx of [-1.8, -0.6, 0.6, 1.8]) {
+          c.spawnProjectile({
+            pos: [center[0] + dx, center[1] + 5.6, 0],
+            vel: [c.forward[0] * 1.2, -14, 0],
+            radius: 0.34, ttlMs: 750, pierce: false, color: '#fde047', gravity: 24, explodeRadius: 1.5, maxRange: 16,
+          })
+        }
+        c.fx({ kind: 'ring', pos: center, color: '#38bdf8', ttl: 420, radius: 3.0 })
+        c.fx({ kind: 'burst', pos: at(c, 0.7, 0.4), color: '#fde047', ttl: 260, count: 14, speed: 6, size: 0.14 })
+      },
+    },
+  })
+
+  // 14. 大招（ult）：武器技能「利貝拉 Type.B・雷霆流星箭雨」！
+  registerSkill({
+    id: 'guardian.ult.bow', name: '武器技能「利貝拉 Type.B・雷霆流星箭雨」！', energyCost: 0,
+    requiresUlt: true, ultStyle: 'barrage', bypassShield: true,
+    cooldownMs: 0, startupMs: 260, activeMs: 720, recoveryMs: 280,
+    hitbox: { offset: [0, 0.3, 4.8], radius: 3.2, manual: true },
+    damage: 5.2, knockback: { dir: [0, 0.55, 1], base: 18.5, scaling: 17.5, hitstunMs: 420 },
+    noAim: true,
+    hooks: {
+      onStart(c) {
+        c.scratch.k = 0; c.scratch.t = 0; c.scratch.done = false
+        c.setGravityScale(0.15)
+        c.fx({ kind: 'ring', pos: [...c.caster.pos], color: '#38bdf8', ttl: 480, radius: 2.6, plane: 'vertical' })
+      },
+      onTick(c) {
+        if (c.phase === 'recovery') return
+        c.setInvulnerable(140)
+        if (c.phase !== 'active') return
+        c.setLocalVelocity(0, 0, 0)
+        c.scratch.t = (c.scratch.t ?? 0) - c.dt * 1000
+        if (c.scratch.t <= 0 && (c.scratch.k ?? 0) < 5) {
+          c.scratch.t = 105
+          const k = (c.scratch.k = (c.scratch.k ?? 0) + 1)
+          for (const vy of [-4.2, -1.4, 1.4, 4.2]) {
+            c.spawnProjectile({
+              pos: at(c, 0.35 + (k % 2) * 0.25, 0.9),
+              vel: [c.forward[0] * 34, vy, 0],
+              radius: 0.38, ttlMs: 800, pierce: true, color: k % 2 === 0 ? '#fde047' : '#38bdf8', maxRange: 24,
+            })
+          }
+          c.fx({ kind: 'burst', pos: at(c, 0.35, 0.9), color: '#38bdf8', ttl: 220, count: 10, speed: 6, size: 0.14 })
+          c.shake(0.28)
+        }
+        if ((c.scratch.k ?? 0) >= 5 && !c.scratch.done && c.phaseMs >= 580) {
+          c.scratch.done = true
+          c.resetHits()
+          c.strike({ offset: [0, 0.3, 4.8], radius: 3.4 })
+          c.spawnProjectile({ pos: at(c, 0.3, 1.0), vel: [c.forward[0] * 42, 0, 0], radius: 0.72, ttlMs: 850, pierce: true, color: '#fde047', maxRange: 26, dmgMult: 2.0, kbMult: 1.3 })
+          c.fx({ kind: 'beam', pos: at(c, 0.3, 1.0), yaw: bowYaw(c), length: 14, radius: 0.55, color: '#38bdf8', ttl: 380 })
+          c.fx({ kind: 'pillar', pos: at(c, -0.3, 5.0), color: '#fde047', ttl: 420, radius: 2.2 })
+          c.shake(0.95)
+        }
+      },
+      onEnd(c) { c.setGravityScale(1) },
+    },
+  })
 }
 
 // ── Blasphemous（懺悔者）：禱文「聖光天罰（Debla of the Lights）」巨大天降聖光柱 ──
@@ -1009,13 +1291,14 @@ export const guardianWeapon: Partial<Record<string, 0 | 1>> = {}
     }
   }
 
-  // s2：燃燒瓶投擲——向前拋物線砸向敵人，落地／命中碎裂爆燃並留下持續燃燒火海！
+  // s2：燃燒瓶投擲——向前拋物線砸向敵人，落地／命中碎裂爆燃、附加灼傷並留下持續燃燒火海！
   const gS2 = getSkill('glimmer.s2')
   if (gS2) {
     Object.assign(gS2, {
       name: '燃燒瓶投擲（砸擊起火！）',
       cooldownMs: 1850, startupMs: 110, activeMs: 130, recoveryMs: 240,
-      damage: 11, knockback: { dir: [0, 0.55, 0.85], base: 9.5, scaling: 10.5, radial: true, hitstunMs: 290 },
+      damage: 18, knockback: { dir: [0, 0.58, 0.85], base: 13.5, scaling: 13.5, radial: true, hitstunMs: 340 },
+      applyStatus: { kind: 'burn', ms: 2600 },
       hooks: {
         onActive(c: SkillContext) {
           c.spawnProjectile({
@@ -1025,10 +1308,10 @@ export const guardianWeapon: Partial<Record<string, 0 | 1>> = {}
             radius: 0.55,
             ttlMs: 1400,
             pierce: false,
-            explodeRadius: 2.75,
+            explodeRadius: 3.0,
             color: '#f97316',
             maxRange: 18,
-            landZone: { radius: 2.5, durationMs: 3600, slowFactor: 0.8, color: '#f97316', damagePerSec: 11 },
+            landZone: { radius: 2.8, durationMs: 3800, slowFactor: 0.78, color: '#f97316', damagePerSec: 14 },
           })
           c.fx({ kind: 'burst', pos: at(c, 0.35, 0.7), color: '#fef08a', ttl: 320, count: 10, speed: 4.5, size: 0.13 })
         },

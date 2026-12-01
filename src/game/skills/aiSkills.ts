@@ -22,9 +22,9 @@ function rewrite(id: string, patch: Partial<SkillDef>) {
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789{}<>/_'
 
 // ================================================================ ChatGPT（全面強化版）
-// 逐字串流：9 顆高速微追蹤 Token 彈幕，最後一顆附帶爆裂終結！
+// 逐字串流：9 顆高速直線 Token 彈幕（不追蹤），最後一顆附帶爆裂終結！
 rewrite('chatgpt.s1', {
-  name: '串流回答（9連高速追蹤 Token 彈幕）',
+  name: '串流回答（9連高速 Token 彈幕）',
   energyCost: 0, cooldownMs: 1050, startupMs: 75, activeMs: 560, recoveryMs: 170,
   damage: 4.6, knockback: { dir: [0, 0.35, 1], base: 5.5, scaling: 5.5, hitstunMs: 220 },
   hooks: {
@@ -44,7 +44,6 @@ rewrite('chatgpt.s1', {
           ttlMs: 1000,
           color: isLast ? '#10b981' : '#fafafa',
           pierce: false,
-          homing: 2.4,
           explodeRadius: isLast ? 2.2 : 0,
           dmgMult: isLast ? 1.85 : 1,
           kbMult: isLast ? 1.9 : 1,
@@ -56,7 +55,7 @@ rewrite('chatgpt.s1', {
     },
   },
 })
-// Deep Research 側特招：高速突進＋三連追蹤資料彈
+// Deep Research 側特招：高速突進＋三連直線資料彈（不追蹤）
 rewrite('chatgpt.side', {
   name: 'Deep Research（高速突進＋三連搜尋彈）',
   energyCost: 0, cooldownMs: 1200, startupMs: 70, activeMs: 250, recoveryMs: 180,
@@ -72,7 +71,6 @@ rewrite('chatgpt.side', {
           radius: 0.38,
           ttlMs: 950,
           color: '#10b981',
-          homing: 2.2,
           maxRange: 15,
           dmgMult: 0.65,
         })

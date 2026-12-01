@@ -6,7 +6,7 @@ import { tc } from '../game/content'
 import { applyControlPreset, loadControlPresets, saveActiveControls, saveControlPreset } from '../game/controlPresets'
 import { touchInput } from '../game/input'
 import { useGameStore } from '../game/store'
-import { useNetStore } from '../game/net'
+import { requestSetPaused } from '../game/net'
 import type { Btn } from '../game/types'
 
 /** 「調整按鈕位置」模式開關（由設定／暫停選單開啟，全螢幕編輯，不在戰鬥中調整） */
@@ -140,9 +140,8 @@ function ActionBtn({
       }}
       onPointerCancel={(e) => release(e.pointerId)}
       onLostPointerCapture={(e) => release(e.pointerId)}
-      className={`relative overflow-hidden touch-none select-none flex flex-col items-center justify-center rounded-full border-2 font-black shadow-lg backdrop-blur-sm transition-[transform,opacity] ${down || glow ? 'opacity-90' : 'opacity-40'} ${
-        down ? 'scale-90 brightness-125 ring-2 ring-yellow-300/80' : ''
-      } ${className}`}
+      className={`relative overflow-hidden touch-none select-none flex flex-col items-center justify-center rounded-full border-2 font-black shadow-lg transition-[transform,opacity] ${down || glow ? 'opacity-90' : 'opacity-50'} ${down ? 'scale-90 brightness-125 ring-2 ring-yellow-300/80' : ''
+        } ${className}`}
     >
       {glow && (
         <>
@@ -297,11 +296,10 @@ export function TouchControls() {
     } catch { /* 瀏覽器不允許就略過 */ }
   }
 
-  const ringClass = `pointer-events-none h-[8.5rem] w-[8.5rem] rounded-full border-2 flex items-center justify-center backdrop-blur-sm transition-colors ${
-    stickUi.active
-      ? 'border-yellow-300/75 bg-black/50 shadow-[0_0_24px_rgba(253,224,71,0.25)]'
-      : 'border-white/30 bg-black/40'
-  }`
+  const ringClass = `pointer-events-none h-[8.5rem] w-[8.5rem] rounded-full border-2 flex items-center justify-center transition-colors ${stickUi.active
+      ? 'border-yellow-300/75 bg-black/60 shadow-[0_0_24px_rgba(253,224,71,0.25)]'
+      : 'border-white/30 bg-black/50'
+    }`
 
   const ringInner = (
     <>
@@ -311,9 +309,8 @@ export function TouchControls() {
       <span className={`pointer-events-none absolute left-1.5 text-[10px] leading-none transition-transform ${stickUi.dirX === -1 ? 'text-yellow-300 scale-125 drop-shadow-[0_0_6px_rgba(253,224,71,0.9)]' : 'text-white/35'}`}>◀</span>
       <span className={`pointer-events-none absolute right-1.5 text-[10px] leading-none transition-transform ${stickUi.dirX === 1 ? 'text-yellow-300 scale-125 drop-shadow-[0_0_6px_rgba(253,224,71,0.9)]' : 'text-white/35'}`}>▶</span>
       <div
-        className={`pointer-events-none absolute h-12 w-12 rounded-full border-2 shadow-xl transition-colors ${
-          stickUi.active ? 'bg-yellow-300/95 border-black shadow-yellow-400/30' : 'bg-white/80 border-yellow-300'
-        }`}
+        className={`pointer-events-none absolute h-12 w-12 rounded-full border-2 shadow-xl transition-colors ${stickUi.active ? 'bg-yellow-300/95 border-black shadow-yellow-400/30' : 'bg-white/80 border-yellow-300'
+          }`}
         style={{ transform: `translate(${stickUi.kx}px, ${stickUi.ky}px)` }}
       />
     </>
@@ -334,9 +331,9 @@ export function TouchControls() {
           onPointerDown={(e) => {
             e.preventDefault()
             e.stopPropagation()
-            if (useNetStore.getState().role !== 'guest') setPaused(true)
+            requestSetPaused(true)
           }}
-          className="rounded-full bg-black/65 border border-white/25 px-3 py-1.5 text-sm font-black text-white shadow backdrop-blur active:scale-95" aria-label={t('pause.title')}
+          className="rounded-full bg-black/75 border border-white/25 px-3 py-1.5 text-sm font-black text-white shadow active:scale-95" aria-label={t('pause.title')}
         >
           <Icon n="pause" />
         </button>
@@ -349,7 +346,7 @@ export function TouchControls() {
               void toggleFullscreen()
             }}
             aria-label={isFs ? tc('退出全螢幕') : tc('全螢幕')}
-            className="rounded-full bg-black/65 border border-white/25 px-2.5 py-1.5 text-xs font-black text-yellow-300 shadow backdrop-blur active:scale-95"
+            className="rounded-full bg-black/75 border border-white/25 px-2.5 py-1.5 text-xs font-black text-yellow-300 shadow active:scale-95"
           >
             {isFs ? '✕' : '⛶'}
           </button>
@@ -469,41 +466,41 @@ export function TouchControls() {
       >
         <DragWrap id="jump" editing={editing} off={layout.off.jump} sz={layout.sz['jump']} selected={selected === 'jump'} onSelect={setSelected} onMove={moveBtn} className="absolute left-[9.1rem] top-[0.85rem]">
           <ActionBtn
-          btn="jump"
-          label={t('act.jump')}
-          className="h-[3.7rem] w-[3.7rem] text-sm border-cyan-300/80 bg-slate-900/85 text-cyan-100"
-        />
+            btn="jump"
+            label={t('act.jump')}
+            className="h-[3.7rem] w-[3.7rem] text-sm border-cyan-300/80 bg-slate-900/85 text-cyan-100"
+          />
         </DragWrap>
         <DragWrap id="attack" editing={editing} off={layout.off.attack} sz={layout.sz['attack']} selected={selected === 'attack'} onSelect={setSelected} onMove={moveBtn} className="absolute left-[9.1rem] top-[4.75rem]">
           <ActionBtn
-          btn="attack"
-          label={t('act.attack')}
-          className="h-[3.7rem] w-[3.7rem] text-sm border-red-300 bg-red-600/90 text-white"
-        />
+            btn="attack"
+            label={t('act.attack')}
+            className="h-[3.7rem] w-[3.7rem] text-sm border-red-300 bg-red-600/90 text-white"
+          />
         </DragWrap>
         <DragWrap id="skill1" editing={editing} off={layout.off.skill1} sz={layout.sz['skill1']} selected={selected === 'skill1'} onSelect={setSelected} onMove={moveBtn} className="absolute left-[6.35rem] top-[7.5rem]">
           <ActionBtn
-          btn={ultReady ? 'ult' : 'skill1'}
-          label={ultReady ? t('touch.ult') : t('act.skill1')}
-          cd={ultReady ? 0 : skill1Cd}
-          glow={!!ultReady}
-          className={`h-[3.7rem] w-[3.7rem] text-sm ${ultReady ? 'border-yellow-200 bg-purple-600/95 text-yellow-100 shadow-[0_0_22px_rgba(250,204,21,0.9)]' : 'border-yellow-300 bg-amber-600/90 text-white'}`}
-        />
+            btn={ultReady ? 'ult' : 'skill1'}
+            label={ultReady ? t('touch.ult') : t('act.skill1')}
+            cd={ultReady ? 0 : skill1Cd}
+            glow={!!ultReady}
+            className={`h-[3.7rem] w-[3.7rem] text-sm ${ultReady ? 'border-yellow-200 bg-purple-600/95 text-yellow-100 shadow-[0_0_22px_rgba(250,204,21,0.9)]' : 'border-yellow-300 bg-amber-600/90 text-white'}`}
+          />
         </DragWrap>
         <DragWrap id="shield" editing={editing} off={layout.off.shield} sz={layout.sz['shield']} selected={selected === 'shield'} onSelect={setSelected} onMove={moveBtn} className="absolute left-[3.6rem] top-[4.75rem]">
           <ActionBtn
-          btn="shield"
-          label={t('act.shield')}
-          sub={t('touch.dodge')}
-          className="h-[3.7rem] w-[3.7rem] text-sm border-emerald-300/80 bg-emerald-700/85 text-white"
-        />
+            btn="shield"
+            label={t('act.shield')}
+            sub={t('touch.dodge')}
+            className="h-[3.7rem] w-[3.7rem] text-sm border-emerald-300/80 bg-emerald-700/85 text-white"
+          />
         </DragWrap>
         <DragWrap id="grab" editing={editing} off={layout.off.grab} sz={layout.sz['grab']} selected={selected === 'grab'} onSelect={setSelected} onMove={moveBtn} className="absolute left-[0.4rem] top-[8rem]">
           <ActionBtn
-          btn="grab"
-          label={t('act.grab')}
-          className="h-11 w-11 text-[11px] border-orange-300/70 bg-zinc-800/85 text-orange-100"
-        />
+            btn="grab"
+            label={t('act.grab')}
+            className="h-11 w-11 text-[11px] border-orange-300/70 bg-zinc-800/85 text-orange-100"
+          />
         </DragWrap>
       </div>
     </div>

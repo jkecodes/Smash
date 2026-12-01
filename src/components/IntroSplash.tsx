@@ -66,6 +66,8 @@ export function IntroSplash({ onDone }: { onDone?: () => void }) {
   const shatterAtRef = useRef<number>(0)
   const joltRef = useRef<{ x: number; y: number }>({ x: 14, y: -10 })
   const timersRef = useRef<number[]>([])
+  const finishingRef = useRef(false)
+  const doneRef = useRef(false)
 
   stageRef.current = stage
 
@@ -88,10 +90,14 @@ export function IntroSplash({ onDone }: { onDone?: () => void }) {
   }
 
   const finishIntro = () => {
+    if (finishingRef.current) return
+    finishingRef.current = true
     clearAllTimers()
     setStage('OUT')
     playIntroSfx('whoosh')
     window.setTimeout(() => {
+      if (doneRef.current) return
+      doneRef.current = true
       setFinished(true)
       onDone?.()
     }, 520)

@@ -82,6 +82,7 @@ NB 通常必殺 ||| NB 通常必殺技 ||| Neutral B
 上B 回場必殺 ||| 上B 上必殺技（復帰） ||| Up B (recovery)
 下B 下必殺 ||| 下B 下必殺技 ||| Down B
 特招2 ||| 特招2 ||| Special 2
+蓄力特招 ||| チャージ必殺技 ||| Charge Special
 最終絕招 ||| 最後の切りふだ ||| Final Smash
 普攻 ({k}) ||| 通常攻撃 ({k}) ||| Attack ({k})
 左/右 + 普攻 ({k}) ||| 左/右 + 通常攻撃 ({k}) ||| Left/Right + Attack ({k})
@@ -97,6 +98,7 @@ NB 通常必殺 ||| NB 通常必殺技 ||| Neutral B
 上 + 特招 ({k}) ||| 上 + 特招 ({k}) ||| Up + Special ({k})
 下 + 特招 ({k}) ||| 下 + 特招 ({k}) ||| Down + Special ({k})
 原地長按特招 ({k}，約0.45秒) ||| その場で特招を長押し ({k}、約0.45秒) ||| Hold Special in place ({k}, about 0.45s)
+蓄力特招（長按 {k}） ||| チャージ必殺技（{k}長押し） ||| Charge Special (Hold {k})
 打破大招球後按特招 ({k}) ||| 最後の切りふだボールを割ったあと特招 ({k}) ||| After breaking the Final Smash Ball, press Special ({k})
 靠近按抓取 ({k}) ||| 近づいてつかみ ({k}) ||| Get close and press Grab ({k})
 按住防禦 ({k}) ||| ガード長押し ({k}) ||| Hold Shield ({k})

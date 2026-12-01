@@ -19,3 +19,6 @@ data/
 server/friends-data.json
 .gemini/
 .impeccable/
+
+# 伺服器建置產物
+dist-server/

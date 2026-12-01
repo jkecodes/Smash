@@ -12,12 +12,12 @@ const ICHI = S('魔男伊奇', '🐺'), RURI = S('RuriDragon', '🐉'), WITCH = 
 const MHA = S('我的英雄學院', '⚡'), SHINOBI = S('SHINOBI GOTO', '🥷'), IDOL = S('學園偶像大師', '🎤'), UMA = S('賽馬娘', '🐎')
 const KAO = S('薰香花朵凜然綻放', '🍰'), HSR = S('崩壞：星穹鐵道', '🚂'), GI = S('原神', '✨'), ZZZ = S('絕區零', '🦊')
 const WW = S('鳴潮', '🌊'), NIKKE = S('勝利女神：妮姬', '🔫'), MOMO = S('百瀨同學的初戀破綻百出', '💌'), JOJO = S('JoJo', '💎')
-const DUO = S('Duolingo', '🦉'), RAY = S('Rayman', '🏃'), MIN = S('小小兵', '🍌'), MYGO = S('BanG Dream! It\'s MyGO!!!!!', '🎸'), MUJ = S('BanG Dream! Ave Mujica', '🎭'), HWL = S('Happy Wheels', '♿')
+const DUO = S('Duolingo', '🦉'), RAY = S('Rayman', '🏃'), MYGO = S('BanG Dream! It\'s MyGO!!!!!', '🎸'), MUJ = S('BanG Dream! Ave Mujica', '🎭'), HWL = S('Happy Wheels', '♿')
 const LYCO = S('Lycoris Recoil', '☕'), BTR = S('孤獨搖滾！', '🎸')
 const MHM = S('我的幸福婚約', '💍'), KUS = S('藥屋少女的呢喃', '🌿')
 const AI = S('AI', '🤖'), VOC = S('VOCALOID', '🎵'), BOARD = S('棋類', '♟️'), BLUEBOX = S('青春之箱', '🏸')
 const GT = S('守望傳說', '🛡️'), HK = S('空洞騎士', '🪲'), SILK = S('空洞騎士：絲之歌', '🧵'), BLASP = S('Blasphemous', '⛪')
-const SPONGE = S('海綿寶寶', '🧽'), SUBWAY = S('Subway Surfers', '🚇'), STS2 = S('Slay the Spire 2', '🗼'), LIMBUS = S('Limbus Company', '🚌'), WELL = S('Well Dweller', '🔥')
+const SPONGE = S('海綿寶寶', '🧽'), SUBWAY = S('Subway Surfers', '🚇'), STS2 = S('Slay the Spire 2', '🗼'), LIMBUS = S('Limbus Company', '🚌'), WELL = S('Well Dweller', '🔥'), SEKIRO = S('隻狼：暗影雙死', '⚔️'), TOS = S('神魔之塔', '💎'), STARBLAST = S('Starblast', '🚀'), DM = S('神偷奶爸', '🌙'), IB = S('Infinity Blade', '⚔️')
 
 const SERIES_OF: Record<string, Series> = {
   tetro: TETRIS, pacman: PAC, mario: MARIO, invader: INV, bomber: BOMB, snake: SNAKE, frogger: FROG, kong: DK, pong: PONG,
@@ -29,11 +29,15 @@ const SERIES_OF: Record<string, Series> = {
   temari: IDOL, raiden: GI, acheron: HSR, josuke: JOJO, angelo: JOJO, joseph: JOJO, duo: DUO, raloud: WITCH, doh: ARK,
   miku: VOC, teto: VOC, chess: BOARD, xiangqi: BOARD, mahjong: BOARD,
   chisato: LYCO, takina: LYCO, bocchi: BTR, nijika: BTR, ryo: BTR, kita: BTR, kikuri: BTR,
-  miyo: MHM, kiyoka: MHM, maomao: KUS, jinshi: KUS, rayman: RAY, minion: MIN, tomori: MYGO, anon: MYGO, rana: MYGO, soyo: MYGO, taki: MYGO, uika: MUJ, mutsumi: MUJ, umiri: MUJ, nyamu: MUJ, sakiko: MUJ, wheelchair: HWL, segway: HWL, dad: HWL, shopper: HWL,
+  miyo: MHM, kiyoka: MHM, maomao: KUS, jinshi: KUS, rayman: RAY, minion: DM, tomori: MYGO, anon: MYGO, rana: MYGO, soyo: MYGO, taki: MYGO, uika: MUJ, mutsumi: MUJ, umiri: MUJ, nyamu: MUJ, sakiko: MUJ, wheelchair: HWL, segway: HWL, dad: HWL, shopper: HWL,
   taiki: BLUEBOX, chinatsu: BLUEBOX, hina: BLUEBOX,
   guardian: GT, hkKnight: HK, hornet: SILK, penitent: BLASP, spongebob: SPONGE, patrick: SPONGE,
   jake: SUBWAY, tedlutz: SUBWAY, stsFool: STS2, stsRegent: STS2, stsDefect: STS2, stsNecro: STS2,
-  donquixote: LIMBUS, glimmer: WELL,
+  donquixote: LIMBUS, glimmer: WELL, genichiro: SEKIRO, isshin: SEKIRO,
+  molly: TOS, sean: TOS, duncan: TOS, nathaniel: TOS, endor: TOS,
+  sbOdyssey: STARBLAST, sbX3: STARBLAST, sbBastion: STARBLAST, sbAries: STARBLAST,
+  vector: DM,
+  raidriar: IB, siris: IB,
   chatgpt: AI, claude: AI, gemini: AI, grok: AI,
 }
 // 搭檔角色沿用主角色的作品（上面已指定的優先）

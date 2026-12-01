@@ -52,6 +52,12 @@ export const samWings: Record<string, number> = {}
 
 export const chessForm: Record<string, number> = {}
 
+/** 守望傳說・守護者騎士武器型態：0＝利貝拉單手劍＆盾，1＝利貝拉 Type.B 雷霆長弓 */
+export const guardianWeapon: Record<string, number> = {}
+
+/** 三月七命途型態：0＝存護・冰，1＝巡獵・虛數，2＝長夜月・記憶冰 */
+export const marchPath: Record<string, number> = {}
+
 /** 反擊姿勢：下＋特招是反擊技能的角色，站姿期間被打中就會免傷並立刻反擊（until＝performance.now 毫秒） */
 export interface CounterStance { until: number; def: import('./types').SkillDef; color: string; teleport: boolean; label: string }
 export const counters: Record<string, CounterStance> = {}

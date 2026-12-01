@@ -1,8 +1,10 @@
 import { useFrame } from '@react-three/fiber'
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import type { StageDef, StageId } from '../game/stages'
 import { StageBackdrop, StageBasePedestal } from './StageCanonBackdrops'
+
+const _scObj = new THREE.Object3D()
 
 export { StageBackdrop, StageBasePedestal }
 
@@ -24,6 +26,28 @@ for (const [b, ids] of Object.entries(BIOME_GROUPS) as [Biome, string][]) {
 }
 
 export const biomeOf = (id: StageId): Biome => BIOME_MAP[id] ?? 'city'
+
+function RuriRailPosts() {
+  const ref = useRef<THREE.InstancedMesh>(null)
+  useEffect(() => {
+    const m = ref.current
+    if (!m) return
+    for (let i = 0; i < 14; i++) {
+      _scObj.position.set(-10.4 + i * 1.6, 1.0, -8.5)
+      _scObj.rotation.set(0, 0, 0)
+      _scObj.scale.set(1, 1, 1)
+      _scObj.updateMatrix()
+      m.setMatrixAt(i, _scObj.matrix)
+    }
+    m.instanceMatrix.needsUpdate = true
+  }, [])
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, 14]}>
+      <cylinderGeometry args={[0.06, 0.06, 2.0, 6]} />
+      <meshStandardMaterial color="#94a3b8" />
+    </instancedMesh>
+  )
+}
 
 /** 其餘 33 座動漫／遊戲／原創場地的精緻地標造景與獨立分島舞台底座 */
 export function UpgradedAnimeDecor({ stage }: { stage: StageDef }) {
@@ -134,9 +158,7 @@ export function UpgradedAnimeDecor({ stage }: { stage: StageDef }) {
         <>
           <StageBasePedestal stage={stage} color="#334155" />
           {/* 天台護欄與樓梯間小屋 */}
-          {Array.from({ length: 14 }, (_, i) => (
-            <mesh key={i} position={[-10.4 + i * 1.6, 1.0, -8.5]}><cylinderGeometry args={[0.06, 0.06, 2.0, 6]} /><meshStandardMaterial color="#94a3b8" /></mesh>
-          ))}
+          <RuriRailPosts />
           <mesh position={[0, 1.9, -8.5]}><boxGeometry args={[21, 0.1, 0.1]} /><meshStandardMaterial color="#cbd5e1" /></mesh>
           <mesh position={[-7.5, 2.2, -11.5]}><boxGeometry args={[3.8, 3.6, 3.0]} /><meshStandardMaterial color="#475569" /></mesh>
           <mesh position={[-7.5, 1.8, -9.95]}><boxGeometry args={[1.1, 2.2, 0.1]} /><meshStandardMaterial color="#0f766e" /></mesh>

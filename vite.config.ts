@@ -5,6 +5,6 @@ import { smashAccountsPlugin } from './server/accounts'
 
 export default defineConfig({
   plugins: [react(), smashRelayPlugin(), smashAccountsPlugin()],
-  server: { host: true },
-  preview: { host: true },
+  server: { host: true, allowedHosts: true },
+  preview: { host: true, allowedHosts: true },
 })
